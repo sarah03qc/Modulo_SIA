@@ -44,11 +44,13 @@ function AplicarPoliticaCampos(record, acceso) {
   }
   const copy = { ...record };
   for (const field of Object.keys(RESTRICTED_FIELDS)) {
+    // Se omite la clave; no se reemplaza por null ni por un texto vacío
     if (Object.prototype.hasOwnProperty.call(copy, field) && !TieneCapacidad(acceso, RESTRICTED_FIELDS[field])) {
       delete copy[field];
     }
   }
   if (copy.interdisciplinaryAttention && typeof copy.interdisciplinaryAttention === 'object') {
+    // Copia anidada para no mutar el resumen que devolvió la consulta
     const attention = { ...copy.interdisciplinaryAttention };
     if (!TieneCapacidad(acceso, CAPABILITY.CASE_SUMMARY_READ)) {
       attention.availability = 'BLOCKED';
@@ -58,6 +60,7 @@ function AplicarPoliticaCampos(record, acceso) {
       attention.items = null;
       attention.message = 'La consulta de casos autorizados no está permitida para este acceso.';
     } else if (Array.isArray(attention.items)) {
+      // Cada caso del resumen vuelve a pasar por la misma proyección
       attention.items = attention.items.map((item) => AplicarPoliticaCampos(item, acceso));
     }
     copy.interdisciplinaryAttention = attention;

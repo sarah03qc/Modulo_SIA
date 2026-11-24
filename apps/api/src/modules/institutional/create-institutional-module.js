@@ -9,6 +9,7 @@ const { CrearServicioConsultaPersona } = require('./person-query-service');
  * Si no recibe un lector de casos, lo crea con el cliente de la base propia.
  */
 function CrearModuloInstitucional(dependencies) {
+  // Las pruebas pueden inyectar el lector. En arranque se crea sobre SIA_CENCINAI
   const cases = dependencies.cases || CrearLectorResumenCasos(dependencies.sia);
   return CrearServicioConsultaPersona({
     periodId: dependencies.periodId,

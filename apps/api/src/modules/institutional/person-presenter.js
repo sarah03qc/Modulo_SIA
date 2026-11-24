@@ -32,6 +32,7 @@ function FechaIso(value) {
     return null;
   }
   const text = String(value).trim();
+  // Una hora o un formato distinto no se recorta: se trata como fecha ausente
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
     return null;
   }
@@ -52,6 +53,7 @@ function AniosCumplidos(iso, today) {
   const day = Number(iso.slice(8, 10));
   let age = today.getFullYear() - year;
   const currentMonth = today.getMonth() + 1;
+  // Si el cumpleaños de este año todavía no llega, resta un año
   if (currentMonth < month || (currentMonth === month && today.getDate() < day)) {
     age -= 1;
   }
@@ -117,6 +119,7 @@ function Procedencia(periodId) {
 function PresentarBusqueda(input) {
   const items = input.rows
     .map((row) => PresentarIdentidad(row, input.today))
+    // La política quita campos que este rol no puede ver, también en el listado
     .map((item) => AplicarPoliticaCampos(item, input.acceso));
   return {
     query: {
@@ -253,6 +256,7 @@ function PresentarCasos(cases) {
 function PresentarFicha(input) {
   const identidad = PresentarIdentidad(input.person, input.today);
   const cases = PresentarCasos(input.cases);
+  // La ficha pasa por la misma proyección que el listado antes de salir al cliente
   return AplicarPoliticaCampos({
     ...identidad,
     provenance: Procedencia(input.periodId),

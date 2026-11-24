@@ -82,6 +82,7 @@ function LeerConsultaBusqueda(query) {
   }
   const page = LeerPagina(source.page);
   const pageSize = LeerTamanoPagina(source.pageSize);
+  // El tope evita pedir un desplazamiento que recorrería un tramo demasiado largo
   const offset = (page - 1) * pageSize;
   if (offset > SEARCH_LIMITS.maxOffset) {
     throw CrearErrorDeEntrada('La página solicitada supera el límite de la búsqueda contextual.');

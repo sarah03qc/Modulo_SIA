@@ -3,13 +3,13 @@
 const { ACCESS_LEVEL, EsRolInstitucional } = require('./institutional-roles');
 
 /*
-  Identidades sintéticas solo para development y test.
-  No representan la sesión institucional de SIDINACC. Ese mecanismo sigue NEEDS_VALIDATION con UTIC.
-  El consumidor no elige rol ni ámbito: presenta un identificador que el servidor ya asoció.
-  Los identificadores no son secretos de producción ni perfiles de SIDINACC.
-  La API rechaza NODE_ENV=production en la configuración.
-  HU-005 a HU-008, RF-012 y RF-104.
-  El registro no es una asignación institucional paralela. Es el doble de prueba del proveedor futuro.
+  Identidades sintéticas solo para development y test
+  No representan la sesión institucional de SIDINACC. Ese mecanismo sigue NEEDS_VALIDATION con UTIC
+  El consumidor no elige rol ni ámbito: presenta un identificador que el servidor ya asoció
+  Los identificadores no son secretos de producción ni perfiles de SIDINACC
+  La API rechaza NODE_ENV=production en la configuración
+  HU-005 a HU-008, RF-012 y RF-104
+  El registro no es una asignación institucional paralela. Es el doble de prueba del proveedor futuro
 */
 
 /*
@@ -32,6 +32,7 @@ function CrearConcesion(definition) {
   }
   if (definition.role === ACCESS_LEVEL.ESTABLISHMENT) {
     const establishmentIds = definition.establishmentIds;
+    // El establecimiento no hereda región ni oficina: el ámbito es la lista
     if (!Array.isArray(establishmentIds) || establishmentIds.length === 0) {
       throw new Error('La identidad de desarrollo no tiene establecimientos.');
     }
@@ -44,6 +45,7 @@ function CrearConcesion(definition) {
       role: definition.role,
       regionId: null,
       localOfficeId: null,
+      // slice evita que un cambio posterior del arreglo original altere la concesión
       establishmentIds: Object.freeze(establishmentIds.slice())
     });
   }
@@ -62,6 +64,7 @@ function CrearConcesion(definition) {
     if (!EnteroPositivo(definition.regionId)) {
       throw new Error('La identidad de desarrollo no tiene region.');
     }
+    // Región no debe traer oficina ni establecimientos: eso sería otro ámbito
     if (definition.localOfficeId !== undefined || definition.establishmentIds !== undefined) {
       throw new Error('La identidad regional de desarrollo trae un ambito que no corresponde.');
     }
@@ -72,6 +75,7 @@ function CrearConcesion(definition) {
       establishmentIds: null
     });
   }
+  // Nacional no ancla territorio. Un id aquí indicaría un alcance que no corresponde
   if (definition.regionId !== undefined || definition.localOfficeId !== undefined || definition.establishmentIds !== undefined) {
     throw new Error('La identidad nacional de desarrollo trae un ambito que no corresponde.');
   }
@@ -96,46 +100,56 @@ function CrearIdentidad(principalId, grants) {
   });
 }
 
-// Ámbitos tomados del catálogo territorial público de la réplica, no de personas reales.
-// Establecimiento 1100102 y 1010320 pertenecen a la Oficina Local 101, Región 1.
-// Oficina Local 501 y Región 5 sirven para comprobar exclusión de ámbito.
+// Ámbitos tomados del catálogo territorial público de la réplica, no de personas reales
+// Establecimiento 1100102 y 1010320 pertenecen a la Oficina Local 101, Región 1
+// Oficina Local 501 y Región 5 sirven para comprobar exclusión de ámbito
 const DEVELOPMENT_PRINCIPALS = Object.freeze([
+  // Un CEN, para el caso de ámbito de un solo establecimiento
   CrearIdentidad('dev-establecimiento-unico', [
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [1100102] })
   ]),
+  // Dos CEN en la misma concesión, ambos de la Oficina Local 101
   CrearIdentidad('dev-establecimiento-multiple', [
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [1100102, 1010320] })
   ]),
+  // Dos concesiones del mismo rol: el contexto debe unir los establecimientos
   CrearIdentidad('dev-establecimientos-por-rol', [
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [1100102] }),
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [1010320] })
   ]),
+  // Oficina que contiene 1100102 y 1010320, para inclusión de ámbito
   CrearIdentidad('dev-oficina-hatillo', [
     CrearConcesion({ role: ACCESS_LEVEL.LOCAL_OFFICE, regionId: 1, localOfficeId: 101 })
   ]),
+  // Otra oficina, para comprobar que el ámbito de Hatillo no la alcanza
   CrearIdentidad('dev-oficina-perez-zeledon', [
     CrearConcesion({ role: ACCESS_LEVEL.LOCAL_OFFICE, regionId: 5, localOfficeId: 501 })
   ]),
-  // Establecimiento 6080404 pertenece a la Oficina Local 504, Región 5, en la réplica.
+  // Establecimiento 6080404 pertenece a la Oficina Local 504, Región 5, en la réplica
   CrearIdentidad('dev-establecimiento-6080404', [
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [6080404] })
   ]),
   CrearIdentidad('dev-oficina-504', [
     CrearConcesion({ role: ACCESS_LEVEL.LOCAL_OFFICE, regionId: 5, localOfficeId: 504 })
   ]),
+  // Región 1 cubre la oficina 101 sin conceder operaciones de oficina local
   CrearIdentidad('dev-region-central-sur', [
     CrearConcesion({ role: ACCESS_LEVEL.REGION, regionId: 1 })
   ]),
+  // Región distinta, para exclusión frente a la Región 1
   CrearIdentidad('dev-region-brunca', [
     CrearConcesion({ role: ACCESS_LEVEL.REGION, regionId: 5 })
   ]),
+  // Sin ancla territorial: el alcance nacional no lista establecimientos
   CrearIdentidad('dev-nacional', [
     CrearConcesion({ role: ACCESS_LEVEL.NATIONAL })
   ]),
+  // Roles que no se pueden unir: el contexto no confirma un solo ámbito
   CrearIdentidad('dev-roles-heterogeneos', [
     CrearConcesion({ role: ACCESS_LEVEL.ESTABLISHMENT, establishmentIds: [1100102] }),
     CrearConcesion({ role: ACCESS_LEVEL.NATIONAL })
   ]),
+  // Autenticada y sin concesiones: no debe heredar capacidades
   CrearIdentidad('dev-sin-capacidades', [])
 ]);
 

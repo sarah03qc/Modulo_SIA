@@ -65,6 +65,7 @@ function ResolverNivelEstablecimiento(acceso, filters) {
   if (filters.establishmentId !== null && !authorized.includes(filters.establishmentId)) {
     throw FueraDeAmbito();
   }
+  // Sin filtro se usan todos los establecimientos concedidos, no uno elegido al azar
   const establishmentIds = filters.establishmentId === null
     ? authorized.slice()
     : [filters.establishmentId];
@@ -161,6 +162,7 @@ async function ResolverNivelRegion(acceso, filters, territory) {
       acceso.regionId,
       FueraDeAmbito
     );
+    // Oficina y establecimiento de la misma región pueden no pertenecerse
     if (localOfficeId !== null && establishment.localOfficeId !== localOfficeId) {
       throw new ErrorValidacion(INCOMPATIBLE);
     }
@@ -212,6 +214,7 @@ async function ResolverNivelNacional(acceso, filters, territory) {
     if (regionId !== null && establishment.regionId !== regionId) {
       throw new ErrorValidacion(INCOMPATIBLE);
     }
+    // El establecimiento completa región y oficina cuando el filtro no las trajo
     regionId = regionId === null ? establishment.regionId : regionId;
     localOfficeId = localOfficeId === null ? establishment.localOfficeId : localOfficeId;
     establishmentIds = [establishment.establishmentId];
@@ -257,6 +260,7 @@ async function ResolverAmbitoTerritorial(acceso, filters, territory) {
     localOfficeId: filters.localOfficeId ?? null,
     establishmentId: filters.establishmentId ?? null
   };
+  // Ausente y null se tratan igual: el filtro no fue pedido
   filters = requested;
   if (acceso.accessLevel === ACCESS_LEVEL.ESTABLISHMENT) {
     return ResolverNivelEstablecimiento(acceso, filters);

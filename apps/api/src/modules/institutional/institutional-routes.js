@@ -23,6 +23,7 @@ function CrearEnrutadorInstitucional(servicio) {
     CrearControlCapacidad(CAPABILITY.PERSON_SEARCH),
     EnvolverAsincrono(async (req, res) => {
       const criterios = LeerConsultaBusqueda(req.query);
+      // La ruta ya exigió la capacidad. El servicio la vuelve a comprobar
       const cuerpo = await servicio.BuscarPersonas(req.acceso, criterios);
       res.status(200).json(cuerpo);
     })

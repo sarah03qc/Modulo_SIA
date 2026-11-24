@@ -45,6 +45,7 @@ class ErrorEjecucionSql extends Error {
     this.name = 'ErrorEjecucionSql';
     this.driverCode = source && source.code ? String(source.code) : 'DB_ERROR';
     this.sqlNumber = LeerNumeroSql(source);
+    // 229 y 230: el motor negó el permiso. No equivalen a una conexión caída
     this.permissionDenied = this.sqlNumber === 229 || this.sqlNumber === 230;
   }
 }
@@ -122,6 +123,7 @@ function ConvertirConfiguracionMssql(database, timeouts, poolMax) {
     requestTimeout: timeouts.requestTimeoutMs,
     pool: {
       max: poolMax,
+      // min 0: no se abre una conexión hasta la primera consulta
       min: 0,
       idleTimeoutMillis: 30000
     },
@@ -150,6 +152,7 @@ function CrearClienteSql(options) {
    * Devuelve el conjunto de conexiones abierto, o lo crea si todavía no existe.
    */
   async function ObtenerGrupo() {
+    // El pool se reutiliza. close lo anula para que el siguiente uso lo recree
     if (pool) {
       return pool;
     }
@@ -187,6 +190,7 @@ function CrearClienteSql(options) {
       }
       // 229 y 230 son denegacion de permiso, no una conexion rota. El mensaje no sale al cliente.
       failure.permissionDenied = sqlNumber === 229 || sqlNumber === 230;
+      // Un permiso denegado deja el pool. Otro fallo puede haber dejado la conexión inservible
       if (!failure.permissionDenied) {
         await close();
       }
@@ -226,8 +230,9 @@ function CrearClienteSql(options) {
       try {
         await transaction.rollback();
       } catch {
-        // El motor ya pudo revertir la transacción antes de este punto.
+        // El motor ya pudo revertir la transacción antes de este punto
       }
+      // expose, domain o un error ya traducido se reenvían sin envolverlos otra vez
       if (
         error
         && (
@@ -257,9 +262,11 @@ function CrearClienteSql(options) {
   async function Sondear() {
     const rows = await query(PROBE_SQL);
     const row = rows && rows[0];
+    // El nombre real debe coincidir con el configurado, no basta con que la conexión abra
     if (!row || row.database_name !== options.databaseName) {
       throw new ErrorInfraestructura('La conexión no corresponde a la base configurada.');
     }
+    // Describe el permiso visto. No quita privilegios ni sustituye el filtro de sentencias
     const readOnlyLogin = EsValorDenegado(row.can_insert)
       && EsValorDenegado(row.can_update)
       && EsValorDenegado(row.can_delete)
@@ -277,6 +284,7 @@ function CrearClienteSql(options) {
    */
   async function close() {
     const current = pool;
+    // Anular antes de esperar evita que otra consulta reuse el pool que se está cerrando
     pool = null;
     if (current && typeof current.close === 'function') {
       await current.close();
@@ -308,6 +316,7 @@ function CrearPasarelaBases(config, dependencies = {}) {
   const sia = CrearClienteSql({
     role: 'sia',
     databaseName: config.sia.database,
+    // SIA_CENCINAI escribe. El filtro de lectura no se aplica a este cliente
     writeFilterEnabled: false,
     mssqlConfig: ConvertirConfiguracionMssql(
       { ...config.sia, appName: 'sia-cencinai-api' },
@@ -319,6 +328,7 @@ function CrearPasarelaBases(config, dependencies = {}) {
   const sidinacc = CrearClienteSql({
     role: 'sidinacc',
     databaseName: config.sidinacc.database,
+    // SIDINACC_LOCAL: cada sentencia se rechaza si no es una lectura
     writeFilterEnabled: true,
     mssqlConfig: ConvertirConfiguracionMssql(
       { ...config.sidinacc, appName: 'sia-cencinai-sidinacc-adapter' },

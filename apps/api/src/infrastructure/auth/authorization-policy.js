@@ -23,6 +23,7 @@ const AMBITO_NO_CONFIRMADO = 'La combinación de concesiones no tiene una regla 
 */
 function ExigirAmbitoConfirmado(contexto) {
   const totalConcesiones = contexto && Array.isArray(contexto.grants) ? contexto.grants.length : 0;
+  // Una sola concesión, o varias de establecimiento ya unidas, no entra aquí
   if (totalConcesiones > 1 && (contexto.scopeConfirmed === false || !contexto.accessLevel)) {
     throw new ErrorProhibido(AMBITO_NO_CONFIRMADO);
   }
@@ -34,6 +35,7 @@ function ExigirAmbitoConfirmado(contexto) {
   Salida: true solo cuando el código existe y fue concedido por un rol interno
 */
 function TieneCapacidad(contexto, capacidad) {
+  // Ámbito sin confirmar anula la lista, aunque el rol haya aportado códigos
   if (contexto && contexto.scopeConfirmed === false) {
     return false;
   }
@@ -53,6 +55,7 @@ function TieneCapacidad(contexto, capacidad) {
 */
 function ExigirCapacidad(contexto, capacidad) {
   ExigirAmbitoConfirmado(contexto);
+  // El 403 no nombra la capacidad pedida
   if (!TieneCapacidad(contexto, capacidad)) {
     throw new ErrorProhibido(OPERACION_DENEGADA);
   }
@@ -67,6 +70,7 @@ function ExigirCapacidad(contexto, capacidad) {
 function CrearControlCapacidad(capacidad) {
   return function ComprobarCapacidad(req, res, next) {
     try {
+      // req.acceso lo dejó la sesión; esta capa no vuelve a leer Authorization
       ExigirCapacidad(req.acceso, capacidad);
       next();
     } catch (error) {

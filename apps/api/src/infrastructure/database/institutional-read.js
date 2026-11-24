@@ -69,6 +69,7 @@ function PalabrasReservadasSuperiores(sqlText) {
 
   while (index < sqlText.length) {
     const character = sqlText[index];
+    // Lo que está entre paréntesis es una subconsulta, no otra sentencia principal
     if (character === '(') {
       depth += 1;
       index += 1;
@@ -120,6 +121,7 @@ function AfirmarLecturaInstitucional(sqlText) {
     RechazarLectura('La consulta institucional está vacía.');
   }
 
+  // Comentarios y literales no cuentan: una palabra prohibida ahí no es una sentencia
   const withoutComments = sqlText
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/--.*$/gm, ' ')
@@ -129,12 +131,14 @@ function AfirmarLecturaInstitucional(sqlText) {
   if (!/^(select|with)\b/i.test(withoutComments)) {
     RechazarLectura('La fuente institucional solo admite consultas de lectura.');
   }
+  // SELECT * o tabla.* ampliarían columnas sin una revisión explícita
   if (/\bselect\s+\*/i.test(withoutStrings) || /\.\s*\*/.test(withoutStrings)) {
     RechazarLectura('La consulta institucional debe nombrar columnas.');
   }
   if (FORBIDDEN_SQL.test(withoutStrings)) {
     RechazarLectura('La fuente institucional solo admite consultas de lectura.');
   }
+  // Un punto y coma seguido de más texto sería una segunda sentencia
   if (/;\s*\S/.test(withoutStrings)) {
     RechazarLectura('La consulta institucional debe ser una sola sentencia.');
   }

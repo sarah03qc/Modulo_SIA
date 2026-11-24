@@ -22,6 +22,7 @@ function CrearAdaptadorSidinacc(client) {
     async ComprobarDisponibilidad() {
       const Sondear = await client.Sondear();
       return {
+        // available no afirma que la cuenta sea de solo lectura; eso va en readOnly
         available: Sondear.database === SIDINACC_DATABASE,
         database: Sondear.database,
         readOnly: Sondear.readOnly

@@ -1,9 +1,10 @@
 /*
- * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
- * Primer registro del archivo en Git: 2026-11-06 (5fabddc).
- * Modificación del 2026-11-14: proceso interdisciplinario, autorización y CORS.
- * Modificación del 2026-11-16: registro de atenciones, ciclo, programación y reportería.
- * Modificación del 2026-11-18: posibles referencias.
+ * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves
+ * Primer registro del archivo en Git: 2026-11-06 (5fabddc)
+ * Modificación del 2026-11-14: proceso interdisciplinario, autorización y CORS
+ * Modificación del 2026-11-16: registro de atenciones, ciclo, programación y reportería
+ * Modificación del 2026-11-18: posibles referencias
+ * Modificación del 2026-11-24: comentarios del armado HTTP y de la inyección
  */
 'use strict';
 
@@ -30,8 +31,10 @@ const { CrearModuloPosibles } = require('./modules/posibles-referencias/crear-mo
 const { CrearEnrutadorPosibles } = require('./modules/posibles-referencias/rutas-posibles');
 
 /**
- * Aplica encabezados para que el navegador no interprete mal el contenido,
- * no incruste la API en un marco y no guarde la respuesta en caché.
+ * Encabezados de cada respuesta, también de las que fallan después
+ *
+ * Evitan que el navegador adivine el tipo, incruste la API en un marco
+ * o reutilice una respuesta con datos de personas
  */
 function AplicarEncabezadosSeguridad(req, res, next) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -42,20 +45,25 @@ function AplicarEncabezadosSeguridad(req, res, next) {
 }
 
 /**
- * Habilita en el navegador el acceso entre orígenes para el origen configurado.
- * Las verificaciones previas se responden antes de iniciar una sesión.
+ * Habilita el navegador solo para el origen configurado
  *
- * @param {string} origenPermitido Origen autorizado en la configuración.
- * @returns {Function} Middleware de Express para los encabezados CORS.
+ * La verificación OPTIONS se responde aquí, antes de crear sesión,
+ * porque el navegador aún no envía la operación real
+ *
+ * @param {string} origenPermitido Origen autorizado en la configuración
+ * @returns {Function} Middleware de Express para los encabezados CORS
  */
 function ConfigurarCors(origenPermitido) {
   return function AplicarCors(req, res, next) {
     const origen = req.headers.origin;
+    // Vary evita que un proxy reutilice la respuesta de otro origen
     res.vary('Origin');
+    // Coincidencia exacta: otro origen no recibe permiso de lectura
     if (origen && origen === origenPermitido) {
       res.setHeader('Access-Control-Allow-Origin', origen);
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      // El front necesita leer el nombre del archivo y la persistencia del informe
       res.setHeader(
         'Access-Control-Expose-Headers',
         'Content-Disposition, X-Persistencia-Informe, X-Informe-Id'
@@ -70,19 +78,24 @@ function ConfigurarCors(origenPermitido) {
 }
 
 /**
- * Monta los módulos HTTP de la aplicación.
+ * Arma la aplicación HTTP sin abrir el puerto
  *
- * Las rutas de salud quedan fuera de la sesión. A partir de /api se exige identidad.
- * La consulta institucional y las referencias comparten el adaptador de la réplica.
- * Cada módulo lee el cuerpo de una solicitud únicamente en las rutas que lo requieren.
+ * Las pruebas pueden inyectar módulos ya construidos. Si no vienen,
+ * cada módulo se compone aquí con la réplica y con SIA_CENCINAI
  *
- * @param {object} dependencies Configuración y dependencias de los módulos.
- * @returns {express.Express} Aplicación HTTP sin iniciar el servidor.
+ * Salud y disponibilidad quedan fuera de la sesión. A partir de /api
+ * se exige identidad. El 404 y el control de errores van al final
+ * para alcanzar cualquier ruta anterior
+ *
+ * @param {object} dependencies Configuración y dependencias de los módulos
+ * @returns {express.Express} Aplicación HTTP sin iniciar el servidor
  */
 function CrearAplicacion(dependencies) {
   const logger = dependencies.logger || CrearRegistro(dependencies.config.logLevel);
   const app = express();
+  // No anunciar Express en el encabezado de servidor
   app.disable('x-powered-by');
+  // Consulta de personas y resumen de casos; el adaptador no escribe la réplica
   const institutional = dependencies.institutional || CrearModuloInstitucional({
     periodId: dependencies.config.sidinaccPeriodId,
     adapter: dependencies.adapter,
@@ -91,14 +104,16 @@ function CrearAplicacion(dependencies) {
   });
   app.use(AplicarEncabezadosSeguridad);
   app.use(ConfigurarCors(dependencies.config.corsOrigin));
+  // Salud técnica antes de la sesión, para sondear sin identidad
   app.use(CrearEnrutadorTecnico({ ...dependencies, logger }));
-  // Salud y disponibilidad no exigen sesión. El resto de /api sí.
+  // Salud y disponibilidad no exigen sesión. El resto de /api sí
   app.use('/api', CrearSesionInstitucional(dependencies.config));
   const references = dependencies.references || CrearModuloReferencias({
     periodId: dependencies.config.sidinaccPeriodId,
     adapter: dependencies.adapter,
     sia: dependencies.databases && dependencies.databases.sia
   });
+  // El proceso comparte periodo, réplica y base propia con las referencias
   const proceso = dependencies.proceso || CrearModuloProceso({
     periodId: dependencies.config.sidinaccPeriodId,
     adapter: dependencies.adapter,
@@ -108,6 +123,7 @@ function CrearAplicacion(dependencies) {
     adapter: dependencies.adapter,
     sia: dependencies.databases && dependencies.databases.sia
   });
+  // El ciclo consulta el proceso ya compuesto para no duplicar su armado
   const ciclo = dependencies.ciclo || CrearModuloCiclo({
     adapter: dependencies.adapter,
     sia: dependencies.databases && dependencies.databases.sia,
@@ -128,6 +144,7 @@ function CrearAplicacion(dependencies) {
     sia: dependencies.databases && dependencies.databases.sia
   });
   app.use('/api/reporteria', CrearEnrutadorReporteria(reporteria));
+  // Este módulo recibe la réplica con la clave adaptador, no adapter
   const posibles = dependencies.posibles || CrearModuloPosibles({
     periodId: dependencies.config.sidinaccPeriodId,
     adaptador: dependencies.adapter,
@@ -136,6 +153,7 @@ function CrearAplicacion(dependencies) {
   });
   app.use('/api/posibles-referencias', CrearEnrutadorPosibles(posibles));
   app.use(ResponderRutaNoEncontrada);
+  // Cuatro argumentos: Express lo trata como manejador de errores
   app.use(CrearControlErrores(logger));
   return app;
 }

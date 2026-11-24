@@ -1,23 +1,24 @@
 'use strict';
 
 /*
-  Carga la configuración del proceso desde variables de entorno.
-  Solo admite development y test. Producción no arranca por aquí.
+  Carga la configuración del proceso desde variables de entorno
+  Solo admite development y test. Producción no arranca por aquí
   Exige los nombres SIA_CENCINAI y SIDINACC_LOCAL, y no acepta
   la contraseña de ejemplo. El periodo de la réplica queda fijo
-  en el servidor: la solicitud HTTP no puede cambiarlo.
+  en el servidor: la solicitud HTTP no puede cambiarlo
 */
 
 const { SIA_DATABASE, SIDINACC_DATABASE } = require('./databases');
 
 const ALLOWED_ENVIRONMENTS = new Set(['development', 'test']);
 const ALLOWED_LOG_LEVELS = new Set(['error', 'warn', 'info']);
+// El bootstrap solo escucha en la máquina local
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost']);
 const EXAMPLE_SECRET = 'CHANGE_ME';
 
 /**
- * Error de arranque cuando una variable falta o no es utilizable.
- * El mensaje nombra la variable y no incluye el secreto.
+ * Error de arranque cuando una variable falta o no es utilizable
+ * El mensaje nombra la variable y no incluye el secreto
  */
 class ErrorConfiguracion extends Error {
   constructor(message) {
@@ -29,6 +30,7 @@ class ErrorConfiguracion extends Error {
 
 function ExigirTexto(env, key) {
   const value = env[key];
+  // El espacio en blanco no cuenta como valor configurado
   if (typeof value !== 'string' || value.trim() === '') {
     throw new ErrorConfiguracion(`Falta la variable obligatoria ${key}.`);
   }
@@ -36,7 +38,8 @@ function ExigirTexto(env, key) {
 }
 
 /**
- * Lee un secreto obligatorio y rechaza el valor de ejemplo CHANGE_ME.
+ * Lee un secreto obligatorio y rechaza el valor de ejemplo CHANGE_ME
+ * No recorta espacios: forman parte del secreto si el operador los puso
  */
 function ExigirSecreto(env, key) {
   const value = env[key];
@@ -51,6 +54,7 @@ function ExigirSecreto(env, key) {
 
 function ExigirPuerto(env, key) {
   const raw = ExigirTexto(env, key);
+  // Rechaza decimales y signos antes de convertir a número
   if (!/^\d+$/.test(raw)) {
     throw new ErrorConfiguracion(`${key} debe ser un puerto numérico.`);
   }
@@ -63,6 +67,7 @@ function ExigirPuerto(env, key) {
 
 function ExigirBooleano(env, key) {
   const raw = ExigirTexto(env, key).toLowerCase();
+  // Solo los literales true y false; 1 o yes no equivalen
   if (raw !== 'true' && raw !== 'false') {
     throw new ErrorConfiguracion(`${key} debe ser true o false.`);
   }
@@ -88,9 +93,11 @@ function ExigirOrigen(env, key) {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ErrorConfiguracion(`${key} debe usar http o https.`);
   }
+  // Un origen con usuario o clave no es un CORS válido y filtraría el secreto
   if (url.username || url.password) {
     throw new ErrorConfiguracion(`${key} no debe incluir credenciales.`);
   }
+  // Ruta, consulta o fragmento harían fallar la comparación exacta del origen
   if (url.pathname !== '/' || url.search || url.hash) {
     throw new ErrorConfiguracion(`${key} debe ser solo el origen, sin ruta ni consulta.`);
   }
@@ -99,6 +106,7 @@ function ExigirOrigen(env, key) {
 
 function ExigirNombreBase(env, key, expected) {
   const name = ExigirTexto(env, key);
+  // Impide apuntar por accidente a otra base con el mismo servidor
   if (name !== expected) {
     throw new ErrorConfiguracion(`${key} debe ser ${expected}.`);
   }
@@ -107,7 +115,7 @@ function ExigirNombreBase(env, key, expected) {
 
 /**
  * Lee la conexión de una base. El nombre tiene que coincidir con el esperado:
- * SIA_CENCINAI o SIDINACC_LOCAL, según el prefijo.
+ * SIA_CENCINAI o SIDINACC_LOCAL, según el prefijo
  */
 function CargarBaseDatos(env, prefix, expectedName) {
   return {
@@ -122,13 +130,13 @@ function CargarBaseDatos(env, prefix, expectedName) {
 }
 
 /**
- * Construye la configuración del proceso.
+ * Construye la configuración del proceso
  *
  * Recibe el entorno, normalmente process.env. Devuelve host, puertos,
- * las dos conexiones y el periodo de lectura de la réplica.
+ * las dos conexiones y el periodo de lectura de la réplica
  * Rechaza producción, un host que no sea local y un origen CORS con ruta,
  * consulta o credenciales. Si las dos bases usan el mismo usuario, lo marca
- * para que el arranque pueda advertirlo.
+ * para que el arranque pueda advertirlo
  */
 function CargarConfiguracion(env) {
   const source = env || {};
@@ -163,14 +171,15 @@ function CargarConfiguracion(env) {
     poolMax: ExigirEnteroPositivo(source, 'DB_POOL_MAX'),
     sia,
     sidinacc,
+    // La comparación ignora mayúsculas; la advertencia sale en el arranque
     sameDatabaseUser: sia.user.toLowerCase() === sidinacc.user.toLowerCase(),
-    // Periodo de lectura de la replica. El cliente HTTP no puede cambiarlo.
+    // Periodo de lectura de la réplica. El cliente HTTP no puede cambiarlo
     sidinaccPeriodId: ExigirEnteroPositivo(source, 'SIDINACC_PERIOD_ID')
   };
 }
 
 /**
- * Resume la configuración para diagnóstico, sin usuarios ni contraseñas.
+ * Resume la configuración para diagnóstico, sin usuarios ni contraseñas
  */
 function ResumenPublicoConfiguracion(config) {
   return {

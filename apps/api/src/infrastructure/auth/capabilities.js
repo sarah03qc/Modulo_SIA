@@ -79,6 +79,7 @@ const ESTABLISHMENT_CAPABILITIES = Object.freeze([
   CAPABILITY.REPORTING_EXPORT
 ]);
 
+// La oficina local hereda la consulta y las referencias del establecimiento
 const LOCAL_OFFICE_CAPABILITIES = Object.freeze([
   ...ESTABLISHMENT_CAPABILITIES,
   CAPABILITY.SESSION_MANAGE,
@@ -105,6 +106,7 @@ const LOCAL_OFFICE_CAPABILITIES = Object.freeze([
   CAPABILITY.REPORTING_EXPORT
 ]);
 
+// Región y Nacional consultan. No reciben alta, cierre ni escritura de atención
 const UPPER_LEVEL_CONSULTATION = Object.freeze([
   ...BASIC_CONSULTATION,
   CAPABILITY.CASE_READ,
@@ -116,6 +118,7 @@ const UPPER_LEVEL_CONSULTATION = Object.freeze([
 const ROLE_CAPABILITIES = Object.freeze({
   [ACCESS_LEVEL.ESTABLISHMENT]: ESTABLISHMENT_CAPABILITIES,
   [ACCESS_LEVEL.LOCAL_OFFICE]: LOCAL_OFFICE_CAPABILITIES,
+  // Mismo conjunto a propósito: no hay capacidad exclusiva de uno de los dos
   [ACCESS_LEVEL.REGION]: UPPER_LEVEL_CONSULTATION,
   [ACCESS_LEVEL.NATIONAL]: UPPER_LEVEL_CONSULTATION
 });
@@ -139,11 +142,13 @@ function CapacidadesDeRoles(roles) {
   const granted = new Set();
   const source = Array.isArray(roles) ? roles : [];
   for (const role of source) {
+    // Un rol fuera del catálogo no aporta ni un subconjunto parcial
     const capabilities = ROLE_CAPABILITIES[role] || [];
     for (const capability of capabilities) {
       granted.add(capability);
     }
   }
+  // El filtro sobre CAPABILITY conserva el orden del catálogo y quita duplicados
   return Object.values(CAPABILITY).filter((capability) => granted.has(capability));
 }
 

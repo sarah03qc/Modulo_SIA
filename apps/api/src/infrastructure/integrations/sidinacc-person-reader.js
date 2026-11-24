@@ -43,6 +43,7 @@ function ClasificarSexo(codigoInstitucional) {
   const encontrado = SEXO_VISIBLE.find((item) => (
     String(item.codigoInstitucional) === texto
   ));
+  // Un código distinto de 1 o 2 no se traduce a Hombre ni a Mujer
   const clase = encontrado || SEXO_OTRO_VALOR;
   return { codigo: clase.codigo, etiqueta: clase.etiqueta };
 }
@@ -54,6 +55,7 @@ function NormalizarSexoFila(row) {
   if (!row || typeof row !== 'object') {
     return row;
   }
+  // sex_code no sale en la fila: la presentación solo recibe la etiqueta
   const { sex_code: codigoSexo, ...resto } = row;
   const clase = ClasificarSexo(codigoSexo);
   return { ...resto, sex_name: clase ? clase.etiqueta : null };
@@ -144,6 +146,7 @@ const NAME_MATCH = `
  * Escapa los comodines de la búsqueda para que el nombre se trate como texto literal.
  */
 function ContienePatron(value) {
+  // % y _ dejarían de ser literales si no se escapan antes de armar el LIKE
   const escaped = value.toUpperCase().replace(/[\\%_[\]]/g, (character) => `\\${character}`);
   return `%${escaped}%`;
 }
@@ -400,6 +403,7 @@ function ConstruirSqlListaOficinas(scope) {
     parameters.localOfficeId = scope.localOfficeId;
     clauses.push('office.CAT_idOficinaLocal = @localOfficeId');
   }
+  // Con región, la oficina solo estrecha el listado si el llamador lo pide
   if (scope.localOfficeId && scope.regionId && scope.onlySelectedOffice) {
     parameters.localOfficeId = scope.localOfficeId;
     clauses.push('office.CAT_idOficinaLocal = @localOfficeId');
@@ -442,6 +446,7 @@ function ConstruirSqlListaEstablecimientos(scope) {
     parameters.localOfficeId = scope.localOfficeId;
     clauses.push('establishment.CAT_idOficinaLocal = @localOfficeId');
   } else {
+    // Sin lista ni oficina el catálogo sería más amplio que el ámbito resuelto
     throw new ErrorInfraestructura('El listado territorial requiere un ámbito.');
   }
   return {
@@ -568,6 +573,7 @@ function CrearLectorPersonasSidinacc(client) {
       const count = ConstruirSqlConteoPersonas(criteria);
       const countRows = await client.query(count.sql, count.parameters);
       const total = LeerTotal(countRows);
+      // La página fuera de rango no dispara una segunda consulta
       if (total === 0 || criteria.offset >= total) {
         return { total, items: [] };
       }
@@ -655,11 +661,8 @@ function CrearLectorPersonasSidinacc(client) {
     },
 
     /**
-     * Lista los establecimientos activos del ámbito recibido.
-     */
-    /**
-     * Lee solo sexo y fecha de nacimiento. La reportería agrega después.
-     * Una lista vacía no consulta. No devuelve el nombre.
+     * Lee solo sexo y fecha de nacimiento. La reportería agrega después
+     * Una lista vacía no consulta. No devuelve el nombre
      */
     async LeerSexoYNacimiento(identificadores) {
       if (!Array.isArray(identificadores) || identificadores.length === 0) {
@@ -680,6 +683,9 @@ function CrearLectorPersonasSidinacc(client) {
       });
     },
 
+    /**
+     * Lista los establecimientos activos del ámbito recibido
+     */
     async ListarEstablecimientos(scope) {
       const statement = ConstruirSqlListaEstablecimientos(scope);
       const rows = await client.query(statement.sql, statement.parameters);

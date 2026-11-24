@@ -33,6 +33,7 @@ function VincularListaIdentificadores(columnSql, ids, parameters) {
 function ConstruirSqlResumenCasos(scope) {
   const parameters = {};
   const clauses = ['case_list.per_id_persona = @personId'];
+  // Cada ancla presente estrecha. Nacional sin filtro no agrega región ni oficina
   if (scope.regionId !== null && scope.regionId !== undefined) {
     parameters.regionId = scope.regionId;
     clauses.push('case_list.region_id = @regionId');
@@ -46,6 +47,7 @@ function ConstruirSqlResumenCasos(scope) {
   }
   return {
     parameters,
+    // El estilo 23 de CONVERT deja la fecha como YYYY-MM-DD, sin hora
     sql: `
 SELECT
   case_list.caso_id,

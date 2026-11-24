@@ -62,6 +62,7 @@ function NormalizarConcesion(concesion) {
   }
   if (concesion.role === ACCESS_LEVEL.ESTABLISHMENT) {
     const establishmentIds = IdentificadoresDeEstablecimiento(concesion.establishmentIds);
+    // null descarta la concesión; no la corrige ni la amplía
     if (!establishmentIds || !AnclasAusentes(concesion, ['regionId', 'localOfficeId'])) {
       return null;
     }
@@ -128,6 +129,7 @@ function DerivarAncla(grants) {
     return empty;
   }
   if (grants.length === 1) {
+    // Una concesión ya trae su nivel y sus anclas
     const concesion = grants[0];
     return {
       accessLevel: concesion.role,
@@ -137,6 +139,7 @@ function DerivarAncla(grants) {
     };
   }
   const establishmentGrants = grants.every((concesion) => concesion.role === ACCESS_LEVEL.ESTABLISHMENT);
+  // Oficina más nacional, u otra mezcla, no se promueve a un nivel superior
   if (!establishmentGrants) {
     return empty;
   }
@@ -164,8 +167,10 @@ function DerivarAncla(grants) {
 */
 function CrearContextoUsuario(identidad) {
   const source = identidad && Array.isArray(identidad.grants) ? identidad.grants : [];
+  // Una concesión mal formada desaparece; no tumba el resto del contexto
   const grants = Object.freeze(source.map(NormalizarConcesion).filter(Boolean));
   const roles = Object.freeze([...new Set(grants.map((concesion) => concesion.role))]);
+  // Las capacidades salen del rol interno, no de una lista enviada por el cliente
   const capabilities = Object.freeze(CapacidadesDeRoles(roles));
   const anchor = DerivarAncla(grants);
   const principalId = identidad && typeof identidad.principalId === 'string' && identidad.principalId.length > 0
@@ -183,6 +188,7 @@ function CrearContextoUsuario(identidad) {
     regionId: anchor.regionId,
     localOfficeId: anchor.localOfficeId,
     establishmentIds: anchor.establishmentIds,
+    // Sin nivel no hay ámbito usable, aunque la lista de capacidades no esté vacía
     scopeConfirmed: anchor.accessLevel !== null
   });
 }

@@ -81,6 +81,7 @@ function CrearServicioConsultaPersona(dependencies) {
   async function BuscarPersonas(acceso, criteria) {
     ExigirCapacidad(acceso, CAPABILITY.PERSON_SEARCH);
     const scope = await ResolverConsulta(acceso, criteria);
+    // RF-009: si el texto coincide con una identificación, no se busca por nombre
     const exact = await adapter.BuscarPersonas({
       mode: 'identification',
       periodId,
@@ -124,6 +125,7 @@ function CrearServicioConsultaPersona(dependencies) {
   */
   async function ObtenerPersona(acceso, personId) {
     ExigirCapacidad(acceso, CAPABILITY.PERSON_PROFILE_READ);
+    // La ficha no acepta un filtro territorial del cliente: usa el ancla concedida
     const scope = await ResolverConsulta(acceso, {
       regionId: null,
       localOfficeId: null,
@@ -135,12 +137,14 @@ function CrearServicioConsultaPersona(dependencies) {
       scope
     });
     const locationCounts = rows.map((row) => Number(row.location_count));
+    // Más de una fila, o un conteo mayor que uno, no se resuelve eligiendo una ubicación
     if (rows.length > 1 || locationCounts.some((count) => count > 1)) {
       throw new ErrorUbicacionInstitucionalAmbigua();
     }
     if (rows.length === 0) {
       throw new ErrorNoEncontrado('No hay una persona disponible con ese identificador en el ámbito autorizado.');
     }
+    // Servicios y encargado salen de la réplica. El resumen de casos sale de SIA_CENCINAI
     const [services, guardianRows, caseSummary] = await Promise.all([
       adapter.ListarServicios({ periodId, personId }),
       adapter.ListarFilasEncargado({ periodId, personId }),
@@ -180,6 +184,7 @@ function CrearServicioConsultaPersona(dependencies) {
           : null
       },
       filters: {
+        // selectable indica si el nivel puede cambiar ese filtro, no si ya tiene valor
         region: GrupoFiltro(
           acceso.accessLevel === ACCESS_LEVEL.NATIONAL,
           acceso.accessLevel === ACCESS_LEVEL.REGION,

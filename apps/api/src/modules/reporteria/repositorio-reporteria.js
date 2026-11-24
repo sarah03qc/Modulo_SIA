@@ -1,6 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16. Modificación: 2026-11-16.
+ * Modificación: 2026-11-20. Un KPI sin denominador guarda «No aplica».
  * HU-038, HU-039 y HU-040 a HU-043. Lecturas parametrizadas del ámbito resuelto.
  * La fecha real de atención no se sustituye por la fecha de digitación.
  * Oficina Local sigue enviando oficina y región; un nulo no estrecha el corte.
@@ -93,12 +94,12 @@ function FilasAgregadas(vista) {
     filas.push({
       etiqueta: '[meta] Numerador',
       valorNumerico: NumeroONull(vista.numerador),
-      valorTexto: null
+      valorTexto: vista.numerador == null ? 'No aplica' : null
     });
     filas.push({
       etiqueta: '[meta] Denominador',
       valorNumerico: NumeroONull(vista.denominador),
-      valorTexto: null
+      valorTexto: vista.denominador == null ? 'No aplica' : null
     });
     filas.push({
       etiqueta: '[meta] Porcentaje',
