@@ -33,4 +33,4 @@ El código de autorización no cambia: ya trataba a los tres actores con ese rol
 
 ## Trazabilidad
 
-ACT-02, ACT-03 y ACT-04. Sección 4 de `docs/functional/FUNCTIONAL_SPEC_v0.7.md`. RNF-002. Decisión registrada también en `docs/agent-workflow/sources-and-validation.md`.
+ACT-02, ACT-03 y ACT-04. Sección 4 de la fuente histórica `docs/functional/history/v0.7/FUNCTIONAL_SPEC_v0.7.md`; decisión preservada en `docs/functional/FUNCTIONAL_SPEC_v0.8.md`. RNF-002. Decisión registrada también en `docs/agent-workflow/sources-and-validation.md`.

@@ -1,6 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-18.
+ * Modificación: 2026-11-26. Incluye personas sintéticas que la semilla deja libres.
  * Recorre en el navegador el envío, la evaluación y el permiso de referencias.
  * Usa la aplicación de http://127.0.0.1:5174 y la API real de desarrollo.
  * Cada corrida elige un consecutivo libre y una persona sintética sin caso activo.
@@ -22,10 +23,14 @@ const HATILLO = [
   'SYN-1100102-07',
   'SYN-1100102-09',
   'SYN-1100102-10',
+  'SYN-1100102-05',
+  'SYN-1100102-08',
   'SYN-1100102-99'
 ];
 const BRUNCA = [
   'SYN-6080404-01',
+  'SYN-6080404-03',
+  'SYN-6080404-06',
   'SYN-6080404-02',
   'SYN-6080404-04',
   'SYN-6080404-05'

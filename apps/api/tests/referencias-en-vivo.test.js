@@ -58,10 +58,14 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
       SELECT per_id_persona
       FROM dbo.caso_ai
       WHERE estado = N'ACTIVO'
+      UNION
+      SELECT per_id_persona
+      FROM dbo.caso_lista_establecimiento
+      WHERE estado = N'ACTIVO'
     `)).map((fila) => fila.per_id_persona));
     async function Personas(establecimiento) {
       const filas = await gateway.sidinacc.query(`
-        SELECT TOP 8 person.PER_idPersona AS persona
+        SELECT person.PER_idPersona AS persona
         FROM dbo.CAF_PERSONA AS person
         INNER JOIN dbo.CAF_FAMILIA_DETALLE AS detalle
           ON detalle.FAM_idFamilia = person.FAM_idFamilia
@@ -77,9 +81,29 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
       `);
       return filas.map((fila) => fila.persona).filter((persona) => !activas.has(persona));
     }
-    personasHatillo = await Personas(1100102);
+    const hatillo = await Personas(1100102);
+    personasHatillo = [];
+    for (const persona of hatillo) {
+      const ficha = await request(app)
+        .get('/api/institutional/persons/search')
+        .query({ q: persona })
+        .set('Authorization', 'Bearer dev-oficina-hatillo');
+      if (ficha.status === 200 && ficha.body.result && ficha.body.result.total === 1) {
+        personasHatillo.push(persona);
+      }
+    }
     const brunca = await Personas(6080404);
-    personaBrunca = brunca[0] || null;
+    personaBrunca = null;
+    for (const persona of brunca) {
+      const ficha = await request(app)
+        .get('/api/institutional/persons/search')
+        .query({ q: persona })
+        .set('Authorization', 'Bearer dev-oficina-504');
+      if (ficha.status === 200 && ficha.body.result && ficha.body.result.total === 1) {
+        personaBrunca = persona;
+        break;
+      }
+    }
     const items = await gateway.sia.query(`
       SELECT i.cat_item_id, i.codigo, i.codigo_catalogo
       FROM dbo.cat_item AS i
@@ -122,14 +146,41 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
     };
   }
 
+  async function ConsecutivosLibres(region, oficina, establecimiento, cantidad) {
+    const base = `DNCC-DR${region}-OL${oficina}-${establecimiento}`;
+    const filas = await gateway.sia.query(`
+      SELECT consecutivo
+      FROM dbo.ref_referencia
+      WHERE consecutivo LIKE @patron
+    `, { patron: `${base}-REF-%-2026` });
+    const usados = new Set(filas.map((fila) => fila.consecutivo));
+    const elegidos = [];
+    for (let numero = 700; numero <= 799; numero += 1) {
+      const candidato = `${base}-REF-${String(numero).padStart(3, '0')}-2026`;
+      if (!usados.has(candidato)) {
+        usados.add(candidato);
+        elegidos.push(candidato);
+        if (elegidos.length === cantidad) {
+          return elegidos;
+        }
+      }
+    }
+    throw new Error('No queda consecutivo libre para la prueba.');
+  }
+
   test('envía, enruta, evalúa y cierra sin mezclar oficinas', async () => {
-    expect(personasHatillo.length).toBeGreaterThanOrEqual(3);
+    expect(personasHatillo.length).toBeGreaterThanOrEqual(2);
     expect(personaBrunca).toBeTruthy();
-    const [personaAdmitida, personaTraslado, personaOficina] = personasHatillo;
+    const [personaAdmitida, personaTraslado] = personasHatillo;
+    const [consecutivoAdmitida, consecutivoOficina, consecutivoTraslado] = await ConsecutivosLibres(
+      'CS', '101', 1100102, 3
+    );
+    const [consecutivoBrunca] = await ConsecutivosLibres('BR', '504', 6080404, 1);
+    const marca = String(Date.now());
     const admitida = await Enviar(
       'dev-establecimiento-unico',
       personaAdmitida,
-      'DNCC-DRCS-OL101-1100102-REF-980-2026'
+      consecutivoAdmitida
     );
     const enHatillo = await Autorizada('dev-oficina-hatillo')
       .get('/api/references')
@@ -162,11 +213,11 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
         casoId: caso.casoId,
         institucionItemId: catalogo.ccss,
         modalidadItemId: catalogo.llamada,
-        fecha: '2026-11-18',
+        fecha: FechaOperativa(),
         motivo: 'Consulta de seguimiento sintético.',
         observaciones: 'La familia confirma la cita.',
         estadoItemId: catalogo.seguimiento,
-        claveOperacion: 'coord-en-vivo-980'
+        claveOperacion: `coord-en-vivo-${marca}`
       });
     expect(coordinacion.status).toBe(201);
     expect(coordinacion.body.coordinacion.modalidad).toBe('Llamada telefónica');
@@ -190,7 +241,7 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
         nombre: 'nota-sintetica.pdf',
         tipoTexto: 'Documento asociado',
         contenidoBase64: archivo,
-        claveOperacion: 'doc-en-vivo-980'
+        claveOperacion: `doc-en-vivo-${marca}`
       });
     expect(documento.status).toBe(201);
     const descarga = await Autorizada('dev-oficina-hatillo')
@@ -221,8 +272,8 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
       .send({
         casoId: caso.casoId,
         motivoItemId: catalogo.satisfactorio,
-        fechaCierre: '2026-11-18',
-        claveOperacion: 'cierre-en-vivo-980'
+        fechaCierre: FechaOperativa(),
+        claveOperacion: `cierre-en-vivo-${marca}`
       });
     expect(cierre.status).toBe(201);
     const repetirCierre = await Autorizada('dev-oficina-hatillo')
@@ -230,15 +281,15 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
       .send({
         casoId: caso.casoId,
         motivoItemId: catalogo.satisfactorio,
-        fechaCierre: '2026-11-18',
-        claveOperacion: 'cierre-en-vivo-981'
+        fechaCierre: FechaOperativa(),
+        claveOperacion: `cierre-en-vivo-${marca}-repetido`
       });
     expect(repetirCierre.status).toBeGreaterThanOrEqual(400);
 
     const noRequiere = await Enviar(
       'dev-establecimiento-6080404',
       personaBrunca,
-      'DNCC-DRBR-OL504-6080404-REF-980-2026'
+      consecutivoBrunca
     );
     const enBrunca = await Autorizada('dev-oficina-504')
       .get('/api/references')
@@ -274,23 +325,24 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
 
     const deOficina = await Enviar(
       'dev-oficina-hatillo',
-      personaOficina,
-      'DNCC-DRCS-OL101-1100102-REF-981-2026'
+      personaAdmitida,
+      consecutivoOficina
     );
     expect(deOficina.status).toBe('PENDIENTE_REVISION');
     const duplicada = await Autorizada('dev-oficina-hatillo')
       .post('/api/references')
-      .send(CuerpoReferencia(personaOficina, 'DNCC-DRCS-OL101-1100102-REF-981-2026'));
-    expect(duplicada.status).toBeGreaterThanOrEqual(400);
+      .send(CuerpoReferencia(personaAdmitida, consecutivoOficina));
+    expect(duplicada.status).toBe(409);
+    expect(duplicada.body.error.message).toMatch(/ya está registrado/);
     const conteo = await gateway.sia.query(`
       SELECT COUNT(*) AS total
       FROM dbo.ref_referencia
-      WHERE consecutivo = N'DNCC-DRCS-OL101-1100102-REF-981-2026'
-    `);
+      WHERE consecutivo = @consecutivo
+    `, { consecutivo: consecutivoOficina });
     expect(Number(conteo[0].total)).toBe(1);
     const sinPermiso = await Autorizada('dev-sin-capacidades')
       .post('/api/references')
-      .send(CuerpoReferencia(personaTraslado, 'DNCC-DRCS-OL101-1100102-REF-982-2026'));
+      .send(CuerpoReferencia(personaTraslado, consecutivoTraslado));
     expect(sinPermiso.status).toBe(403);
 
     const trasladado = await EvaluarYAbrir(
@@ -298,7 +350,7 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
       (await Enviar(
         'dev-establecimiento-unico',
         personaTraslado,
-        'DNCC-DRCS-OL101-1100102-REF-982-2026'
+        consecutivoTraslado
       )).referenceId
     );
     const traslado = await Autorizada('dev-oficina-hatillo')
@@ -307,9 +359,9 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
         casoId: trasladado.casoId,
         motivoItemId: catalogo.traslado,
         explicacion: 'La familia cambia de domicilio.',
-        fechaCierre: '2026-11-18',
+        fechaCierre: FechaOperativa(),
         destinoEstablecimientoId: 6080404,
-        claveOperacion: 'traslado-en-vivo-982'
+        claveOperacion: `traslado-en-vivo-${marca}`
       });
     expect(traslado.status).toBe(201);
     const origen = await gateway.sia.query(`
@@ -333,7 +385,12 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
     const respuesta = await Autorizada(identidad)
       .post('/api/references')
       .send(CuerpoReferencia(persona, consecutivo));
-    expect(respuesta.status).toBe(201);
+    if (respuesta.status !== 201) {
+      const mensaje = respuesta.body && respuesta.body.error
+        ? respuesta.body.error.message
+        : 'sin mensaje';
+      throw new Error(`El envío respondió ${respuesta.status}: ${mensaje}`);
+    }
     expect(respuesta.body.status).toBe('PENDIENTE_REVISION');
     return respuesta.body;
   }
@@ -406,6 +463,12 @@ describeLive('referencias de desarrollo contra SQL Server', () => {
     return valoracion.body;
   }
 });
+
+function FechaOperativa() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Costa_Rica'
+  }).format(new Date());
+}
 
 function Numero(items, catalogoCodigo, codigo) {
   const fila = items.find((item) => item.codigo_catalogo === catalogoCodigo

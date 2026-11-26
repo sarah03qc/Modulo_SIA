@@ -41,8 +41,11 @@ const APPLIED_MIGRATIONS = [
   { codigo: '050_cases_and_plans', orden: 50, estado: 'APLICADA' },
   { codigo: '060_attentions_and_scheduling', orden: 60, estado: 'APLICADA' },
   { codigo: '070_documents_and_reporting', orden: 70, estado: 'APLICADA' },
+  { codigo: '071_informe_clave_unica', orden: 71, estado: 'APLICADA' },
   { codigo: '080_audit_and_security', orden: 80, estado: 'APLICADA' },
-  { codigo: '090_constraints_and_indexes', orden: 90, estado: 'APLICADA' }
+  { codigo: '090_constraints_and_indexes', orden: 90, estado: 'APLICADA' },
+  { codigo: '110_catalogos_y_expediente_operativo', orden: 110, estado: 'APLICADA' },
+  { codigo: '111_informe_unicidad_ambito', orden: 111, estado: 'APLICADA' }
 ];
 
 const PUBLIC_SERVER_PERMISSIONS = ['CONNECT SQL', 'VIEW ANY DATABASE'];
@@ -78,6 +81,7 @@ async function ConectarGrupo(databaseConfig, timeouts, appName) {
     timeouts,
     1
   ));
+  pool.on('error', () => {});
   try {
     await pool.connect();
     return pool;
@@ -177,9 +181,16 @@ describeLive('permisos SQL de las cuentas de aplicación', () => {
         failures.push(error);
       }
     }
+    if (reader && typeof reader.removeAllListeners === 'function') {
+      reader.removeAllListeners('error');
+    }
+    if (app && typeof app.removeAllListeners === 'function') {
+      app.removeAllListeners('error');
+    }
     await closeQuiet(reader, failures);
     await closeQuiet(app, failures);
     await closeQuiet(gateway, failures);
+    await sql.close().catch((error) => failures.push(error));
     reader = null;
     app = null;
     gateway = null;
@@ -397,17 +408,19 @@ describeLive('permisos SQL de las cuentas de aplicación', () => {
       case_view_insert: 0,
       case_view_update: 0,
       case_view_delete: 0,
-      valoracion_select: 0,
-      caso_select: 0,
-      plan_select: 0,
-      atencion_select: 0,
-      documento_select: 0,
+      // 030, 040, 050 y 090 conceden estas lecturas y escrituras puntuales.
+      // Siguen en cero el dueño de la base, el borrado y el acceso a la réplica.
+      valoracion_select: 1,
+      caso_select: 1,
+      plan_select: 1,
+      atencion_select: 1,
+      documento_select: 1,
       audit_insert: 1,
       reference_insert: 1,
       reference_update: 0,
       reference_delete: 0,
-      caso_insert: 0,
-      can_execute_close: 0,
+      caso_insert: 1,
+      can_execute_close: 1,
       can_create_table: 0,
       can_alter_database: 0,
       sia_access: 1,
@@ -444,16 +457,51 @@ describeLive('permisos SQL de las cuentas de aplicación', () => {
       FROM sys.tables
       ORDER BY schema_name, name
     `);
+    // Visibles por los GRANT de security/010 a security/090. No se amplió la cuenta.
     expect(visibleTables.recordset).toEqual([
+      { schema_name: 'dbo', name: 'ate_grupal' },
+      { schema_name: 'dbo', name: 'ate_grupal_disciplina' },
+      { schema_name: 'dbo', name: 'ate_grupal_participante' },
+      { schema_name: 'dbo', name: 'ate_grupal_profesional' },
+      { schema_name: 'dbo', name: 'ate_individual' },
       { schema_name: 'dbo', name: 'aud_evento' },
       { schema_name: 'dbo', name: 'bor_captura' },
+      { schema_name: 'dbo', name: 'caso_ai' },
+      { schema_name: 'dbo', name: 'caso_cierre' },
+      { schema_name: 'dbo', name: 'caso_estado_historial' },
+      { schema_name: 'dbo', name: 'caso_plan' },
+      { schema_name: 'dbo', name: 'caso_plan_disciplina' },
+      { schema_name: 'dbo', name: 'caso_plan_estrategia' },
+      { schema_name: 'dbo', name: 'caso_plan_proposito' },
+      { schema_name: 'dbo', name: 'cat_instrumento_categoria' },
+      { schema_name: 'dbo', name: 'cat_instrumento_factor' },
+      { schema_name: 'dbo', name: 'cat_instrumento_version' },
       { schema_name: 'dbo', name: 'cat_item' },
+      { schema_name: 'dbo', name: 'cat_matriz_prioridad' },
       { schema_name: 'dbo', name: 'cat_version' },
+      { schema_name: 'dbo', name: 'doc_coordinacion' },
+      { schema_name: 'dbo', name: 'doc_coordinacion_evento' },
+      { schema_name: 'dbo', name: 'doc_documento' },
+      { schema_name: 'dbo', name: 'doc_reporte_caso' },
+      { schema_name: 'dbo', name: 'inf_agregado' },
+      { schema_name: 'dbo', name: 'inf_informe' },
+      { schema_name: 'dbo', name: 'inf_visualizacion' },
+      { schema_name: 'dbo', name: 'prog_actividad' },
+      { schema_name: 'dbo', name: 'prog_cambio' },
+      { schema_name: 'dbo', name: 'prog_persona' },
       { schema_name: 'dbo', name: 'ref_contexto' },
       { schema_name: 'dbo', name: 'ref_impresion' },
       { schema_name: 'dbo', name: 'ref_motivo' },
+      { schema_name: 'dbo', name: 'ref_posible' },
       { schema_name: 'dbo', name: 'ref_referencia' },
       { schema_name: 'dbo', name: 'schema_migracion' },
+      { schema_name: 'dbo', name: 'ses_disciplina' },
+      { schema_name: 'dbo', name: 'ses_resolucion' },
+      { schema_name: 'dbo', name: 'ses_sesion' },
+      { schema_name: 'dbo', name: 'ses_situacion' },
+      { schema_name: 'dbo', name: 'ses_valoracion' },
+      { schema_name: 'dbo', name: 'ses_valoracion_categoria' },
+      { schema_name: 'dbo', name: 'ses_valoracion_factor' },
       { schema_name: 'dbo', name: 'vinculo_persona' }
     ]);
 
@@ -511,14 +559,15 @@ describeLive('permisos SQL de las cuentas de aplicación', () => {
       app,
       'SELECT TOP (0) caso_id AS case_key FROM dbo.caso_lista_establecimiento'
     )).toEqual({ EsValorDenegado: false, rows: 0 });
+    // 030 concede la lectura del caso y de la valoración. No concede la réplica.
     expect(await EjecutarSentencia(
       app,
       'SELECT TOP (0) caso_id AS case_key FROM dbo.caso_ai'
-    )).toEqual({ EsValorDenegado: true, number: 229 });
+    )).toEqual({ EsValorDenegado: false, rows: 0 });
     expect(await EjecutarSentencia(
       app,
       'SELECT TOP (0) valoracion_id AS assessment_key FROM dbo.ses_valoracion'
-    )).toEqual({ EsValorDenegado: true, number: 229 });
+    )).toEqual({ EsValorDenegado: false, rows: 0 });
     expect(await EjecutarSentencia(
       app,
       `INSERT INTO dbo.aud_evento (
@@ -527,10 +576,15 @@ describeLive('permisos SQL de las cuentas de aplicación', () => {
        SELECT SYSUTCDATETIME(), N'Sondear', N'Sondear', N'Sondear', N'Sondear', N'Sondear', N'Sondear', N'Sondear'
        WHERE 1 = 0`
     )).toEqual({ EsValorDenegado: false, rows: 0 });
+    // 030 concede actualizar solo el estado. El resto de la fila sigue denegado.
     expect(await EjecutarSentencia(
       app,
       'UPDATE dbo.ref_referencia SET estado = estado WHERE 1 = 0'
-    )).toEqual({ EsValorDenegado: true, number: 229 });
+    )).toEqual({ EsValorDenegado: false, rows: 0 });
+    expect(await EjecutarSentencia(
+      app,
+      'UPDATE dbo.ref_referencia SET consecutivo = consecutivo WHERE 1 = 0'
+    )).toEqual({ EsValorDenegado: true, number: 230 });
     expect(await EjecutarSentencia(
       app,
       'DELETE FROM dbo.ref_referencia WHERE 1 = 0'

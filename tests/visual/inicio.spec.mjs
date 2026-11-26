@@ -63,13 +63,15 @@ test('entrada de desarrollo e Inicio desde el navegador, HU-001 y HU-002', async
   const sesiones = navegacion.getByRole('button', { name: 'Sesiones', exact: true });
   await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
   await expect(sesiones).toHaveCount(0);
-  await navegacion.getByRole('button', { name: 'Salir' }).click();
+  await page.getByRole('button', { name: 'Salir' }).click();
   await expect(estado).toHaveText('API en ejecución y dependencias disponibles.');
   await identidad.selectOption('dev-oficina-hatillo');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(sesiones).toBeVisible();
   await expect(navegacion.getByRole('button', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('No hay sesiones próximas.')).toBeVisible();
+  await expect(page.getByText(
+    'Sesiones registradas a partir de hoy. No incluye fechas anteriores.'
+  )).toBeVisible();
 
   await ComprobarDesbordamiento(page);
   await CapturarParaRevision(page, info, 'inicio-oficina.png');

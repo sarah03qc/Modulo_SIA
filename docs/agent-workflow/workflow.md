@@ -4,6 +4,13 @@ Leer AGENTS.md y sources-and-validation.md. Un agente tiene un objetivo técnico
 concreto y archivos propios por iteración. No revertir trabajo ajeno; coordinar
 contratos antes de cambiar otra capa. Los roles están en .cursor/agents/.
 
+Fuentes funcionales locales vigentes: `docs/functional/FUNCTIONAL_SPEC_v0.8.md`
+(secciones 1–9 y 11–21) y `docs/functional/USE_CASES_v0.8.md` (sección 10).
+Ambas corresponden a Confluence v0.8, página 23330817, consultada el 2026-11-25.
+Las menciones explícitamente históricas de v0.7 conservan su contexto y no
+prevalecen sobre v0.8. La aprobación de funcionalidades implementadas conserva
+las excepciones de integración productiva/UTIC y RN-040 provisional.
+
 1. REQUIREMENT REFINEMENT: A-01 localiza fuente y HU/RF/CU, RN/RNF,
    criterios y conflictos. Ejecutar Gate 1 antes de implementar.
 2. TECHNICAL PLANNING: A-00 + A-02 acotan archivos, dependencias, riesgos,

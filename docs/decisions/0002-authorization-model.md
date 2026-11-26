@@ -7,7 +7,7 @@
 
 El Lote 01 ya autentica identidades sintéticas en `development` y `test`, ignora encabezados de rol y filtra Establecimiento, Oficina Local, Región y Nacional. La sesión productiva de SIDINACC sigue sin mecanismo. Los lotes siguientes necesitan exigir permisos sin copiar esa política en cada historia.
 
-Fuentes: `FUNCTIONAL_SPEC_v0.7.md` secciones 4 y 5, RF-012, RF-104, RNF-001, RNF-002 y `DEVELOPMENT_GUIDELINES_DNCC_DI_MET_02.md` sección 7.
+Fuentes históricas de la decisión: `docs/functional/history/v0.7/FUNCTIONAL_SPEC_v0.7.md` secciones 4 y 5, RF-012, RF-104, RNF-001, RNF-002 y `DEVELOPMENT_GUIDELINES_DNCC_DI_MET_02.md` sección 7. La fuente funcional para trabajo nuevo es `docs/functional/FUNCTIONAL_SPEC_v0.8.md`, con `docs/functional/USE_CASES_v0.8.md`.
 
 ## Decisión
 

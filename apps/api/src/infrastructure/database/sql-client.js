@@ -8,6 +8,8 @@ const { AfirmarLecturaInstitucional } = require('./institutional-read');
   Cliente compartido de SQL Server.
   El acceso a SIA_CENCINAI puede escribir. El de SIDINACC_LOCAL
   pasa cada sentencia por el filtro de lectura antes de enviarla.
+  Modificación: 2026-11-26. Un error del conjunto de conexiones
+  no termina el proceso.
 */
 
 /**
@@ -147,17 +149,44 @@ function ConvertirConfiguracionMssql(database, timeouts, poolMax) {
 function CrearClienteSql(options) {
   const writeFilterEnabled = Boolean(options.writeFilterEnabled);
   let pool = null;
+  let grupoDanado = false;
+
+  /**
+   * Escucha el error del conjunto. Sin oyente, el controlador lo emite
+   * y Node termina el proceso antes de responder la solicitud.
+   *
+   * @param {object} grupo Conjunto de conexiones recién abierto.
+   * @returns {void}
+   */
+  function EscucharGrupo(grupo) {
+    if (!grupo || typeof grupo.on !== 'function') {
+      return;
+    }
+    grupo.on('error', (error) => {
+      grupoDanado = true;
+      if (typeof options.registrarFallo !== 'function') {
+        return;
+      }
+      const codigo = error && error.code ? String(error.code) : 'POOL_ERROR';
+      options.registrarFallo(codigo.slice(0, 80));
+    });
+  }
 
   /**
    * Devuelve el conjunto de conexiones abierto, o lo crea si todavía no existe.
    */
   async function ObtenerGrupo() {
+    if (pool && grupoDanado) {
+      await close();
+    }
     // El pool se reutiliza. close lo anula para que el siguiente uso lo recree
     if (pool) {
       return pool;
     }
     const factory = options.ConectarGrupo || ((config) => new sql.ConnectionPool(config).connect());
     pool = await factory(options.mssqlConfig);
+    grupoDanado = false;
+    EscucharGrupo(pool);
     return pool;
   }
 
@@ -286,6 +315,7 @@ function CrearClienteSql(options) {
     const current = pool;
     // Anular antes de esperar evita que otra consulta reuse el pool que se está cerrando
     pool = null;
+    grupoDanado = false;
     if (current && typeof current.close === 'function') {
       await current.close();
     }
@@ -323,7 +353,8 @@ function CrearPasarelaBases(config, dependencies = {}) {
       timeouts,
       config.poolMax
     ),
-    ConectarGrupo: dependencies.ConectarGrupo
+    ConectarGrupo: dependencies.ConectarGrupo,
+    registrarFallo: dependencies.registrarFallo
   });
   const sidinacc = CrearClienteSql({
     role: 'sidinacc',
@@ -335,7 +366,8 @@ function CrearPasarelaBases(config, dependencies = {}) {
       timeouts,
       config.poolMax
     ),
-    ConectarGrupo: dependencies.ConectarGrupo
+    ConectarGrupo: dependencies.ConectarGrupo,
+    registrarFallo: dependencies.registrarFallo
   });
 
   return {

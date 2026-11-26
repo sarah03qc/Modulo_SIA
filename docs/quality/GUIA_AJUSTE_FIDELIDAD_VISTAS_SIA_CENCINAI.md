@@ -9,6 +9,14 @@
 
 ## 0. Criterios de lectura y fuentes de autoridad
 
+**Actualización de fuentes, 25/11/2026:** el cuerpo y anexos de esta guía
+conservan el contraste histórico v0.7 del 17/11. Para trabajo nuevo se deben leer
+`docs/functional/FUNCTIONAL_SPEC_v0.8.md` y `docs/functional/USE_CASES_v0.8.md`,
+sin aplicar extractos anteriores que contradigan las decisiones v0.8. La base
+histórica está en `docs/functional/history/v0.7/`. Reportería de Establecimiento
+e informes de los cuatro ámbitos están aprobados; siguen sujetos a UTIC los
+contratos productivos y RN-040 conserva su definición operativa provisional.
+
 ### 0.1 Fuentes de donde se extrajeron las definiciones
 
 1. Código inspeccionado del prototipo de referencia, repositorio `sarah03qc/Prototipo`, ruta raíz `sia-cencinai-demo/src/`. Los archivos de mayor relevancia son `data/catalogs.js`, `utils/valuation.js`, `pages/ReferencesPage.jsx`, `pages/SessionsPage.jsx`, `components/ValuationFields.jsx`, `components/FactorCategory.jsx`, `pages/CasesPage.jsx`, `pages/AttentionsPage.jsx`, `pages/SchedulePage.jsx`, `pages/ReportingPage.jsx`, `components/ReportWizard.jsx`, `pages/DashboardPage.jsx`, `pages/PeoplePage.jsx`, `pages/PossibleReferencesPage.jsx` y `components/CaseSpecialPanels.jsx`.
@@ -644,7 +652,7 @@ El prototipo incluye botón «Generar reporte» y asistente con título obligato
 
 ### Etapa A — línea base no destructiva
 
-1. Leer `AGENTS.md`, `.cursor/rules/`, `FUNCTIONAL_SPEC_v0.7.md`, `USE_CASES_v0.7.md`, `docs/architecture/ENTREGA_PRACTICA_ESTADO.md` y **este documento**.
+1. Leer `AGENTS.md`, `.cursor/rules/`, `docs/functional/FUNCTIONAL_SPEC_v0.8.md`, `docs/functional/USE_CASES_v0.8.md`, el estado histórico `docs/architecture/ENTREGA_PRACTICA_ESTADO.md` y **este documento**, aplicando la actualización de fuentes de la sección 0.
 2. Registrar rama/commit y estado; realizar referencia recuperable sin sobrescribir cambios.
 3. Mapear rutas de React, componentes, APIs, catálogos y tablas que nutren cada vista. Si un componente de prototipo no existe aquí, usar sus instrucciones contenidas en esta guía, no pedir acceso externo.
 4. Tomar muestras de API/SQL solo lectura de catálogos de referencia e instrumento de valoración. Registrar versiones e ítems; no alterar BD.

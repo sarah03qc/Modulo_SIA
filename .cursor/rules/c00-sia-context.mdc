@@ -5,9 +5,10 @@ alwaysApply: true
 # SIA-CENCINAI
 
 Apoya la Atención Interdisciplinaria de CEN-CINAI y el trabajo profesional.
-El bootstrap actual solo configura agentes y workflow; no implementa producto.
-Actores generales: profesionales y usuarios institucionales según rol y ámbito;
-el catálogo concreto está pendiente de fuente validada.
+Fuentes funcionales vigentes: `docs/functional/FUNCTIONAL_SPEC_v0.8.md` y
+`docs/functional/USE_CASES_v0.8.md`, sincronizadas con Confluence v0.8.
+Consultar sus actores, requisitos, estados y pendientes antes de implementar.
+El bootstrap de agentes es histórico y no sustituye estas fuentes funcionales.
 Ámbitos: Establecimiento → Oficina Local → Región → Nivel Nacional.
 Los establecimientos autorizados provienen del mecanismo institucional vigente;
 SIA no mantiene una asignación paralela. Estos lineamientos provienen de la

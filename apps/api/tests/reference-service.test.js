@@ -245,6 +245,43 @@ describe('servicio de referencias', () => {
     expect(repository.InsertarEnviada).not.toHaveBeenCalled();
   });
 
+  test('un consecutivo de otro establecimiento no se envía', async () => {
+    const { service, repository } = CrearMontaje();
+    await expect(service.EnviarReferencia(
+      AccesoDePrueba('dev-establecimiento-unico'),
+      SolicitudDePrueba({ consecutive: 'DNCC-DRBR-OL504-6080404-REF-015-2026' })
+    )).rejects.toThrow(/no corresponde al establecimiento/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('un consecutivo mal formado no se envía', async () => {
+    const { service, repository } = CrearMontaje();
+    await expect(service.EnviarReferencia(
+      AccesoDePrueba('dev-establecimiento-unico'),
+      SolicitudDePrueba({ consecutive: 'REF-15' })
+    )).rejects.toThrow(/patrón/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('conserva la posible referencia y no reintenta si ya no está pendiente', async () => {
+    const creado = CrearMontaje();
+    await creado.service.EnviarReferencia(
+      AccesoDePrueba('dev-establecimiento-unico'),
+      SolicitudDePrueba({ posibleId: 9 })
+    );
+    expect(creado.state.inserts[0].posibleId).toBe(9);
+
+    const ocupada = CrearMontaje();
+    const error = new Error('posible');
+    error.code = 'POSIBLE_NO_DISPONIBLE';
+    ocupada.repository.InsertarEnviada.mockRejectedValue(error);
+    await expect(ocupada.service.EnviarReferencia(
+      AccesoDePrueba('dev-establecimiento-unico'),
+      SolicitudDePrueba({ posibleId: 9 })
+    )).rejects.toThrow(/ya no está pendiente/);
+    expect(ocupada.repository.InsertarEnviada).toHaveBeenCalledTimes(1);
+  });
+
   test('reintenta un interbloqueo y no reintenta un consecutivo duplicado', async () => {
     const deadlock = CrearMontaje({ failTimes: 1 });
     await expect(deadlock.service.EnviarReferencia(AccesoDePrueba('dev-establecimiento-unico'), SolicitudDePrueba())).resolves.toMatchObject({
@@ -320,6 +357,20 @@ describe('servicio de referencias', () => {
     expect(draftSql).toContain('clave_negocio = @personId');
     expect(draftSql).toContain('THROW 52112');
     expect(draftSql).not.toContain('OR (@personId IS NOT NULL');
+  });
+
+  test('una posible referencia no disponible no queda confirmada', async () => {
+    const client = {
+      query: async () => [],
+      EnTransaccion: async () => {
+        const error = new Error('POSIBLE');
+        error.sqlNumber = 52113;
+        throw error;
+      }
+    };
+    const repository = CrearRepositorioReferencias(client);
+    await expect(repository.InsertarEnviada({ consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026' }))
+      .rejects.toMatchObject({ code: 'POSIBLE_NO_DISPONIBLE' });
   });
 
   test('la validación no envía y un borrador no recibe estado ni comprobante', async () => {

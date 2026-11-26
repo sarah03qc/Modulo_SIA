@@ -207,7 +207,8 @@ SELECT
     expect(otra.cobertura.denominador).toBe(Number(fila.denominadorOtra));
     expect(nacional.cobertura.denominador).toBe(Number(fila.denominadorNacional));
     expect(nacional.cobertura.denominador).toBeGreaterThan(regional.cobertura.denominador);
-    expect(regional.informeAnalitico.disponible).toBe(false);
+    expect(regional.informeAnalitico.disponible).toBe(true);
+    expect(regional.informeAnalitico.estado).toBe('DISPONIBLE');
     const libro = await servicio.DescargarConsolidacionAmbito(CrearContextoUsuario({
       source: 'SYNTHETIC_DEVELOPMENT',
       principalId: 'dev-region-central-sur',

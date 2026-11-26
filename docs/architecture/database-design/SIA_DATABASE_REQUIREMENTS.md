@@ -8,10 +8,16 @@
 
 ## 1. Fuentes leídas y autoridad
 
+**Lectura histórica:** este inventario conserva el análisis del 03/11 y las
+fuentes v0.7 usadas entonces, archivadas en `docs/functional/history/v0.7/`.
+Para trabajo nuevo prevalecen `docs/functional/FUNCTIONAL_SPEC_v0.8.md` y
+`docs/functional/USE_CASES_v0.8.md`. Esta actualización de punteros no revalida
+ni modifica el diseño de datos histórico.
+
 | Orden | Fuente | Uso en este inventario |
 | --- | --- | --- |
-| 1 | `docs/functional/FUNCTIONAL_SPEC_v0.7.md` secciones 1–9 y 11–21 | Decisiones funcionales vigentes. Incluye HU, RF, RN, RNF, modelo conceptual, reportería y pendientes. |
-| 2 | `docs/functional/USE_CASES_v0.7.md` sección 10 | Flujos y poscondiciones. No contradice el cierre por traslado ni la unicidad global. CU-21 permanece como registro histórico retirado. |
+| 1 | `docs/functional/history/v0.7/FUNCTIONAL_SPEC_v0.7.md` secciones 1–9 y 11–21 | Decisiones funcionales de la versión analizada. Incluye HU, RF, RN, RNF, modelo conceptual, reportería y pendientes. |
+| 2 | `docs/functional/history/v0.7/USE_CASES_v0.7.md` sección 10 | Flujos y poscondiciones de la versión analizada. No contradice el cierre por traslado ni la unicidad global. CU-21 permanece como registro histórico retirado. |
 | 3 | `docs/architecture/SIDINACC_LOCAL_REPLICA_SPEC.md` | Frontera de lectura institucional y contrato `PER_idPersona`. |
 | 4 | `database/sidinacc-local/README.md`, `DATASET_SUMMARY.md`, `010_schema_core.sql` | Superficie real de la réplica: 15 tablas, clave `PER_idPersona nvarchar(20)`. |
 | 5 | `AGENTS.md`, `docs/agent-workflow/workflow.md`, `sources-and-validation.md`, `quality-gates.md`, reglas `.cursor/rules/` | Jerarquía, trazabilidad, seguridad y límites de alcance. |

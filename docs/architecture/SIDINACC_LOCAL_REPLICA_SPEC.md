@@ -46,7 +46,7 @@ Esta versión **no ejecuta SQL**, no afirma haber validado el servidor local ni 
 1. **Fuente institucional histórica:** *Manual Técnico — Módulo Caracterización del Ambiente del Hogar (CAH)*, DNCC-DI-UTIC-M-00X-2021, registro 06/06/2023, especialmente fichas, vistas y SP.
 2. **Manual de Usuario CAH:** edición revisada el 09/01/2026; contexto de personas, expedientes, servicios, búsqueda, período y traslados de expedientes CAH.
 3. **Análisis técnico del CAH:** `docs/architecture/SIDINACC_CAH_DATABASE_ANALYSIS.md` y documento fuente equivalente de Confluence.
-4. **Especificación funcional vigente de SIA:** `docs/functional/FUNCTIONAL_SPEC_v0.7.md` y `USE_CASES_v0.7.md`; acuerdos con Alina del 02/11/2026.
+4. **Especificación funcional vigente de SIA:** `docs/functional/FUNCTIONAL_SPEC_v0.8.md` y `docs/functional/USE_CASES_v0.8.md`, sincronizadas con Confluence v0.8 el 25/11/2026. El contraste original v0.7 y los acuerdos con Alina del 02/11/2026 se conservan como historia; su base local está en `docs/functional/history/v0.7/`.
 5. **Realidad implementada en el repositorio:** `database/sidinacc-local/010_schema_core.sql`, semillas `020`, `030`, `040`, `090_smoke_tests.sql`, `README.md`, `DATASET_SUMMARY.md` y catálogo territorial CSV.
 
 ### Jerarquía de evidencia
@@ -635,7 +635,7 @@ export interface InstitutionalAuthProvider {
 }
 ```
 
-En v0.7, `ASC2` y `ASC3` deben compartir las capacidades de Establecimiento **cuando estén autorizados**; esta equivalencia de negocio no crea roles físicos CAH ni permisos globales. El proveedor entrega `authorizedEstablishmentIds` y el backend debe hacer cumplir los límites de acceso. Reportería general de Establecimiento sigue pendiente de validación institucional.
+En v0.7, `ASC2` y `ASC3` deben compartir las capacidades de Establecimiento **cuando estén autorizados**; esta equivalencia de negocio no crea roles físicos CAH ni permisos globales. El proveedor entrega `authorizedEstablishmentIds` y el backend debe hacer cumplir los límites de acceso. Actualización funcional del 24/11/2026, incorporada en v0.8: Reportería de Establecimiento está aprobada con siete visualizaciones de referencias e informe analítico autorizado, sin KPI de cobertura ni consolidación tabular. La asignación productiva de permisos/ámbitos y el contrato institucional siguen pendientes de UTIC.
 
 En local:
 

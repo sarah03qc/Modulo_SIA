@@ -15,11 +15,30 @@ Los ámbitos Establecimiento → Oficina Local → Región → Nivel Nacional y 
 prohibición de asignación paralela de establecimientos provienen de la solicitud.
 No se han acreditado aún contra documentos institucionales del repositorio.
 
-## NEEDS_VALIDATION
+## Fuentes funcionales vigentes — sincronización 2026-11-25
 
-- NV-01: docs/functional y docs/institutional están vacíos; incorporar versión,
-  responsable de validación, fecha y ubicación de especificación, flujo, anexos
-  e instrumentos. Bloquea implementar comportamiento funcional sin respaldo.
+- `docs/functional/FUNCTIONAL_SPEC_v0.8.md`: HU, RF, RN, RNF, alcance y trazabilidad.
+- `docs/functional/USE_CASES_v0.8.md`: índice y flujos CU-01 a CU-38.
+- Fuente principal: Confluence, página 23330817, «Historias de Usuario y
+  Requerimientos», versión funcional 0.8 del 2026-11-24, snapshot `d1:19118`.
+  Consulta de solo lectura mediante MCP el 2026-11-25.
+- La solicitud del proyecto y el plan consolidado del 24/11 aprueban las
+  funcionalidades implementadas, incluida Reportería de Establecimiento y los
+  informes de los cuatro ámbitos. No acreditan autenticación productiva,
+  contratos de sesión, traducción de perfiles ni asignación productiva de
+  permisos/ámbitos, sujetos a UTIC; tampoco integración clínica productiva de
+  la detección sintética. RN-040 conserva su definición operativa provisional.
+
+Los registros siguientes conservan el contexto del bootstrap y de la
+consolidación del 06/11. Las actualizaciones expresas posteriores prevalecen
+sin borrar el historial ni reutilizar identificadores.
+
+## NEEDS_VALIDATION — registro de bootstrap del 2026-10-15
+
+- NV-01: el bootstrap registró docs/functional y docs/institutional vacíos.
+  La ausencia de fuente funcional local queda superada por los dos documentos
+  v0.8 indicados arriba. Los instrumentos y validaciones institucionales aún
+  pendientes conservan su estado en la especificación; no se presumen resueltos.
 - NV-02: faltan perfiles, permisos y contratos SIDINACC/CAH; no inferir acceso,
   fallback permisivo ni mecanismo de asignación de establecimientos.
 - NV-03: faltan manual de identidad, permiso de logo, paleta y tokens aprobados.
@@ -47,8 +66,8 @@ denegados o sin mecanismo, no los resuelve por suposición.
   Hoy tampoco se colapsan en una sola consulta.
 - NV-AUTH-05: si Regional y Nacional ven valoración, riesgo, protección, plan,
   atenciones y documentos al consultar casos. Hoy esos campos se retiran.
-- NV-AUTH-07: visualizaciones y KPI de Reportería para Establecimiento. No se
-  concede `reporting.read` a ese rol.
+- NV-AUTH-07: pendiente histórico de Reportería de Establecimiento, cerrado en
+  su alcance funcional por la aprobación del 24/11/2026 indicada abajo.
 - NV-AUTH-08: operaciones concretas de ACT-07. `catalog.manage` existe y ningún
   rol interno la tiene.
 - NV-AUTH-09: exportación masiva de RF-020. La capacidad `reporting.export`
@@ -70,6 +89,24 @@ distintos por su liderazgo. El rol interno sigue siendo `OFICINA_LOCAL`.
 Fuente: aclaración funcional del 2026-11-06. Registro:
 `docs/decisions/0003-local-office-actors.md`. Alcance: autorización del módulo.
 No cierra la integración con UTIC ni los demás NV-AUTH.
+
+## Decisión funcional — Reportería e informes, 2026-11-24
+
+NV-AUTH-07 queda cerrado para Reportería de Establecimiento. No se reutiliza
+el identificador. Fuente: solicitud expresa del proyecto y Confluence v0.8,
+página 23330817, secciones 5.1, 15 y 18; sincronización local del 2026-11-25.
+
+Establecimiento dispone de siete visualizaciones sobre sus referencias:
+Referencias enviadas, Pendientes de revisión, Admitidas, No requiere A.I.,
+Posibles referencias pendientes, Motivos de referencia y Referencias por mes.
+Puede generar informe analítico autorizado, al igual que Oficina Local,
+Regional y Nacional. No recibe KPI de cobertura, el catálogo principal de
+casos/atenciones ni consolidación tabular. El informe exige al menos cinco
+visualizaciones autorizadas y disponibles, hasta siete o doce según catálogo,
+y análisis humano obligatorio. HU-050, RF-086, RF-128 a RF-131, RN-041 y CU-38.
+
+Esta aprobación funcional no cierra la asignación productiva de permisos y
+ámbitos ni los contratos de identidad con UTIC. RN-040 sigue provisional.
 
 ## Referencias técnicas consultadas
 

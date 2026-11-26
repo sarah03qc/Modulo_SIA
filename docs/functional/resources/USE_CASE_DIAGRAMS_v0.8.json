@@ -1,0 +1,291 @@
+{
+  "sourcePage": "https://siacencinai.atlassian.net/wiki/pages/viewpage.action?pageId=23330817",
+  "functionalVersion": "0.8",
+  "snapshot": "d1:19118",
+  "retrievedOn": "2026-11-25",
+  "rendering": "REMOTE_ONLY: MCP Markdown omits Forge/draw.io macros; original resources preserved in Confluence, without local rendering or visual validation.",
+  "resources": [
+    {
+      "figure": 1,
+      "useCase": "CU-01",
+      "name": "Casos de Uso.drawio",
+      "resourceId": "32866311",
+      "revision": null,
+      "contentVersion": 1,
+      "externalFileId": "167S9Cd-ndWHwTBU62g9kRHRZyKD0MvIl",
+      "service": "GDrive"
+    },
+    {
+      "figure": 2,
+      "useCase": "CU-02",
+      "name": "Diagrama sin título-1792093884773.drawio",
+      "resourceId": "48005129",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 3,
+      "useCase": "CU-03",
+      "name": "cu3.drawio",
+      "resourceId": "33062930",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 4,
+      "useCase": "CU-04",
+      "name": "cu4.drawio",
+      "resourceId": "32899097",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 5,
+      "useCase": "CU-05",
+      "name": "cuu.drawio",
+      "resourceId": "31981643",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 6,
+      "useCase": "CU-06",
+      "name": "cu6.drawio",
+      "resourceId": "33062973",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 7,
+      "useCase": "CU-07",
+      "name": "cu7.drawio",
+      "resourceId": "32768105",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 8,
+      "useCase": "CU-08",
+      "name": "cu8.drawio",
+      "resourceId": "33095756",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 9,
+      "useCase": "CU-09",
+      "name": "cu9.drawio",
+      "resourceId": "32112731",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 10,
+      "useCase": "CU-10",
+      "name": "cu10.drawio",
+      "resourceId": "32538751",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 11,
+      "useCase": "CU-11",
+      "name": "Diagrama sin título-1792095325486.drawio",
+      "resourceId": "48234508",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 12,
+      "useCase": "CU-12",
+      "name": "cu12.drawio",
+      "resourceId": "31785108",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 13,
+      "useCase": "CU-13",
+      "name": "cu13.drawio",
+      "resourceId": "32768217",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 14,
+      "useCase": "CU-14",
+      "name": "cu14.drawio",
+      "resourceId": "32473354",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 15,
+      "useCase": "CU-15",
+      "name": "cu15.drawio",
+      "resourceId": "31883379",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 16,
+      "useCase": "CU-16",
+      "name": "cu16.drawio",
+      "resourceId": "32112785",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 17,
+      "useCase": "CU-17",
+      "name": "cu17.drawio",
+      "resourceId": "32276708",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 18,
+      "useCase": "CU-18",
+      "name": "cu18.drawio",
+      "resourceId": "34635781",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 19,
+      "useCase": "CU-19",
+      "name": "cu19.drawio",
+      "resourceId": "34603013",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 20,
+      "useCase": "CU-20",
+      "name": "Diagrama sin título-1790775833217.drawio",
+      "resourceId": "35356706",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 21,
+      "useCase": "CU-21",
+      "name": "Diagrama sin título-1790787538158.drawio",
+      "resourceId": "36012033",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 22,
+      "useCase": "CU-22",
+      "name": "Diagrama sin título-1790788131590.drawio",
+      "resourceId": "36175873",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 23,
+      "useCase": "CU-23",
+      "name": "Diagrama sin título-1790788627091.drawio",
+      "resourceId": "34537485",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 24,
+      "useCase": "CU-24",
+      "name": "Diagrama sin título-1790789204540.drawio",
+      "resourceId": "34766877",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 25,
+      "useCase": "CU-25",
+      "name": "Diagrama sin título-1790789947643.drawio",
+      "resourceId": "36077593",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 26,
+      "useCase": "CU-26",
+      "name": "Diagrama sin título-1790790796339.drawio",
+      "resourceId": "35356743",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 27,
+      "useCase": "CU-27",
+      "name": "Diagrama sin título-1790883928674.drawio",
+      "resourceId": "37191685",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 28,
+      "useCase": "CU-28",
+      "name": "Diagrama sin título-1790884358265.drawio",
+      "resourceId": "37715980",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 29,
+      "useCase": "CU-29",
+      "name": "Diagrama sin título-1791479920002.drawio",
+      "resourceId": "41549836",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 30,
+      "useCase": "CU-30",
+      "name": "Diagrama sin título-1791481502643.drawio",
+      "resourceId": "41713689",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 31,
+      "useCase": "CU-31",
+      "name": "Diagrama sin título-1791482711979.drawio",
+      "resourceId": "41713693",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 32,
+      "useCase": "CU-32",
+      "name": "Diagrama sin título-1791484370556.drawio",
+      "resourceId": "41713695",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 33,
+      "useCase": "CU-33",
+      "name": "Diagrama sin título-1791492071198.drawio",
+      "resourceId": "42008605",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 34,
+      "useCase": "CU-34",
+      "name": "Diagrama sin título-1791493510375.drawio",
+      "resourceId": "42434578",
+      "revision": 1,
+      "contentVersion": 1
+    },
+    {
+      "figure": 35,
+      "useCase": "CU-35",
+      "name": "Diagrama sin título-1792098775554.drawio",
+      "resourceId": "46858264",
+      "revision": 1,
+      "contentVersion": 1
+    }
+  ]
+}

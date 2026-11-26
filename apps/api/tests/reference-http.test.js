@@ -1,6 +1,7 @@
 'use strict';
 
 const request = require('supertest');
+const { ErrorConflicto } = require('../src/common/errors');
 const { CrearAplicacion } = require('../src/app');
 const { CargarConfiguracion } = require('../src/config/load-config');
 const { EntornoValido } = require('./env-fixture');
@@ -129,6 +130,39 @@ describe('HTTP de referencias', () => {
       .set('Authorization', 'Bearer dev-oficina-perez-zeledon');
     expect(response.status).toBe(200);
     expect(service.ListarReferencias.mock.calls[0][1].establishmentId).toBe(1190108);
+  });
+
+  test('un envío fallido responde JSON y la API sigue atendiendo', async () => {
+    const service = DobleServicio();
+    service.EnviarReferencia
+      .mockRejectedValueOnce(new ErrorConflicto(
+        'La posible referencia ya no está pendiente o no corresponde a esta persona.'
+      ))
+      .mockRejectedValueOnce(new Error('ECONNRESET Login failed password=secreto'));
+    const { app } = CrearAplicacionDePrueba(service);
+    const auth = { Authorization: 'Bearer dev-establecimiento-unico' };
+    const cuerpo = {
+      personId: 'SYN-1100102-09',
+      referenceDate: '2026-11-06',
+      attentionRouteCode: 'URGENCIA',
+      originCode: 'OBSERVACION',
+      consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026',
+      motives: [{ code: 'CONDICION_MALNUTRICION' }],
+      captureOrigin: 'MANUAL',
+      posibleId: 9
+    };
+
+    const conflicto = await request(app).post('/api/references').set(auth).send(cuerpo);
+    expect(conflicto.status).toBe(409);
+    expect(conflicto.body.error.message).toMatch(/ya no está pendiente/);
+
+    const caida = await request(app).post('/api/references').set(auth).send(cuerpo);
+    expect(caida.status).toBe(500);
+    expect(caida.body.error.code).toBe('INTERNAL_ERROR');
+    expect(JSON.stringify(caida.body)).not.toContain('secreto');
+
+    const siguiente = await request(app).get('/api/references/catalogs').set(auth);
+    expect(siguiente.status).toBe(200);
   });
 
   test('un JSON inválido sin sesión responde 401 y no entra al servicio', async () => {

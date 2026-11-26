@@ -28,4 +28,4 @@ La autenticación institucional queda como frontera que rechaza `/api` hasta con
 
 ## Trazabilidad
 
-No implementa una HU. La especificación vigente es `docs/functional/FUNCTIONAL_SPEC_v0.7.md`.
+No implementa una HU. La especificación usada al decidir fue `docs/functional/history/v0.7/FUNCTIONAL_SPEC_v0.7.md`. Para trabajo nuevo, consultar `docs/functional/FUNCTIONAL_SPEC_v0.8.md` y `docs/functional/USE_CASES_v0.8.md`.

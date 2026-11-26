@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-14.
  * Modificación: 2026-11-18. El expediente abierto sustituye al listado.
+ * Modificación: 2026-11-26. Aplicar filtros vuelve a consultar aunque el criterio no cambie.
  * Modificación: 2026-11-19. El inicio puede abrir la lista en Activo.
  * Modificación: 2026-11-18. Título común de casos con consulta
  * superior distinguida en el texto, no en otro nombre.
@@ -251,7 +252,7 @@ export default function CasosPagina({
         evento.preventDefault();
         establecerCargando(true);
         establecerNumeroPagina(1);
-        establecerAplicada(consulta);
+        establecerAplicada({ ...consulta });
       }}>
         <Campo id="caso-identificacion" etiqueta="Identificación">
           <input id="caso-identificacion" value={consulta.identificacion} onChange={(evento) => establecerConsulta({ ...consulta, identificacion: evento.target.value, nombre: '' })} />

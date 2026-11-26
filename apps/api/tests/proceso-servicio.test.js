@@ -426,7 +426,7 @@ describe('servicio del proceso interdisciplinario', () => {
         ListarAtencionesIndividuales: jest.fn(async () => []),
         ListarParticipacionesGrupales: jest.fn(async () => []),
         ListarPlanesCaso: jest.fn(async () => []),
-        ContarDocumentosCaso: jest.fn(async () => 0),
+        ListarDocumentosCaso: jest.fn(async () => []),
         ListarCoordinacionesCaso: jest.fn(async () => [{
           coordinacion_id: 7,
           institucion_texto: 'Centro de salud',

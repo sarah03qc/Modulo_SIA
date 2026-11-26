@@ -10,7 +10,7 @@ alwaysApply: false
 - Consultar `docs/institutional/DEVELOPMENT_GUIDELINES_DNCC_DI_MET_02.md` cuando corresponda.
 - Es una guía interna derivada de la metodología `DNCC-DI-MET-02`, no una reproducción íntegra de la norma oficial.
 - Respetar la jerarquía de fuentes de `AGENTS.md`: fuente institucional confirmada → especificación funcional vigente → decisiones técnicas aprobadas → implementación → inferencias.
-- La guía contiene referencias históricas: no convertirlas automáticamente en nuevos requisitos ni usarlas para revertir decisiones posteriores confirmadas en la especificación v0.7.
+- La guía contiene referencias históricas: no convertirlas automáticamente en nuevos requisitos ni usarlas para revertir decisiones posteriores confirmadas en la especificación vigente `docs/functional/FUNCTIONAL_SPEC_v0.8.md` y sus casos de uso `docs/functional/USE_CASES_v0.8.md`.
 - Reutilizar las reglas existentes `00-governance`, `01-traceability`, `02-security-privacy` y `04-quality-gates`; esta regla las complementa, no las reemplaza.
 
 ## Proceso incremental

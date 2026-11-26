@@ -1,5 +1,16 @@
 # Modelo de autorización — SIA-CENCINAI
 
+**Actualización de fuente funcional, 2026-11-25:** consultar
+`docs/functional/FUNCTIONAL_SPEC_v0.8.md` y `docs/functional/USE_CASES_v0.8.md`.
+El texto y la tabla del Lote 01 siguientes conservan su fecha histórica.
+La aprobación del 24/11/2026 supera el pendiente de Reportería de Establecimiento:
+siete visualizaciones de referencias e informe analítico dentro de su ámbito,
+sin cobertura ni consolidación tabular. Los cuatro ámbitos generan informes.
+La autenticación, contratos de sesión, traducción de perfiles y asignación
+productiva de permisos/ámbitos siguen pendientes de UTIC. RN-040 es provisional.
+El estado funcional disponible y los requisitos pendientes se distinguen en v0.8;
+las filas históricas «Sin ruta» no describen por sí solas la implementación actual.
+
 Estado de la práctica, 2026-11-16. Oficina Local ya usa las rutas de sesión,
 valoración, caso, atención, coordinación, programación y reportería.
 Región y Nacional consultan casos y reportería, y el servicio rechaza sus

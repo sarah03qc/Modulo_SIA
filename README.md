@@ -8,8 +8,11 @@ La sesión de SIDINACC sigue pendiente de validación. En local, el servidor aso
 una identidad sintética a un ámbito. El navegador no elige el rol.
 
 La aplicación de práctica incluye consulta de personas, referencias, el ciclo de
-Oficina Local, programación, seguimiento y reportería de Oficina Local, Regional
-y Nacional. El detalle vigente está en
+Oficina Local, programación, seguimiento y reportería de Establecimiento, Oficina
+Local, Regional y Nacional. Las fuentes funcionales vigentes son los documentos
+v0.8 enlazados abajo; conservan los requisitos pendientes y distinguen las
+capacidades disponibles de las integraciones productivas sujetas a UTIC.
+El estado histórico de la entrega está en
 [estado de la entrega](docs/architecture/ENTREGA_PRACTICA_ESTADO.md).
 El recorrido corto está en
 [guía de demostración](docs/architecture/GUIA_DEMOSTRACION.md).
@@ -53,8 +56,9 @@ npm run health
 - [Arquitectura de software](docs/architecture/SOFTWARE_ARCHITECTURE.md)
 - [Autorización](docs/architecture/AUTHORIZATION_MODEL.md)
 - [Instrucciones del proyecto](AGENTS.md)
-- [Especificación funcional v0.7](docs/functional/FUNCTIONAL_SPEC_v0.7.md)
-- [Casos de uso v0.7](docs/functional/USE_CASES_v0.7.md)
+- [Especificación funcional v0.8](docs/functional/FUNCTIONAL_SPEC_v0.8.md)
+- [Casos de uso v0.8](docs/functional/USE_CASES_v0.8.md)
+- Base histórica conservada: [especificación v0.7](docs/functional/history/v0.7/FUNCTIONAL_SPEC_v0.7.md) y [casos de uso v0.7](docs/functional/history/v0.7/USE_CASES_v0.7.md).
 - [Stack tecnológico](docs/architecture/TECHNOLOGY_STACK.md)
 - [Base SIA_CENCINAI](database/sia-cencinai/README.md)
 - [Réplica SIDINACC_LOCAL](database/sidinacc-local/README.md)

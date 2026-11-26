@@ -303,8 +303,29 @@ describeLive('consulta institucional contra SQL Server local', () => {
       .get('/api/institutional/persons/SYN-1100102-01');
     const national = await authed('dev-nacional')
       .get('/api/institutional/persons/SYN-1100102-01');
+    const conCaso = new Set((await gateway.sia.query(`
+      SELECT per_id_persona
+      FROM dbo.caso_ai
+      WHERE per_id_persona LIKE N'SYN-1100102-%'
+    `)).map((fila) => fila.per_id_persona));
+    const candidatas = await gateway.sidinacc.query(`
+      SELECT person.PER_idPersona AS persona
+      FROM dbo.CAF_PERSONA AS person
+      INNER JOIN dbo.CAF_FAMILIA_DETALLE AS detalle
+        ON detalle.FAM_idFamilia = person.FAM_idFamilia
+       AND detalle.RCS_idPeriodo = ${Number(config.sidinaccPeriodId)}
+      INNER JOIN dbo.RCS_ESTABLECIMIENTO AS establecimiento
+        ON establecimiento.EST_idEstablecimiento = detalle.EST_idEstablecimientoActual
+      WHERE establecimiento.EST_idEstablecimiento = 1100102
+        AND person.PER_idPersona LIKE N'SYN-1100102-%'
+      ORDER BY person.PER_idPersona
+    `);
+    const personaSinCaso = candidatas
+      .map((fila) => fila.persona)
+      .find((persona) => !conCaso.has(persona));
+    expect(personaSinCaso).toEqual(expect.any(String));
     const empty = await authed('dev-establecimiento-unico')
-      .get('/api/institutional/persons/SYN-1100102-04');
+      .get(`/api/institutional/persons/${personaSinCaso}`);
     const outside = await authed('dev-region-brunca')
       .get('/api/institutional/persons/SYN-1100102-01');
     const foreignEstablishment = await authed('dev-establecimiento-unico')
@@ -331,7 +352,7 @@ describeLive('consulta institucional contra SQL Server local', () => {
     }
 
     expect(empty.status).toBe(200);
-    expect(empty.body.personId).toBe('SYN-1100102-04');
+    expect(empty.body.personId).toBe(personaSinCaso);
     expect(empty.body.establishment.id).toBe(1100102);
     expect(empty.body.interdisciplinaryAttention).toEqual({
       availability: 'AVAILABLE',

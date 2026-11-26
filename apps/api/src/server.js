@@ -2,6 +2,7 @@
 
 const { CargarConfiguracion } = require('./config/load-config');
 const { CrearRegistro } = require('./common/logger');
+const { RegistrarProteccionDeProceso } = require('./common/proteccion-proceso');
 const { CrearAplicacion } = require('./app');
 const { CrearPasarelaBases } = require('./infrastructure/database/sql-client');
 const { CrearAdaptadorSidinacc } = require('./infrastructure/integrations/sidinacc-adapter');
@@ -21,8 +22,15 @@ function IniciarServidor(env = process.env) {
   // Valida el entorno antes de abrir puertos o conexiones
   const config = CargarConfiguracion(env);
   const logger = CrearRegistro(config.logLevel);
+  // Un corte de conexión queda anotado y el proceso sigue.
+  // Una excepción fatal pide el cierre para no atender en un estado roto.
+  RegistrarProteccionDeProceso(logger);
   // Dos pools: escritura en SIA_CENCINAI y lectura de SIDINACC_LOCAL
-  const databases = CrearPasarelaBases(config);
+  const databases = CrearPasarelaBases(config, {
+    registrarFallo: (codigo) => logger.error('Conexión de base recuperable', {
+      driverCode: codigo
+    })
+  });
   // Único camino de la API hacia la réplica institucional
   const adapter = CrearAdaptadorSidinacc(databases.sidinacc);
   // La aplicación recibe dependencias ya construidas y no las abre sola

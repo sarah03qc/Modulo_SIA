@@ -1,5 +1,6 @@
 'use strict';
 
+const { EventEmitter } = require('events');
 const { CargarConfiguracion } = require('../src/config/load-config');
 const { CrearPasarelaBases, CrearClienteSql, ConvertirConfiguracionMssql } = require('../src/infrastructure/database/sql-client');
 const { AfirmarLecturaInstitucional } = require('../src/infrastructure/database/institutional-read');
@@ -90,5 +91,30 @@ describe('clientes SQL', () => {
       message: 'La dependencia de base de datos no está disponible.',
       driverCode: 'ELOGIN'
     });
+  });
+
+  test('un error del conjunto de conexiones no tumba el proceso y se descarta', async () => {
+    const config = CargarConfiguracion(EntornoValido());
+    const grupos = [];
+    const gateway = CrearPasarelaBases(config, {
+      ConectarGrupo: async () => {
+        const grupo = new EventEmitter();
+        grupo.close = jest.fn(async () => {});
+        grupo.request = () => ({
+          input() {},
+          query: async () => ({ recordset: [{ valor: 1 }] })
+        });
+        grupos.push(grupo);
+        return grupo;
+      }
+    });
+
+    await expect(gateway.sia.query('SELECT 1 AS probe')).resolves.toEqual([{ valor: 1 }]);
+    expect(() => {
+      grupos[0].emit('error', Object.assign(new Error('caida'), { code: 'ECONNRESET' }));
+    }).not.toThrow();
+    await expect(gateway.sia.query('SELECT 1 AS probe')).resolves.toEqual([{ valor: 1 }]);
+    expect(grupos).toHaveLength(2);
+    expect(grupos[0].close).toHaveBeenCalled();
   });
 });
