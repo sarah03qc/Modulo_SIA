@@ -3,6 +3,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-19.
+ * Modificación: 2026-11-26. Retira también la actividad sintética del caso marcado.
  * Retira solo las referencias sintéticas de una corrida de navegador.
  * No cierra casos y no usa la cuenta de la API, que no tiene DELETE.
  * El principal administrativo queda dentro del contenedor local.
@@ -97,29 +98,15 @@ FROM dbo.caso_ai AS caso
 INNER JOIN #referencia AS referencia
     ON referencia.referencia_id = caso.referencia_id;
 
-IF EXISTS (
-    SELECT 1 FROM dbo.ate_individual AS atencion
-    WHERE atencion.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.ate_grupal_participante AS participante
-    WHERE participante.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.prog_persona AS programada
-    WHERE programada.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.doc_documento AS documento
-    WHERE documento.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.doc_coordinacion AS coordinacion
-    WHERE coordinacion.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.doc_reporte_caso AS reporte
-    WHERE reporte.caso_id IN (SELECT caso_id FROM #caso)
-    UNION ALL
-    SELECT 1 FROM dbo.caso_cierre AS cierre
-    WHERE cierre.caso_id IN (SELECT caso_id FROM #caso)
-)
-    THROW 51212, N'El residuo ya tiene actividad posterior. No se retira.', 1;
+SELECT DISTINCT actividad_id
+INTO #actividad
+FROM dbo.prog_persona
+WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+SELECT DISTINCT atencion_grupal_id
+INTO #grupal
+FROM dbo.ate_grupal_participante
+WHERE caso_id IN (SELECT caso_id FROM #caso);
 
 SELECT DISTINCT situacion.sesion_id
 INTO #sesion
@@ -159,6 +146,73 @@ BEGIN TRY
     SET plan_vigente_id = NULL,
         cierre_caso_id = NULL
     WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.ate_individual
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.ate_grupal_participante
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE disciplina
+    FROM dbo.ate_grupal_disciplina AS disciplina
+    WHERE disciplina.atencion_grupal_id IN (SELECT atencion_grupal_id FROM #grupal)
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.ate_grupal_participante AS participante
+        WHERE participante.atencion_grupal_id = disciplina.atencion_grupal_id
+      );
+
+    DELETE profesional
+    FROM dbo.ate_grupal_profesional AS profesional
+    WHERE profesional.atencion_grupal_id IN (SELECT atencion_grupal_id FROM #grupal)
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.ate_grupal_participante AS participante
+        WHERE participante.atencion_grupal_id = profesional.atencion_grupal_id
+      );
+
+    DELETE grupal
+    FROM dbo.ate_grupal AS grupal
+    WHERE grupal.atencion_grupal_id IN (SELECT atencion_grupal_id FROM #grupal)
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.ate_grupal_participante AS participante
+        WHERE participante.atencion_grupal_id = grupal.atencion_grupal_id
+      );
+
+    DELETE FROM dbo.doc_documento
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE evento
+    FROM dbo.doc_coordinacion_evento AS evento
+    INNER JOIN dbo.doc_coordinacion AS coordinacion
+        ON coordinacion.coordinacion_id = evento.coordinacion_id
+    WHERE coordinacion.caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.doc_coordinacion
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.doc_reporte_caso
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.caso_cierre
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE FROM dbo.prog_persona
+    WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    DELETE cambio
+    FROM dbo.prog_cambio AS cambio
+    WHERE cambio.actividad_id IN (SELECT actividad_id FROM #actividad)
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.prog_persona AS persona
+        WHERE persona.actividad_id = cambio.actividad_id
+      );
+
+    DELETE actividad
+    FROM dbo.prog_actividad AS actividad
+    WHERE actividad.actividad_id IN (SELECT actividad_id FROM #actividad)
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.prog_persona AS persona
+        WHERE persona.actividad_id = actividad.actividad_id
+      );
 
     DELETE proposito
     FROM dbo.caso_plan_proposito AS proposito
