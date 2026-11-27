@@ -1,6 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-18.
+ * Modificación: 2026-11-27. El duplicado se reconoce por el contenido.
  * Guarda el binario fuera del directorio público de la interfaz.
  * La base solo conserva la clave, nunca la ruta absoluta.
  */
@@ -33,6 +34,17 @@ function Extension(nombre) {
 function CrearAlmacenDocumentos(directorio) {
   const raiz = path.resolve(directorio);
 
+  function ClavePorContenido(casoId, hash) {
+    const carpeta = path.resolve(raiz, String(casoId));
+    if (!fs.existsSync(carpeta)) {
+      return null;
+    }
+    const nombre = fs.readdirSync(carpeta).find((item) => (
+      item.startsWith(`${hash}.`)
+    ));
+    return nombre ? `${casoId}/${nombre}` : null;
+  }
+
   function RutaSegura(clave) {
     if (!/^[0-9]+\/[a-f0-9]{64}\.[a-z0-9]+$/.test(clave)) {
       throw new Error('La clave de almacenamiento no es válida.');
@@ -60,7 +72,8 @@ function CrearAlmacenDocumentos(directorio) {
         throw error;
       }
       const hash = crypto.createHash('sha256').update(contenido).digest('hex');
-      const clave = `${casoId}/${hash}.${extension}`;
+      const previa = ClavePorContenido(casoId, hash);
+      const clave = previa || `${casoId}/${hash}.${extension}`;
       const destino = RutaSegura(clave);
       fs.mkdirSync(path.dirname(destino), { recursive: true });
       const yaExistia = fs.existsSync(destino);

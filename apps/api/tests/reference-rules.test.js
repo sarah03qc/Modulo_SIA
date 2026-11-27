@@ -170,7 +170,8 @@ describe('reglas del consecutivo y de la consulta', () => {
     expect(html).toContain('2026-11-06T19:00:00Z');
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>');
-    expect(html).toContain('No aplica un diseño institucional aprobado');
+    expect(html).toContain('formato institucional definitivo sigue pendiente');
+    expect(html).toContain('Logo CEN-CINAI');
     expect(html).toContain('SYN-1');
     expect(html).toContain('2020-01-15');
     expect(html).toContain('>6<');

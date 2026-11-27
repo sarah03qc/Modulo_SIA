@@ -201,7 +201,16 @@ WHERE coordinacion_id = @id
     };
   }
 
+  async function ColumnaInstantanea(ejecutor) {
+    const filas = await ejecutor.query(`
+SELECT COL_LENGTH('dbo.doc_reporte_caso', 'instantanea_json') AS largo
+`);
+    return Boolean(filas[0] && filas[0].largo !== null);
+  }
+
   async function LeerReporte(transaccion, reporteId) {
+    const columna = await ColumnaInstantanea(transaccion);
+    const extra = columna ? 'instantanea_json' : 'CAST(NULL AS nvarchar(max)) AS instantanea_json';
     const filas = await transaccion.query(`
 SELECT
   reporte_id,
@@ -209,7 +218,8 @@ SELECT
   tipo_proposito,
   CONVERT(char(10), fecha_reporte, 23) AS fecha_reporte,
   responsable_usuario,
-  motivo
+  motivo,
+  ${extra}
 FROM dbo.doc_reporte_caso
 WHERE reporte_id = @id
 `, { id: Parametro(sql.BigInt, reporteId) });
@@ -224,7 +234,7 @@ WHERE reporte_id = @id
       fecha: Fecha(fila.fecha_reporte),
       responsable: fila.responsable_usuario,
       motivo: fila.motivo,
-      conservacion: 'METADATOS'
+      conservacion: fila.instantanea_json ? 'INSTANTANEA' : 'METADATOS'
     };
   }
 
@@ -420,7 +430,18 @@ VALUES (
           };
         }
         ExigirActivo(caso, null);
-        const insertadas = await transaccion.query(`
+        const columna = await ColumnaInstantanea(transaccion);
+        const insertadas = await transaccion.query(columna ? `
+INSERT INTO dbo.doc_reporte_caso (
+  caso_id, tipo_proposito, fecha_reporte, responsable_usuario, motivo,
+  instantanea_json, creado_en
+)
+OUTPUT INSERTED.reporte_id
+VALUES (
+  @casoId, @tipo, CAST(SYSUTCDATETIME() AS date), @responsable, @motivo,
+  @instantanea, CAST(SYSUTCDATETIME() AS datetime2(0))
+)
+` : `
 INSERT INTO dbo.doc_reporte_caso (
   caso_id, tipo_proposito, fecha_reporte, responsable_usuario, motivo, creado_en
 )
@@ -433,7 +454,8 @@ VALUES (
           casoId: Parametro(sql.BigInt, caso.caso_id),
           tipo: Parametro(sql.NVarChar(200), registro.tipoProposito),
           responsable: Parametro(sql.NVarChar(128), registro.usuario),
-          motivo: Parametro(sql.NVarChar(1000), registro.motivo)
+          motivo: Parametro(sql.NVarChar(1000), registro.motivo),
+          instantanea: Parametro(sql.NVarChar(sql.MAX), registro.instantaneaJson)
         });
         const reporteId = Number(insertadas[0].reporte_id);
         await Auditar(transaccion, registro, ENTIDAD_REPORTE, reporteId, 'CREACION');
@@ -527,13 +549,19 @@ EXEC ops.cerrar_caso
       return EnTransaccion(async (transaccion) => {
         const caso = await BloquearCaso(transaccion, registro);
         ExigirActivo(caso, registro.fecha);
+        const hash = String(registro.claveAlmacen).split('/').pop().split('.')[0];
         const previos = await transaccion.query(`
 SELECT documento_id
 FROM dbo.doc_documento
-WHERE caso_id = @casoId AND clave_almacen = @clave
+WHERE caso_id = @casoId
+  AND (
+    clave_almacen = @clave
+    OR clave_almacen LIKE @patron
+  )
 `, {
           casoId: Parametro(sql.BigInt, caso.caso_id),
-          clave: Parametro(sql.NVarChar(200), registro.claveAlmacen)
+          clave: Parametro(sql.NVarChar(200), registro.claveAlmacen),
+          patron: Parametro(sql.NVarChar(220), `${caso.caso_id}/${hash}.%`)
         });
         if (previos.length > 0) {
           throw ErrorDominio('DUPLICADO');
@@ -568,6 +596,39 @@ VALUES (
           tamano: registro.tamano
         };
       });
+    },
+
+    async ObtenerReporte(registro) {
+      const columnas = await Consultar(`
+SELECT COL_LENGTH('dbo.doc_reporte_caso', 'instantanea_json') AS largo
+`);
+      const extra = columnas[0] && columnas[0].largo !== null
+        ? 'reporte.instantanea_json'
+        : 'CAST(NULL AS nvarchar(max)) AS instantanea_json';
+      const filas = await Consultar(`
+SELECT
+  reporte.reporte_id,
+  reporte.caso_id,
+  reporte.tipo_proposito,
+  CONVERT(char(10), reporte.fecha_reporte, 23) AS fecha_reporte,
+  reporte.responsable_usuario,
+  reporte.motivo,
+  ${extra},
+  caso.estado,
+  caso.oficina_local_id,
+  caso.region_id
+FROM dbo.doc_reporte_caso AS reporte
+INNER JOIN dbo.caso_ai AS caso
+  ON caso.caso_id = reporte.caso_id
+WHERE reporte.reporte_id = @id
+  AND caso.oficina_local_id = @oficina
+  AND caso.region_id = @region
+`, {
+        id: Parametro(sql.BigInt, registro.reporteId),
+        oficina: Parametro(sql.Int, registro.oficinaLocalId),
+        region: Parametro(sql.Int, registro.regionId)
+      });
+      return filas[0] || null;
     },
 
     async ObtenerDocumento(registro) {

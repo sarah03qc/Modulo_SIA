@@ -8,6 +8,11 @@ import { useEffect, useState } from 'react';
 import { Aviso, Cargando, Campo, ResumenResultados, Vacio } from '../../componentes/interfaz';
 import VistaDetalle, { SeccionDetalle } from '../../componentes/VistaDetalle';
 import { SolicitarApi } from '../../servicios/cliente-api';
+import {
+  DescartarCaptura,
+  GuardarCaptura,
+  LeerCaptura
+} from '../../servicios/recuperacion-captura';
 import SituacionTrabajo from './SituacionTrabajo';
 
 const SESION_VACIA = {
@@ -122,6 +127,7 @@ export default function SesionesPagina({
   const [mensaje, establecerMensaje] = useState('');
   const [cargando, establecerCargando] = useState(true);
   const [creando, establecerCreando] = useState(false);
+  const [recuperacion, establecerRecuperacion] = useState(null);
   const [paginaLista, establecerPaginaLista] = useState(1);
 
   async function RecargarSesion(sesionId) {
@@ -159,6 +165,20 @@ export default function SesionesPagina({
     };
   }, [direccionApi, identidad, parametros.sesionId, solicitarApi]);
 
+  useEffect(() => {
+    const guardada = LeerCaptura('sesion', identidad);
+    if (guardada) {
+      establecerRecuperacion(guardada);
+    }
+  }, [identidad]);
+
+  useEffect(() => {
+    if (JSON.stringify(formulario) === JSON.stringify(SESION_VACIA)) {
+      return;
+    }
+    GuardarCaptura('sesion', identidad, { formulario });
+  }, [formulario, identidad]);
+
   async function Crear(evento) {
     evento.preventDefault();
     establecerError('');
@@ -171,6 +191,8 @@ export default function SesionesPagina({
       establecerMensaje(creada.advertencia || 'Sesión registrada.');
       establecerCreando(false);
       establecerFormulario(SESION_VACIA);
+      DescartarCaptura('sesion', identidad);
+      establecerRecuperacion(null);
       const lista = await solicitarApi(direccionApi, '/api/proceso/sesiones', { identidad });
       establecerSesiones(lista.items || []);
       establecerSesion(null);
@@ -331,6 +353,31 @@ export default function SesionesPagina({
       </div>
       {error ? <Aviso>{error}</Aviso> : null}
       {mensaje ? <Aviso tipo="ok">{mensaje}</Aviso> : null}
+      {recuperacion ? (
+        <Aviso tipo="pendiente">
+          Hay una sesión sin enviar.
+          <button
+            type="button"
+            onClick={() => {
+              establecerFormulario(recuperacion.valor.formulario || SESION_VACIA);
+              establecerCreando(true);
+              establecerRecuperacion(null);
+            }}
+          >
+            Restaurar captura
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => {
+              DescartarCaptura('sesion', identidad);
+              establecerRecuperacion(null);
+            }}
+          >
+            Descartar captura
+          </button>
+        </Aviso>
+      ) : null}
       {catalogos && catalogos.disciplinas.disponibilidad !== 'DISPONIBLE'
         ? <Aviso tipo="pendiente">{catalogos.disciplinas.mensaje}</Aviso>
         : null}

@@ -5,7 +5,8 @@
  * Modificación: 2026-11-18. Calendario, alta y lenguaje de la lista.
  * Modificación: 2026-11-18. Una sola «Fecha» efectiva en lista, calendario y
  * detalle; la fecha original y las reprogramaciones pasan al historial.
- * HU-044 y HU-002. La resolución no borra la actividad anterior.
+ * Modificación: 2026-11-27. Reprogramar deja la actividad pendiente.
+ * HU-044, HU-045 y HU-046. Regional y Nacional consultan sin gestionar.
  */
 import { useEffect, useState } from 'react';
 import { Aviso, Campo, Cargando, ResumenResultados, Vacio } from '../../componentes/interfaz';
@@ -93,6 +94,10 @@ const ETIQUETA_ESTADO = {
   CANCELADA: 'Cancelada'
 };
 
+function EstaPendiente(estado) {
+  return estado === 'PROGRAMADA' || estado === 'REPROGRAMADA';
+}
+
 function MesMasReciente(actividades) {
   const fechas = actividades
     .map((item) => ClaveFecha(item.fechaVigente))
@@ -117,8 +122,24 @@ export default function ProgramacionPagina({
 }) {
   const [catalogo, establecerCatalogo] = useState(null);
   const [consulta, establecerConsulta] = useState(null);
-  const [filtros, establecerFiltros] = useState({ establecimientoId: '', estado: '' });
-  const [corte, establecerCorte] = useState({ establecimientoId: '', estado: '' });
+  const soloLectura = Boolean(contexto && !contexto.puedeGestionarProgramacion
+    && contexto.puedeConsultarProgramacion);
+  const nivel = contexto && contexto.nivel;
+  const [filtros, establecerFiltros] = useState({
+    regionId: '',
+    localOfficeId: '',
+    establecimientoId: '',
+    estado: '',
+    pagina: 1
+  });
+  const [corte, establecerCorte] = useState({
+    regionId: '',
+    localOfficeId: '',
+    establecimientoId: '',
+    estado: '',
+    pagina: 1
+  });
+  const [territorio, establecerTerritorio] = useState(null);
   const [actividad, establecerActividad] = useState({
     fecha: '',
     tipoItemId: '',
@@ -144,11 +165,21 @@ export default function ProgramacionPagina({
 
   async function Cargar(aplicados = corte) {
     const parametros = new URLSearchParams();
+    if (soloLectura && nivel === 'NACIONAL' && aplicados.regionId) {
+      parametros.set('regionId', aplicados.regionId);
+    }
+    if (soloLectura && aplicados.localOfficeId) {
+      parametros.set('localOfficeId', aplicados.localOfficeId);
+    }
     if (aplicados.establecimientoId) {
       parametros.set('establecimientoId', aplicados.establecimientoId);
     }
     if (aplicados.estado) {
       parametros.set('estado', aplicados.estado);
+    }
+    if (soloLectura) {
+      parametros.set('pagina', String(aplicados.pagina || 1));
+      parametros.set('tamano', '25');
     }
     const ruta = parametros.toString()
       ? `/api/programacion/actividades?${parametros.toString()}`
@@ -160,10 +191,14 @@ export default function ProgramacionPagina({
   useEffect(() => {
     let vigente = true;
     establecerError('');
-    Promise.all([
-      solicitarApi(direccionApi, '/api/programacion/catalogos', { identidad }),
-      solicitarApi(direccionApi, '/api/programacion/actividades', { identidad })
-    ]).then(([tipos, datos]) => {
+    const actividades = soloLectura
+      ? `/api/programacion/actividades?pagina=1&tamano=25`
+      : '/api/programacion/actividades';
+    const pedidos = soloLectura
+      ? [Promise.resolve({ disponibilidad: 'NO_APLICA', items: [] })]
+      : [solicitarApi(direccionApi, '/api/programacion/catalogos', { identidad })];
+    pedidos.push(solicitarApi(direccionApi, actividades, { identidad }));
+    Promise.all(pedidos).then(([tipos, datos]) => {
       if (vigente) {
         establecerCatalogo(tipos);
         establecerConsulta(datos);
@@ -176,7 +211,44 @@ export default function ProgramacionPagina({
     return () => {
       vigente = false;
     };
-  }, [direccionApi, identidad, solicitarApi]);
+  }, [direccionApi, identidad, solicitarApi, soloLectura]);
+
+  useEffect(() => {
+    if (!soloLectura) {
+      return undefined;
+    }
+    let vigente = true;
+    const parametros = new URLSearchParams();
+    if (filtros.regionId) {
+      parametros.set('regionId', filtros.regionId);
+    }
+    if (filtros.localOfficeId) {
+      parametros.set('localOfficeId', filtros.localOfficeId);
+    }
+    solicitarApi(
+      direccionApi,
+      `/api/institutional/territory/options?${parametros.toString()}`,
+      { identidad }
+    ).then((datos) => {
+      if (vigente) {
+        establecerTerritorio(datos);
+      }
+    }).catch(() => {
+      if (vigente) {
+        establecerTerritorio(null);
+      }
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [
+    direccionApi,
+    filtros.localOfficeId,
+    filtros.regionId,
+    identidad,
+    soloLectura,
+    solicitarApi
+  ]);
 
   useEffect(() => {
     if (!creando) {
@@ -296,7 +368,7 @@ export default function ProgramacionPagina({
     establecerClaveResolucion(NuevaClave());
   }
   const puedeResolver = Boolean(
-    puedeGestionar && seleccion && seleccion.estado === 'PROGRAMADA'
+    puedeGestionar && seleccion && EstaPendiente(seleccion.estado)
   );
   if (seleccion) {
     return (
@@ -327,8 +399,9 @@ export default function ProgramacionPagina({
         {puedeResolver ? (
           <form onSubmit={Resolver}>
             <p>
-              La actividad se conserva. Si la reprograma,
-              la fecha anterior queda registrada.
+              Reprogramar cambia la fecha vigente y deja la actividad pendiente.
+              Puede realizarse, cancelarse o reprogramarse de nuevo.
+              La fecha original y cada cambio quedan en el historial.
             </p>
             <Campo id="resolucion-efecto" etiqueta="Resolución">
               <select
@@ -384,7 +457,9 @@ export default function ProgramacionPagina({
         <div>
           <h1>Programación</h1>
           <p className="introduccion">
-            Consulte las actividades, revise el calendario y organice las que faltan.
+            {soloLectura
+              ? 'Consulta de solo lectura. La fecha mostrada es la vigente.'
+              : 'Consulte las actividades, revise el calendario y organice las que faltan.'}
           </p>
         </div>
         {puedeGestionar ? (
@@ -406,18 +481,77 @@ export default function ProgramacionPagina({
       {mensaje ? <Aviso tipo="ok">{mensaje}</Aviso> : null}
       <form className="panel" onSubmit={(evento) => {
         evento.preventDefault();
-        establecerCorte(filtros);
-        Cargar(filtros).catch((fallo) => establecerError(fallo.message));
+        const aplicados = { ...filtros, pagina: 1 };
+        establecerFiltros(aplicados);
+        establecerCorte(aplicados);
+        Cargar(aplicados).catch((fallo) => establecerError(fallo.message));
       }}>
+        {soloLectura && nivel === 'NACIONAL' ? (
+          <Campo id="filtro-region" etiqueta="Región">
+            <select
+              id="filtro-region"
+              value={filtros.regionId}
+              onChange={(evento) => establecerFiltros({
+                ...filtros,
+                regionId: evento.target.value,
+                localOfficeId: '',
+                establecimientoId: ''
+              })}
+            >
+              <option value="">Todas</option>
+              {((territorio && territorio.filters && territorio.filters.region.options) || [])
+                .map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+            </select>
+          </Campo>
+        ) : null}
+        {soloLectura ? (
+          <Campo id="filtro-oficina" etiqueta="Oficina Local">
+            <select
+              id="filtro-oficina"
+              value={filtros.localOfficeId}
+              onChange={(evento) => establecerFiltros({
+                ...filtros,
+                localOfficeId: evento.target.value,
+                establecimientoId: ''
+              })}
+            >
+              <option value="">Todas</option>
+              {((territorio && territorio.filters && territorio.filters.localOffice.options) || [])
+                .map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+            </select>
+          </Campo>
+        ) : null}
         <Campo id="filtro-establecimiento" etiqueta="Establecimiento">
-          <input
-            id="filtro-establecimiento"
-            value={filtros.establecimientoId}
-            onChange={(evento) => establecerFiltros({
-              ...filtros,
-              establecimientoId: evento.target.value
-            })}
-          />
+          {soloLectura ? (
+            <select
+              id="filtro-establecimiento"
+              value={filtros.establecimientoId}
+              onChange={(evento) => establecerFiltros({
+                ...filtros,
+                establecimientoId: evento.target.value
+              })}
+            >
+              <option value="">Todos</option>
+              {((territorio && territorio.filters
+                && territorio.filters.establishment.options) || [])
+                .map((item) => (
+                  <option key={item.id} value={item.id}>{item.nombre || item.name}</option>
+                ))}
+            </select>
+          ) : (
+            <input
+              id="filtro-establecimiento"
+              value={filtros.establecimientoId}
+              onChange={(evento) => establecerFiltros({
+                ...filtros,
+                establecimientoId: evento.target.value
+              })}
+            />
+          )}
         </Campo>
         <Campo id="filtro-estado" etiqueta="Estado">
           <select
@@ -443,10 +577,45 @@ export default function ProgramacionPagina({
         </button>
       </div>
       <ResumenResultados
-        filtrados={consulta.cantidad}
+        filtrados={consulta.totalFiltrado ?? consulta.cantidad}
         totalAmbito={consulta.total}
-        hayFiltros={Boolean(corte.estado || corte.establecimientoId)}
+        pagina={consulta.pagina || corte.pagina || 1}
+        tamano={consulta.tamano}
+        hayFiltros={Boolean(
+          corte.estado || corte.establecimientoId || corte.localOfficeId || corte.regionId
+        )}
       />
+      {soloLectura && consulta.tamano ? (
+        <div className="acciones">
+          <button
+            type="button"
+            className="secundario"
+            disabled={(corte.pagina || 1) <= 1}
+            onClick={() => {
+              const aplicados = { ...corte, pagina: (corte.pagina || 1) - 1 };
+              establecerCorte(aplicados);
+              establecerFiltros(aplicados);
+              Cargar(aplicados).catch((fallo) => establecerError(fallo.message));
+            }}
+          >
+            Página anterior
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            disabled={(consulta.totalFiltrado ?? consulta.cantidad)
+              <= (corte.pagina || 1) * (consulta.tamano || 25)}
+            onClick={() => {
+              const aplicados = { ...corte, pagina: (corte.pagina || 1) + 1 };
+              establecerCorte(aplicados);
+              establecerFiltros(aplicados);
+              Cargar(aplicados).catch((fallo) => establecerError(fallo.message));
+            }}
+          >
+            Página siguiente
+          </button>
+        </div>
+      ) : null}
       {consulta.cantidad === 0 ? <Vacio texto="No hay actividades para este corte." /> : null}
       {modo === 'calendario' && consulta.cantidad > 0 ? (
         <section aria-label="Calendario de actividades">
@@ -529,7 +698,7 @@ export default function ProgramacionPagina({
                       className="secundario"
                       onClick={() => AbrirActividad(item)}
                     >
-                      {puedeGestionar && item.estado === 'PROGRAMADA' ? 'Resolver' : 'Ver detalle'}
+                      {puedeGestionar && EstaPendiente(item.estado) ? 'Resolver' : 'Ver detalle'}
                     </button>
                   </td>
                 </tr>
@@ -623,7 +792,8 @@ export default function ProgramacionPagina({
               onChange={(evento) => establecerActividad({ ...actividad, casos: evento.target.value })}
             />
             <p id="ayuda-casos-actividad">
-              Si deja este campo vacío, la actividad no se asigna a todos los casos.
+              Si deja este campo vacío, la actividad es general y no es seguimiento
+              de un caso. Solo puede relacionar casos de Atención Interdisciplinaria activos.
             </p>
           </Campo>
           <Campo id="actividad-observaciones" etiqueta="Observaciones">

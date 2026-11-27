@@ -1,6 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
+ * Modificación: 2026-11-27. Lectura de Región y Nacional sin gestión.
  * Rutas de programación. La capacidad se vuelve a exigir en el servicio.
  */
 'use strict';
@@ -19,6 +20,21 @@ const {
   LeerEstadoFiltro,
   LeerResolucion
 } = require('./validacion-programacion');
+
+function ExigirLectura(req, res, next) {
+  try {
+    ExigirCapacidad(req.acceso, CAPABILITY.SCHEDULING_READ);
+    const nivel = req.acceso && req.acceso.accessLevel;
+    if (nivel !== ACCESS_LEVEL.LOCAL_OFFICE
+      && nivel !== ACCESS_LEVEL.REGION
+      && nivel !== ACCESS_LEVEL.NATIONAL) {
+      throw new ErrorProhibido('La operación no está permitida.');
+    }
+    next();
+  } catch (error) {
+    DescartarCuerpoNoProcesado(req, () => next(error));
+  }
+}
 
 function ExigirOficina(capacidad) {
   return function Exigir(req, res, next) {
@@ -46,7 +62,7 @@ function CrearEnrutadorProgramacion(servicio) {
 
   router.get(
     '/catalogos',
-    ExigirOficina(CAPABILITY.SCHEDULING_READ),
+    ExigirLectura,
     EnvolverAsincrono(async (req, res) => {
       res.status(200).json(await servicio.ListarCatalogos(req.acceso));
     })
@@ -54,7 +70,7 @@ function CrearEnrutadorProgramacion(servicio) {
 
   router.get(
     '/actividades',
-    ExigirOficina(CAPABILITY.SCHEDULING_READ),
+    ExigirLectura,
     EnvolverAsincrono(async (req, res) => {
       const filtros = LeerConsulta(req.query);
       filtros.estado = LeerEstadoFiltro(filtros.estado);

@@ -87,6 +87,18 @@ ORDER BY i.codigo_catalogo, i.orden, i.cat_item_id
 `, parametros);
     },
 
+    async BuscarCaso(casoId, ambito) {
+      const parametros = { casoId: Parametro(sql.BigInt, casoId) };
+      const clausulas = ['caso.caso_id = @casoId'];
+      AgregarAmbito('caso', ambito, parametros, clausulas);
+      const filas = await Consultar(`
+SELECT caso.caso_id, caso.per_id_persona, caso.estado, caso.establecimiento_id
+FROM dbo.caso_ai AS caso
+WHERE ${clausulas.join(' AND ')}
+`, parametros);
+      return filas[0] || null;
+    },
+
     async BuscarCasoActivo(casoId, ambito) {
       const parametros = { casoId: Parametro(sql.BigInt, casoId) };
       const clausulas = ['caso.caso_id = @casoId', "caso.estado = N'ACTIVO'"];

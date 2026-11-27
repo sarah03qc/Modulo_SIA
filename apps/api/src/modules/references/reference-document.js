@@ -1,6 +1,7 @@
 'use strict';
 
 const { STATUS_LABEL } = require('./reference-constants');
+const { EnvolverDocumento, Escapar: EscaparComun } = require('../../common/documento-institucional');
 
 /**
  * Escapa texto antes de insertarlo en HTML.
@@ -10,12 +11,7 @@ const { STATUS_LABEL } = require('./reference-constants');
  * @returns {string} Texto seguro para HTML.
  */
 function EscaparHtml(value) {
-  return String(value === null || value === undefined ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return EscaparComun(value);
 }
 
 /**
@@ -42,7 +38,7 @@ function FilaDefinicion(label, value) {
 
 /**
  * Genera la representación imprimible sin modificar la referencia.
- * No incluye logotipo ni encabezado oficial: el diseño documental sigue pendiente.
+ * El formato es provisional del proyecto y no es una plantilla oficial.
  *
  * Requisitos: HU-017 y RF-035.
  *
@@ -58,24 +54,7 @@ function GenerarDocumentoReferencia(detail, generatedAt) {
     + `</li>`
   )).join('');
   const status = STATUS_LABEL[detail.status] || detail.status;
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8">
-  <title>Referencia ${EscaparHtml(detail.consecutive)}</title>
-  <style>
-    body { font-family: Arial, sans-serif; color: #1a1a1a; margin: 24px; }
-    h1 { font-size: 20px; margin-bottom: 0; }
-    p.note { font-size: 12px; color: #333; }
-    table { width: 100%; border-collapse: collapse; margin: 12px 0 20px; }
-    th, td { border: 1px solid #444; padding: 6px 8px; vertical-align: top; text-align: left; }
-    th { width: 34%; background: #f3f3f3; }
-    h2 { font-size: 16px; margin-bottom: 4px; }
-  </style>
-</head>
-<body>
-  <h1>Referencia de Atención Interdisciplinaria</h1>
-  <p class="note">Representación funcional para respaldo. No aplica un diseño institucional aprobado ni un logotipo oficial.</p>
+  const cuerpo = `
   <h2>Identificación documental</h2>
   <table>
     ${FilaDefinicion('Consecutivo', detail.consecutive)}
@@ -116,9 +95,21 @@ function GenerarDocumentoReferencia(detail, generatedAt) {
     )}
   </table>
   <h2>Motivos y especificaciones</h2>
-  <ul>${motives || '<li>No disponible</li>'}</ul>
-</body>
-</html>`;
+  <ul>${motives || '<li>No disponible</li>'}</ul>`;
+  return EnvolverDocumento({
+    titulo: `Referencia ${detail.consecutive}`,
+    ambito: context.establishmentName
+      ? `Establecimiento: ${context.establishmentName}`
+      : 'Referencia de Atención Interdisciplinaria',
+    aviso: 'Representación funcional para respaldo. '
+      + 'El formato institucional definitivo sigue pendiente de confirmación.',
+    metadatos: [
+      { etiqueta: 'Consecutivo', valor: detail.consecutive },
+      { etiqueta: 'Generado', valor: generatedAt },
+      { etiqueta: 'Responsable del envío', valor: detail.responsible }
+    ],
+    cuerpo
+  });
 }
 
 module.exports = {

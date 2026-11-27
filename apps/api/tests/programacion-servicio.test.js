@@ -180,11 +180,45 @@ describe('programación de Oficina Local', () => {
     expect(consulta.total).toBe(8);
     expect(consulta.actividades[0].vencida).toBe(true);
     expect(consulta.actividades[0].alerta).toBe('Vencida');
-    expect(consulta.actividades[1].vencida).toBe(false);
+    expect(consulta.actividades[1].vencida).toBe(true);
+    expect(consulta.actividades[1].alerta).toBe('Vencida');
     expect(consulta.proximasAcciones.items).toEqual([
       expect.objectContaining({ casoId: 40, origen: 'ATENCION_INDIVIDUAL' })
     ]);
     expect(consulta.proximasAcciones.nota).toContain('frecuencia del plan');
+  });
+
+  test('región consulta en lectura y no resuelve actividades', async () => {
+    const listar = jest.fn(async () => []);
+    const servicio = Servicio({
+      Listar: listar,
+      Contar: jest.fn(async () => 3),
+      ListarPersonas: jest.fn(async () => []),
+      ListarCambios: jest.fn(async () => [])
+    });
+    const region = CrearContextoUsuario({
+      source: 'SYNTHETIC_DEVELOPMENT',
+      principalId: 'dev-region-central-sur',
+      grants: [{ role: 'REGION', regionId: 1 }]
+    });
+    const consulta = await servicio.Consultar(region, {
+      regionId: null,
+      localOfficeId: null,
+      establecimientoId: null,
+      estado: null,
+      pagina: 1,
+      tamano: 25
+    });
+    expect(consulta.soloLectura).toBe(true);
+    expect(consulta.proximasAcciones.disponibilidad).toBe('NO_APLICA');
+    expect(listar.mock.calls[0][0].regionId).toBe(1);
+    expect(listar.mock.calls[0][0].oficinaLocalId).toBeNull();
+    await expect(servicio.ResolverActividad(region, 8, {
+      efecto: 'REALIZADA',
+      motivo: null,
+      nuevaFecha: null,
+      claveOperacion: 'prog-region-01'
+    })).rejects.toMatchObject({ status: 403 });
   });
 
   test('la solicitud no acepta la oficina del cliente', () => {

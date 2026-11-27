@@ -91,6 +91,13 @@ function CrearEnrutadorProceso(servicio) {
   );
 
   router.get(
+    '/catalogos/versiones',
+    EnvolverAsincrono(async (req, res) => {
+      res.status(200).json(await servicio.ListarVersionesCatalogo(req.acceso));
+    })
+  );
+
+  router.get(
     '/catalogos',
     ExigirOficinaEnRuta(CAPABILITY.SESSION_MANAGE),
     EnvolverAsincrono(async (req, res) => {

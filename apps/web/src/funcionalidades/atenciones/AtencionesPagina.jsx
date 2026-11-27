@@ -18,6 +18,11 @@ import {
   Vacio
 } from '../../componentes/interfaz';
 import { SolicitarApi } from '../../servicios/cliente-api';
+import {
+  DescartarCaptura,
+  GuardarCaptura,
+  LeerCaptura
+} from '../../servicios/recuperacion-captura';
 import SelectorCasoActivo, { BuscarCasosActivos } from './SelectorCasoActivo';
 
 const TEXTO_ESTRATEGIA_OTRA = 300;
@@ -84,6 +89,7 @@ export default function AtencionesPagina({
   const [mensaje, establecerMensaje] = useState('');
   const [cargando, establecerCargando] = useState(true);
   const [modalidad, establecerModalidad] = useState('');
+  const [recuperacion, establecerRecuperacion] = useState(null);
   const casoIdContexto = parametros && parametros.casoId ? String(parametros.casoId) : '';
 
   useEffect(() => {
@@ -105,6 +111,26 @@ export default function AtencionesPagina({
       vigente = false;
     };
   }, [direccionApi, identidad, solicitarApi]);
+
+  useEffect(() => {
+    const guardada = LeerCaptura('atencion', identidad);
+    if (guardada) {
+      establecerRecuperacion(guardada);
+    }
+  }, [identidad]);
+
+  useEffect(() => {
+    const individualVacia = !TieneDatos(individual, INDIVIDUAL_VACIA);
+    const grupalVacia = !TieneDatos(grupal, GRUPAL_VACIA);
+    if (individualVacia && grupalVacia) {
+      return;
+    }
+    GuardarCaptura('atencion', identidad, {
+      individual,
+      grupal,
+      casoSeleccionado
+    });
+  }, [casoSeleccionado, grupal, identidad, individual]);
 
   useEffect(() => {
     if (!casoIdContexto) {
@@ -224,6 +250,8 @@ export default function AtencionesPagina({
       establecerMensaje('La atención individual quedó registrada.');
       establecerModalidad('');
       establecerIndividual(INDIVIDUAL_VACIA);
+      DescartarCaptura('atencion', identidad);
+      establecerRecuperacion(null);
     } catch (fallo) {
       establecerError(fallo.message);
     }
@@ -263,6 +291,8 @@ export default function AtencionesPagina({
       );
       establecerModalidad('');
       establecerGrupal(GRUPAL_VACIA);
+      DescartarCaptura('atencion', identidad);
+      establecerRecuperacion(null);
     } catch (fallo) {
       establecerError(fallo.message);
     }
@@ -277,6 +307,34 @@ export default function AtencionesPagina({
       <h1>Atenciones</h1>
       {error ? <Aviso>{error}</Aviso> : null}
       {mensaje ? <Aviso tipo="ok">{mensaje}</Aviso> : null}
+      {recuperacion ? (
+        <Aviso tipo="pendiente">
+          Hay una captura de atención sin enviar.
+          <button
+            type="button"
+            onClick={() => {
+              establecerIndividual(recuperacion.valor.individual || INDIVIDUAL_VACIA);
+              establecerGrupal(recuperacion.valor.grupal || GRUPAL_VACIA);
+              if (recuperacion.valor.casoSeleccionado) {
+                establecerCasoSeleccionado(recuperacion.valor.casoSeleccionado);
+              }
+              establecerRecuperacion(null);
+            }}
+          >
+            Restaurar captura
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            onClick={() => {
+              DescartarCaptura('atencion', identidad);
+              establecerRecuperacion(null);
+            }}
+          >
+            Descartar captura
+          </button>
+        </Aviso>
+      ) : null}
       <p className="introduccion">
         Registre la atención de un caso. Una actividad educativa general no se guarda aquí.
       </p>

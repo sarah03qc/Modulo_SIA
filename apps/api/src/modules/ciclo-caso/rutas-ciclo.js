@@ -76,6 +76,23 @@ function CrearEnrutadorCiclo(servicio) {
     })
   );
 
+  router.get(
+    '/reportes/:reporteId/documento',
+    ExigirOficina(CAPABILITY.CASE_REPORT_WRITE),
+    EnvolverAsincrono(async (req, res) => {
+      const archivo = await servicio.DescargarReporte(
+        req.acceso,
+        LeerCasoDeRuta(req.params.reporteId)
+      );
+      res.setHeader('Content-Type', archivo.tipo);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${archivo.nombre}"`
+      );
+      res.status(200).send(archivo.contenido);
+    })
+  );
+
   router.post(
     '/reportes',
     ExigirOficina(CAPABILITY.CASE_REPORT_WRITE),

@@ -1,6 +1,6 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
- * Creación: 2026-11-16.
+ * Creación: 2026-11-16. Modificación: 2026-11-27.
  * HU-027, HU-028, HU-030 y HU-031. HU-029 no se implementa.
  * El traslado cierra el caso de origen y no abre otro caso.
  * El reporte no cambia el estado. La plantilla oficial sigue pendiente.
@@ -11,6 +11,7 @@ const path = require('path');
 const { FechaCalendarioLocal } = require('../../common/fecha-local');
 const { CrearAlmacenDocumentos } = require('./almacen-documentos');
 const { CrearPdfTexto } = require('./pdf-texto');
+const { CrearDocumentoReporte } = require('./documento-reporte');
 const {
   ErrorConflicto,
   ErrorInfraestructura,
@@ -27,10 +28,10 @@ const INTENTOS = 3;
 const CODIGO_TRASLADO = 'TRASLADO';
 const AVISO_PLANTILLA = 'Presentación provisional para consulta e impresión. '
   + 'No es la plantilla institucional definitiva. '
-  + 'La vista se arma con la información vigente del expediente; '
-  + 'el reporte conservado solo guarda fecha, tipo, responsable y motivo.';
-const NOTA_REPORTE = 'Este registro conserva fecha, tipo, responsable y motivo. '
-  + 'No congela el texto. La vista se vuelve a armar con la información vigente.';
+  + 'Esta vista usa el expediente vigente. Al conservar el reporte se guarda '
+  + 'una instantánea que no cambia con actualizaciones posteriores.';
+const NOTA_REPORTE = 'El reporte conservado guarda la instantánea de esta generación. '
+  + 'Generarlo no modifica el estado del caso.';
 
 function FechaHoy() {
   return FechaCalendarioLocal();
@@ -259,7 +260,9 @@ function ArmarVista(expediente) {
         titulo: 'Reportes conservados',
         parrafos: Lineas(((expediente.reportes && expediente.reportes.registros) || []).map((item) => (
           `${item.fecha}. ${item.tipoProposito}. Responsable ${item.responsable}. `
-          + 'Conserva metadatos, no el texto de una vista anterior.'
+          + (item.conservacion === 'INSTANTANEA'
+            ? 'Conserva la instantánea de esa generación.'
+            : 'Conserva metadatos, sin instantánea anterior.')
         )))
       },
       {
@@ -315,10 +318,9 @@ function CrearServicioCiclo(dependencias) {
   const repositorio = dependencias.repositorio;
   const adaptador = dependencias.adaptador;
   const proceso = dependencias.proceso;
-  const almacen = dependencias.almacen || CrearAlmacenDocumentos(
-    dependencias.directorioDocumentos
-      || path.join(__dirname, '../../../var/documentos-caso')
-  );
+  const directorioDocumentos = dependencias.directorioDocumentos
+    || path.join(__dirname, '../../../var/documentos-caso');
+  const almacen = dependencias.almacen || CrearAlmacenDocumentos(directorioDocumentos);
 
   async function Catalogos() {
     let filas;
@@ -554,11 +556,22 @@ function CrearServicioCiclo(dependencias) {
     async RegistrarReporte(acceso, solicitud) {
       ExigirOficina(acceso, CAPABILITY.CASE_REPORT_WRITE);
       const vistaPrevia = await ConsultarVista(acceso, solicitud.casoId);
+      const instantanea = {
+        plantilla: 'PROVISIONAL_PROYECTO',
+        casoId: vistaPrevia.casoId,
+        estadoCaso: vistaPrevia.estadoCaso,
+        tipoProposito: solicitud.tipoProposito,
+        motivo: solicitud.motivo,
+        responsable: acceso.principalId,
+        fecha: vistaPrevia.fechaVista,
+        secciones: vistaPrevia.secciones
+      };
       const resultado = await Reintentar(
         () => repositorio.RegistrarReporte({
           ...RegistroBase(acceso, solicitud),
           tipoProposito: solicitud.tipoProposito,
-          motivo: solicitud.motivo
+          motivo: solicitud.motivo,
+          instantaneaJson: JSON.stringify(instantanea)
         }),
         {
           cerrado: 'El reporte solo puede conservarse sobre un caso activo autorizado.',
@@ -672,6 +685,41 @@ function CrearServicioCiclo(dependencias) {
       }
     },
 
+    async DescargarReporte(acceso, reporteId) {
+      ExigirOficina(acceso, CAPABILITY.CASE_REPORT_WRITE);
+      let fila;
+      try {
+        fila = await repositorio.ObtenerReporte({
+          reporteId,
+          oficinaLocalId: acceso.localOfficeId,
+          regionId: acceso.regionId
+        });
+      } catch (error) {
+        TraducirPersistencia(error, {
+          permiso: 'La consulta del reporte no está disponible para esta cuenta.'
+        });
+      }
+      if (!fila) {
+        throw new ErrorNoEncontrado(NO_ENCONTRADO);
+      }
+      const html = CrearDocumentoReporte({
+        casoId: Number(fila.caso_id),
+        tipoProposito: fila.tipo_proposito,
+        fecha: String(fila.fecha_reporte).slice(0, 10),
+        responsable: fila.responsable_usuario,
+        motivo: fila.motivo,
+        estadoCaso: fila.estado,
+        instantaneaJson: fila.instantanea_json
+      }, {
+        ambito: `Oficina local ${acceso.localOfficeId}`
+      });
+      return {
+        nombre: `reporte-caso-${fila.caso_id}-${reporteId}.html`,
+        tipo: 'text/html; charset=utf-8',
+        contenido: Buffer.from(html, 'utf8')
+      };
+    },
+
     async DescargarDocumento(acceso, casoId, documentoId) {
       ExigirOficina(acceso, CAPABILITY.DOCUMENT_READ);
       let fila;
@@ -727,6 +775,9 @@ function CrearServicioCiclo(dependencias) {
         contenido: CrearPdfTexto({
           titulo: `Expediente del caso ${casoId}`,
           generadoEn: FechaHoy(),
+          ambito: expediente.establecimientoNombre
+            || `Oficina local ${acceso.localOfficeId}`,
+          responsable: acceso.principalId,
           secciones
         })
       };

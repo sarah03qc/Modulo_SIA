@@ -51,7 +51,7 @@ describe('servicio de atenciones', () => {
           { cat_item_id: 1, codigo_catalogo: 'DISCIPLINA', codigo: 'NUTRICION', etiqueta: 'Nutrición' },
           { cat_item_id: 2, codigo_catalogo: 'ESTRATEGIA', codigo: 'ACOMPANAR', etiqueta: 'Acompañar' }
         ]),
-        BuscarCasoActivo: jest.fn(async () => null),
+        BuscarCaso: jest.fn(async () => null),
         RegistrarIndividual: registrar
       }
     });
@@ -65,6 +65,40 @@ describe('servicio de atenciones', () => {
       proximaAccion: null,
       fechaProxima: null
     })).rejects.toMatchObject({ status: 404 });
+    expect(registrar).not.toHaveBeenCalled();
+  });
+
+  test('un caso cerrado no se incorpora como participante nuevo', async () => {
+    const registrar = jest.fn();
+    const servicio = CrearServicioAtenciones({
+      adaptador: {
+        BuscarOficinaLocal: jest.fn(async () => ({ region_id: 1 })),
+        BuscarRegion: jest.fn(async () => ({})),
+        BuscarEstablecimiento: jest.fn(async () => ({ local_office_id: 101, region_id: 1 }))
+      },
+      repositorio: {
+        ListarCatalogo: jest.fn(async () => [
+          { cat_item_id: 1, codigo_catalogo: 'DISCIPLINA', codigo: 'NUTRICION', etiqueta: 'Nutrición' },
+          { cat_item_id: 2, codigo_catalogo: 'ESTRATEGIA', codigo: 'ACOMPANAR', etiqueta: 'Acompañar' }
+        ]),
+        BuscarCaso: jest.fn(async () => ({
+          caso_id: 9,
+          per_id_persona: 'SYN-9',
+          estado: 'CERRADO'
+        })),
+        RegistrarIndividual: registrar
+      }
+    });
+    await expect(servicio.RegistrarIndividual(AccesoOficina(), {
+      casoId: 9,
+      fechaAtencion: '2026-11-16',
+      disciplinaId: 1,
+      estrategiaId: 2,
+      acciones: 'Orientación sintética',
+      recomendaciones: 'Volver a observar',
+      proximaAccion: null,
+      fechaProxima: null
+    })).rejects.toMatchObject({ status: 409 });
     expect(registrar).not.toHaveBeenCalled();
   });
 

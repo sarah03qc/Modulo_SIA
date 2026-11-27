@@ -2,7 +2,8 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-16. El conteo del ámbito no aplica los filtros.
- * HU-044. La reprogramación actualiza la fecha vigente y conserva la fila.
+ * Modificación: 2026-11-27. Reprogramada sigue pendiente y admite otra fecha.
+ * HU-044, HU-045 y HU-046. La reprogramación conserva la fila y el historial.
  */
 'use strict';
 
@@ -43,6 +44,36 @@ function TraducirSql(error) {
 
 function Fecha(valor) {
   return valor ? String(valor).slice(0, 10) : null;
+}
+
+function FiltroTerritorial(registro) {
+  const parametros = {};
+  const clausulas = [];
+  if (registro.oficinaLocalId) {
+    parametros.oficina = Parametro(sql.Int, registro.oficinaLocalId);
+    clausulas.push('oficina_local_id = @oficina');
+  }
+  if (registro.regionId) {
+    parametros.region = Parametro(sql.Int, registro.regionId);
+    clausulas.push('region_id = @region');
+  }
+  if (clausulas.length === 0) {
+    clausulas.push('1 = 1');
+  }
+  return { parametros, clausulas };
+}
+
+function FiltroListado(registro) {
+  const filtro = FiltroTerritorial(registro);
+  if (registro.establecimientoId) {
+    filtro.parametros.establecimiento = Parametro(sql.Int, registro.establecimientoId);
+    filtro.clausulas.push('establecimiento_id = @establecimiento');
+  }
+  if (registro.estado) {
+    filtro.parametros.estado = Parametro(sql.NVarChar(20), registro.estado);
+    filtro.clausulas.push('estado = @estado');
+  }
+  return filtro;
 }
 
 /**
@@ -171,6 +202,9 @@ WHERE caso_id = @casoId
       if (filas.length !== 1) {
         throw ErrorDominio('NO_ENCONTRADO');
       }
+      if (filas[0].estado !== 'ACTIVO') {
+        throw ErrorDominio('CASO_CERRADO');
+      }
       personas.push(filas[0]);
     }
     return personas;
@@ -219,38 +253,38 @@ ORDER BY i.orden, i.cat_item_id
     },
 
     async Contar(registro) {
+      const { parametros, clausulas } = FiltroTerritorial(registro);
       const filas = await Consultar(`
 SELECT COUNT(*) AS total
 FROM dbo.prog_actividad
-WHERE oficina_local_id = @oficina
-  AND region_id = @region
-`, {
-        oficina: Parametro(sql.Int, registro.oficinaLocalId),
-        region: Parametro(sql.Int, registro.regionId)
-      });
+WHERE ${clausulas.join(' AND ')}
+`, parametros);
+      return Number(filas[0].total);
+    },
+
+    async ContarCoincidente(registro) {
+      const { parametros, clausulas } = FiltroListado(registro);
+      const filas = await Consultar(`
+SELECT COUNT(*) AS total
+FROM dbo.prog_actividad
+WHERE ${clausulas.join(' AND ')}
+`, parametros);
       return Number(filas[0].total);
     },
 
     async Listar(registro) {
-      const parametros = {
-        oficina: Parametro(sql.Int, registro.oficinaLocalId),
-        region: Parametro(sql.Int, registro.regionId)
-      };
-      const clausulas = [
-        'oficina_local_id = @oficina',
-        'region_id = @region'
-      ];
-      if (registro.establecimientoId) {
-        parametros.establecimiento = Parametro(sql.Int, registro.establecimientoId);
-        clausulas.push('establecimiento_id = @establecimiento');
-      }
-      if (registro.estado) {
-        parametros.estado = Parametro(sql.NVarChar(20), registro.estado);
-        clausulas.push('estado = @estado');
+      const { parametros, clausulas } = FiltroListado(registro);
+      let pagina = '';
+      if (registro.tamano) {
+        parametros.salto = Parametro(sql.Int, registro.salto || 0);
+        parametros.tamano = Parametro(sql.Int, registro.tamano);
+        pagina = ' OFFSET @salto ROWS FETCH NEXT @tamano ROWS ONLY';
       }
       return Consultar(`
 SELECT
   actividad_id,
+  oficina_local_id,
+  region_id,
   establecimiento_id,
   tipo_item_id,
   titulo,
@@ -262,7 +296,7 @@ SELECT
   creada_por
 FROM dbo.prog_actividad
 WHERE ${clausulas.join(' AND ')}
-ORDER BY fecha_vigente, actividad_id
+ORDER BY fecha_vigente, actividad_id${pagina}
 `, parametros);
     },
 
@@ -435,7 +469,7 @@ VALUES (@id, @persona, @caso)
           const cambios = await LeerCambios(transaccion, fila.actividad_id);
           return { repetida: true, actividad: Presentar(fila, cambios) };
         }
-        if (fila.estado !== 'PROGRAMADA') {
+        if (fila.estado !== 'PROGRAMADA' && fila.estado !== 'REPROGRAMADA') {
           throw ErrorDominio('ESTADO');
         }
         const fechaNueva = registro.efecto === 'REPROGRAMADA'

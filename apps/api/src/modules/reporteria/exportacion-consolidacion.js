@@ -66,6 +66,7 @@ async function CrearLibroConsolidacion(corte) {
   AgregarFila(corteHoja, ['Atributo', 'Valor']);
   Encabezado(corteHoja);
   const atributos = [
+    ['Institución', 'Dirección Nacional de CEN-CINAI'],
     ['Ámbito', corte.etiquetaAmbito || 'Oficina Local'],
     ['Oficina local', corte.oficinaLocalId],
     ['Región', corte.regionId],

@@ -1,7 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-26.
- * Modificación: 2026-11-27. La reprogramación no admite una transición posterior.
+ * Modificación: 2026-11-27. Reprogramar deja la actividad pendiente de realización.
  * Ejecuta apertura y cierre concurrentes, expediente, atenciones,
  * programación, documentos y recuperación del pool contra SQL Server local.
  */
@@ -406,35 +406,10 @@ describeLive('escenarios críticos contra SQL Server local', () => {
         claveOperacion: `${clave}-reprogramar`
       });
     expect(reprogramada.status).toBe(201);
+    expect(reprogramada.body.actividad.estado).toBe('REPROGRAMADA');
     const cambiosAntes = await gateway.sia.query(`
       SELECT COUNT(*) AS total FROM dbo.prog_cambio WHERE actividad_id = @actividad
     `, { actividad: actividadId });
-    const posteriores = [
-      {
-        efecto: 'REALIZADA',
-        claveOperacion: `${clave}-realizada`
-      },
-      {
-        efecto: 'CANCELADA',
-        motivo: 'Intento posterior a la reprogramacion.',
-        claveOperacion: `${clave}-cancelar-despues`
-      },
-      {
-        efecto: 'REPROGRAMADA',
-        motivo: 'Segunda reprogramacion no acreditada.',
-        nuevaFecha: FechaSiguiente(FechaSiguiente(fecha)),
-        claveOperacion: `${clave}-reprogramar-2`
-      }
-    ];
-    for (const intento of posteriores) {
-      const respuesta = await Oficina()
-        .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
-        .send(intento);
-      expect(respuesta.status).toBe(409);
-      expect(respuesta.body.error.code).toBe('CONFLICT');
-      expect(respuesta.body.error.message).toBe('La actividad ya no está programada.');
-      expect(JSON.stringify(respuesta.body)).not.toMatch(/SYN-|SELECT |password/i);
-    }
     const regional = await request(app)
       .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
       .set('Authorization', 'Bearer dev-region-central-sur')
@@ -444,6 +419,16 @@ describeLive('escenarios críticos contra SQL Server local', () => {
       });
     expect(regional.status).toBe(403);
     expect(regional.body.error.code).toBe('FORBIDDEN');
+    const consultaRegional = await request(app)
+      .get('/api/programacion/actividades?pagina=1&tamano=25')
+      .set('Authorization', 'Bearer dev-region-central-sur');
+    expect(consultaRegional.status).toBe(200);
+    expect(consultaRegional.body.soloLectura).toBe(true);
+    const consultaNacional = await request(app)
+      .get('/api/programacion/actividades?pagina=1&tamano=25')
+      .set('Authorization', 'Bearer dev-nacional');
+    expect(consultaNacional.status).toBe(200);
+    expect(consultaNacional.body.soloLectura).toBe(true);
     const mismaClave = await Oficina()
       .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
       .send({
@@ -454,16 +439,45 @@ describeLive('escenarios críticos contra SQL Server local', () => {
       });
     expect(mismaClave.status).toBe(200);
     expect(mismaClave.body.repetida).toBe(true);
+    const segunda = await Oficina()
+      .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
+      .send({
+        efecto: 'REPROGRAMADA',
+        motivo: 'Segunda reprogramacion sintetica.',
+        nuevaFecha: FechaSiguiente(FechaSiguiente(fecha)),
+        claveOperacion: `${clave}-reprogramar-2`
+      });
+    expect(segunda.status).toBe(201);
+    expect(segunda.body.actividad.estado).toBe('REPROGRAMADA');
+    const realizada = await Oficina()
+      .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
+      .send({
+        efecto: 'REALIZADA',
+        claveOperacion: `${clave}-realizada`
+      });
+    expect(realizada.status).toBe(201);
+    expect(realizada.body.actividad.estado).toBe('REALIZADA');
+    const despues = await Oficina()
+      .post(`/api/programacion/actividades/${actividadId}/resoluciones`)
+      .send({
+        efecto: 'CANCELADA',
+        motivo: 'Intento posterior a la realizacion.',
+        claveOperacion: `${clave}-cancelar-despues`
+      });
+    expect(despues.status).toBe(409);
+    expect(despues.body.error.message).toBe(
+      'La actividad ya no está pendiente de realización.'
+    );
     const vigente = await gateway.sia.query(`
       SELECT estado, CONVERT(varchar(10), fecha_vigente, 23) AS fecha
       FROM dbo.prog_actividad WHERE actividad_id = @actividad
     `, { actividad: actividadId });
-    expect(vigente[0].estado).toBe('REPROGRAMADA');
-    expect(vigente[0].fecha).toBe(FechaSiguiente(fecha));
+    expect(vigente[0].estado).toBe('REALIZADA');
+    expect(vigente[0].fecha).toBe(FechaSiguiente(FechaSiguiente(fecha)));
     const cambiosDespues = await gateway.sia.query(`
       SELECT COUNT(*) AS total FROM dbo.prog_cambio WHERE actividad_id = @actividad
     `, { actividad: actividadId });
-    expect(Number(cambiosDespues[0].total)).toBe(Number(cambiosAntes[0].total));
+    expect(Number(cambiosDespues[0].total)).toBe(Number(cambiosAntes[0].total) + 2);
     const claveCancelar = `prog-cancelar-${estado.casoA}`;
     const paraCancelar = await Oficina().post('/api/programacion/actividades').send({
       ...cuerpoActividad,
@@ -487,7 +501,7 @@ describeLive('escenarios críticos contra SQL Server local', () => {
       cancelada: paraCancelar.body.actividad.actividadId
     });
     const porId = new Map(historial.map((fila) => [Number(fila.actividad_id), fila.estado]));
-    expect(porId.get(actividadId)).toBe('REPROGRAMADA');
+    expect(porId.get(actividadId)).toBe('REALIZADA');
     expect(porId.get(paraCancelar.body.actividad.actividadId)).toBe('CANCELADA');
     const cambios = await gateway.sia.query(`
       SELECT COUNT(*) AS total FROM dbo.prog_cambio
@@ -565,6 +579,42 @@ describeLive('escenarios críticos contra SQL Server local', () => {
     expect(filas[0].estado).toBe('CERRADO');
     expect(Number(filas[0].cierres)).toBe(1);
     expect(Number(filas[0].activos)).toBe(0);
+    if (tipoActividad) {
+      const general = await Oficina().post('/api/programacion/actividades').send({
+        fecha: FechaOperativa(),
+        tipoItemId: tipoActividad,
+        titulo: `Actividad general ${casoId}`,
+        establecimientoId: null,
+        observaciones: null,
+        casos: [],
+        claveOperacion: `prog-general-${casoId}`
+      });
+      expect(general.status).toBe(201);
+      const vinculada = await Oficina().post('/api/programacion/actividades').send({
+        fecha: FechaOperativa(),
+        tipoItemId: tipoActividad,
+        titulo: `Actividad de caso cerrado ${casoId}`,
+        establecimientoId: null,
+        observaciones: null,
+        casos: [casoId],
+        claveOperacion: `prog-cerrado-${casoId}`
+      });
+      expect(vinculada.status).toBe(409);
+    }
+    if (tipoGrupal) {
+      const grupalCerrada = await Oficina().post('/api/atenciones/grupales').send({
+        fechaAtencion: FechaOperativa(),
+        tipoId: tipoGrupal,
+        tema: 'Taller que no debe incorporar el caso cerrado',
+        lugar: 'Sala sintetica',
+        acciones: 'No corresponde.',
+        recomendaciones: 'No corresponde.',
+        disciplinas: [catalogo.nutricion],
+        profesionales: [],
+        participantes: [{ casoId, asistio: true }]
+      });
+      expect(grupalCerrada.status).toBe(409);
+    }
   });
 
   test('el pool atiende consultas repetidas y se recupera sin transacción abierta', async () => {

@@ -967,7 +967,9 @@ function CrearServicioProceso(dependencias) {
         puedeCerrarCaso: TieneCapacidad(acceso, CAPABILITY.CASE_CLOSE)
           && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
         puedeConsultarProgramacion: TieneCapacidad(acceso, CAPABILITY.SCHEDULING_READ)
-          && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
+          && (nivel === ACCESS_LEVEL.LOCAL_OFFICE
+            || nivel === ACCESS_LEVEL.REGION
+            || nivel === ACCESS_LEVEL.NATIONAL),
         puedeGestionarProgramacion: TieneCapacidad(acceso, CAPABILITY.SCHEDULING_MANAGE)
           && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
         puedeConsultarReporteria: TieneCapacidad(acceso, CAPABILITY.REPORTING_READ)
@@ -1098,6 +1100,29 @@ function CrearServicioProceso(dependencias) {
         }
       }
       return resumen;
+    },
+
+    async ListarVersionesCatalogo(acceso) {
+      if (!acceso || typeof acceso.principalId !== 'string' || !acceso.principalId) {
+        throw new ErrorProhibido('La operación no está permitida.');
+      }
+      let filas;
+      try {
+        filas = await repositorio.ListarVersionesCatalogo();
+      } catch (error) {
+        TraducirPersistencia(error, {});
+      }
+      return {
+        administracion: 'NO_CONCEDIDA',
+        nota: 'Lectura de versiones existentes. No concede catalog.manage ni crea catálogos.',
+        versiones: filas.map((fila) => ({
+          codigo: fila.codigo_catalogo,
+          numero: Number(fila.numero_version),
+          vigente: fila.vigente === true || fila.vigente === 1,
+          vigenteDesde: fila.vigente_desde,
+          items: Number(fila.items)
+        }))
+      };
     },
 
     async ListarCatalogos(acceso) {
@@ -1512,6 +1537,22 @@ function CrearServicioProceso(dependencias) {
       if (!detalle) {
         throw new ErrorNoEncontrado(NO_ENCONTRADO);
       }
+      if (typeof repositorio.RegistrarConsulta === 'function') {
+        try {
+          await repositorio.RegistrarConsulta({
+            usuario: acceso.principalId,
+            rol: acceso.accessLevel,
+            entidad: 'caso_ai',
+            entidadId: String(casoId),
+            ambito: `OL:${ambito.localOfficeId}/R:${ambito.regionId}`,
+            codigo: 'CONSULTA_EXPEDIENTE'
+          });
+        } catch (error) {
+          if (!error || error.code !== 'PERMISO') {
+            TraducirPersistencia(error, {});
+          }
+        }
+      }
       const nombres = await Nombres(ambito, [detalle.caso.per_id_persona]);
       const nombre = nombres.get(detalle.caso.per_id_persona);
       let ultimaAtencion = { disponibilidad: 'DISPONIBLE', fecha: null, mensaje: 'Sin atención registrada.' };
@@ -1613,7 +1654,7 @@ function CrearServicioProceso(dependencias) {
           responsable: fila.responsable_usuario,
           motivo: fila.motivo,
           creadoEn: fila.creado_en,
-          conservacion: 'METADATOS'
+          conservacion: fila.tiene_instantanea ? 'INSTANTANEA' : 'METADATOS'
         }))
         : [];
       const registroCierre = cierre.disponibilidad === 'DISPONIBLE' && cierre.datos

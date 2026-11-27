@@ -274,6 +274,23 @@ ORDER BY c.orden, c.categoria_id, f.orden, f.factor_id
 `);
     },
 
+    async ListarVersionesCatalogo() {
+      return Consultar(`
+SELECT
+  version.codigo_catalogo,
+  version.numero_version,
+  version.vigente,
+  CONVERT(char(10), version.vigente_desde, 23) AS vigente_desde,
+  (
+    SELECT COUNT(*)
+    FROM dbo.cat_item AS item
+    WHERE item.cat_version_id = version.cat_version_id
+  ) AS items
+FROM dbo.cat_version AS version
+ORDER BY version.codigo_catalogo, version.numero_version
+`);
+    },
+
     async ListarMatrizVigente() {
       return Consultar(`
 SELECT
@@ -943,6 +960,25 @@ OFFSET @desplazamiento ROWS FETCH NEXT @tamano ROWS ONLY
       return { total: Number(conteo[0].total), filas };
     },
 
+    async RegistrarConsulta(registro) {
+      await Consultar(`
+INSERT INTO dbo.aud_evento (
+  ocurrido_en, usuario, rol, accion, entidad, entidad_id, ambito, codigo_cambio
+)
+VALUES (
+  CAST(SYSUTCDATETIME() AS datetime2(0)),
+  @usuario, @rol, N'CONSULTA', @entidad, @entidadId, @ambito, @codigo
+)
+`, {
+        usuario: Parametro(sql.NVarChar(128), registro.usuario),
+        rol: Parametro(sql.NVarChar(40), registro.rol),
+        entidad: Parametro(sql.NVarChar(80), registro.entidad),
+        entidadId: Parametro(sql.NVarChar(40), registro.entidadId),
+        ambito: Parametro(sql.NVarChar(200), registro.ambito),
+        codigo: Parametro(sql.NVarChar(80), registro.codigo)
+      });
+    },
+
     async ObtenerDetalleCaso(casoId, ambito) {
       const parametros = { casoId: Parametro(sql.BigInt, casoId) };
       const clausulas = ['caso.caso_id = @casoId'];
@@ -1448,6 +1484,12 @@ ORDER BY fecha_coordinacion, coordinacion_id
     },
 
     async ListarReportesCaso(casoId) {
+      const columnas = await Consultar(`
+SELECT COL_LENGTH('dbo.doc_reporte_caso', 'instantanea_json') AS largo
+`);
+      const marca = columnas[0] && columnas[0].largo !== null
+        ? 'CASE WHEN instantanea_json IS NULL THEN 0 ELSE 1 END'
+        : 'CAST(0 AS int)';
       return Consultar(`
 SELECT
   reporte_id,
@@ -1455,6 +1497,7 @@ SELECT
   CONVERT(char(10), fecha_reporte, 23) AS fecha_reporte,
   responsable_usuario,
   motivo,
+  ${marca} AS tiene_instantanea,
   CONVERT(char(19), creado_en, 120) AS creado_en
 FROM dbo.doc_reporte_caso
 WHERE caso_id = @casoId

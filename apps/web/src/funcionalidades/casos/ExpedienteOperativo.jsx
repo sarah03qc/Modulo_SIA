@@ -1,7 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-18.
- * Modificación: 2026-11-18. Vista dedicada y categorías del expediente.
+ * Modificación: 2026-11-27. La sección de reportes queda accesible.
  * HU-025, HU-027, HU-028, HU-030 y HU-031.
  * Organiza el expediente que ya devuelve el detalle. No inventa actuaciones.
  */
@@ -18,6 +18,7 @@ const SECCIONES = [
   ['atenciones', 'Atenciones y seguimiento'],
   ['documentos', 'Documentos'],
   ['coordinaciones', 'Coordinaciones'],
+  ['reportes', 'Reportes'],
   ['cierre', 'Cierre y traslado'],
   ['historial', 'Historial']
 ];
@@ -144,7 +145,9 @@ export default function ExpedienteOperativo({
     }
   }
 
-  const ciclo = seccion === 'coordinaciones' || seccion === 'cierre';
+  const ciclo = seccion === 'coordinaciones'
+    || seccion === 'reportes'
+    || seccion === 'cierre';
   const puedeAdjuntar = Boolean(contexto && contexto.puedeAdjuntarDocumento)
     && detalle.estado === 'ACTIVO';
 

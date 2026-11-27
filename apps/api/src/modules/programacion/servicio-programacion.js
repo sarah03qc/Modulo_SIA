@@ -2,7 +2,8 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-16. La consulta informa el total del ámbito.
- * HU-044 y HU-002. La frecuencia del plan no crea una actividad.
+ * Modificación: 2026-11-27. Reprogramar mantiene la actividad pendiente.
+ * HU-044, HU-045 y HU-046. La frecuencia del plan no crea una actividad.
  */
 'use strict';
 
@@ -37,7 +38,13 @@ function TraducirPersistencia(error) {
     throw new ErrorNoEncontrado('El recurso solicitado no existe.');
   }
   if (error && error.code === 'ESTADO') {
-    throw new ErrorConflicto('La actividad ya no está programada.');
+    throw new ErrorConflicto('La actividad ya no está pendiente de realización.');
+  }
+  if (error && error.code === 'CASO_CERRADO') {
+    throw new ErrorConflicto(
+      'El seguimiento de Atención Interdisciplinaria corresponde a un caso activo. '
+      + 'Un caso cerrado no se incorpora como participante nuevo.'
+    );
   }
   if (error && error.code === 'FECHA') {
     throw new ErrorValidacion('La nueva fecha debe ser distinta de la fecha vigente.');
@@ -61,8 +68,12 @@ function FechaHoy() {
   return FechaCalendarioLocal();
 }
 
+function Pendiente(estado) {
+  return estado === 'PROGRAMADA' || estado === 'REPROGRAMADA';
+}
+
 function MarcarVencida(actividad, hoy) {
-  const vencida = actividad.estado === 'PROGRAMADA' && actividad.fechaVigente < hoy;
+  const vencida = Pendiente(actividad.estado) && actividad.fechaVigente < hoy;
   return {
     ...actividad,
     vencida,
@@ -84,6 +95,16 @@ function CrearServicioProgramacion(dependencias) {
   function ExigirOficina(acceso, capacidad) {
     ExigirCapacidad(acceso, capacidad);
     if (!acceso || acceso.accessLevel !== ACCESS_LEVEL.LOCAL_OFFICE) {
+      throw new ErrorProhibido('La operación no está permitida.');
+    }
+  }
+
+  function ExigirLectura(acceso) {
+    ExigirCapacidad(acceso, CAPABILITY.SCHEDULING_READ);
+    const nivel = acceso && acceso.accessLevel;
+    if (nivel !== ACCESS_LEVEL.LOCAL_OFFICE
+      && nivel !== ACCESS_LEVEL.REGION
+      && nivel !== ACCESS_LEVEL.NATIONAL) {
       throw new ErrorProhibido('La operación no está permitida.');
     }
   }
@@ -165,19 +186,33 @@ function CrearServicioProgramacion(dependencias) {
     },
 
     async Consultar(acceso, filtros) {
-      ExigirOficina(acceso, CAPABILITY.SCHEDULING_READ);
-      const ambito = await Ambito(acceso, filtros.establecimientoId);
+      ExigirLectura(acceso);
+      const ambito = await ResolverAmbitoTerritorial(acceso, {
+        regionId: filtros.regionId ?? null,
+        localOfficeId: filtros.localOfficeId ?? null,
+        establishmentId: filtros.establecimientoId ?? null
+      }, {
+        BuscarEstablecimiento: (id) => adaptador.BuscarEstablecimiento(id),
+        BuscarOficinaLocal: (id) => adaptador.BuscarOficinaLocal(id),
+        BuscarRegion: (id) => adaptador.BuscarRegion(id)
+      });
       const hoy = FechaHoy();
-      const filas = await Reintentar(() => repositorio.Listar({
+      const criterio = {
         oficinaLocalId: ambito.localOfficeId,
         regionId: ambito.regionId,
         establecimientoId: filtros.establecimientoId,
-        estado: filtros.estado
-      }));
+        estado: filtros.estado,
+        salto: filtros.tamano ? (filtros.pagina - 1) * filtros.tamano : null,
+        tamano: filtros.tamano
+      };
+      const filas = await Reintentar(() => repositorio.Listar(criterio));
       const total = await Reintentar(() => repositorio.Contar({
         oficinaLocalId: ambito.localOfficeId,
         regionId: ambito.regionId
       }));
+      const totalFiltrado = typeof repositorio.ContarCoincidente === 'function'
+        ? await Reintentar(() => repositorio.ContarCoincidente(criterio))
+        : filas.length;
       const ids = filas.map((fila) => Number(fila.actividad_id));
       let personas = [];
       let personasDisponibles = true;
@@ -202,12 +237,14 @@ function CrearServicioProgramacion(dependencias) {
         }
       }
       let acciones = null;
-      let accionesDisponibles = true;
+      let accionesDisponibles = acceso.accessLevel === ACCESS_LEVEL.LOCAL_OFFICE;
       try {
-        acciones = await repositorio.ListarProximasAcciones({
-          oficinaLocalId: ambito.localOfficeId,
-          regionId: ambito.regionId
-        });
+        if (accionesDisponibles) {
+          acciones = await repositorio.ListarProximasAcciones({
+            oficinaLocalId: ambito.localOfficeId,
+            regionId: ambito.regionId
+          });
+        }
       } catch (error) {
         if (error && error.code === 'PERMISO') {
           accionesDisponibles = false;
@@ -228,6 +265,10 @@ function CrearServicioProgramacion(dependencias) {
           titulo: fila.titulo,
           fechaPrevista: String(fila.fecha_prevista).slice(0, 10),
           fechaVigente: String(fila.fecha_vigente).slice(0, 10),
+          oficinaLocalId: fila.oficina_local_id == null
+            ? null
+            : Number(fila.oficina_local_id),
+          regionId: fila.region_id == null ? null : Number(fila.region_id),
           estado: fila.estado,
           motivo: fila.motivo_vigente,
           observaciones: fila.observaciones,
@@ -256,6 +297,10 @@ function CrearServicioProgramacion(dependencias) {
         fechaConsulta: hoy,
         cantidad: actividades.length,
         total,
+        totalFiltrado,
+        pagina: filtros.pagina,
+        tamano: filtros.tamano,
+        soloLectura: acceso.accessLevel !== ACCESS_LEVEL.LOCAL_OFFICE,
         actividades,
         personas: personasDisponibles
           ? { disponibilidad: 'DISPONIBLE' }
@@ -263,7 +308,14 @@ function CrearServicioProgramacion(dependencias) {
         historial: cambiosDisponibles
           ? { disponibilidad: 'DISPONIBLE' }
           : { disponibilidad: 'BLOQUEADO', mensaje: MENSAJE_PERMISO },
-        proximasAcciones: accionesDisponibles
+        proximasAcciones: acceso.accessLevel !== ACCESS_LEVEL.LOCAL_OFFICE
+          ? {
+            disponibilidad: 'NO_APLICA',
+            cantidad: 0,
+            items: [],
+            nota: 'La consulta regional y nacional es de solo lectura y no gestiona próximas acciones.'
+          }
+          : accionesDisponibles
           ? {
             disponibilidad: 'DISPONIBLE',
             cantidad: acciones.length,

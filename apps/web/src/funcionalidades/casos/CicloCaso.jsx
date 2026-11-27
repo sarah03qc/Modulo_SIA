@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Aviso, Campo } from '../../componentes/interfaz';
+import { DescargarArchivo } from '../../servicios/cliente-api';
 
 function NuevaClave() {
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -304,7 +305,7 @@ export default function CicloCaso({
           </ul>
         ) : null}
       </div>
-      <div hidden>
+      <div hidden={seccion !== 'todo' && seccion !== 'reportes'}>
       <h3>Reportes</h3>
       {detalle.reportes && detalle.reportes.disponibilidad
         && detalle.reportes.disponibilidad !== 'DISPONIBLE' ? (
@@ -317,6 +318,25 @@ export default function CicloCaso({
               <li key={item.reporteId}>
                 {item.fecha} — {item.tipoProposito} — {item.responsable}
                 {item.motivo ? `. ${item.motivo}` : ''}
+                {' '}
+                <button
+                  type="button"
+                  className="secundario"
+                  onClick={async () => {
+                    try {
+                      const archivo = await solicitarApi(
+                        direccionApi,
+                        `/api/ciclo/reportes/${item.reporteId}/documento`,
+                        { identidad, archivo: true }
+                      );
+                      DescargarArchivo(archivo.blob, archivo.nombre);
+                    } catch (fallo) {
+                      establecerError(fallo.message);
+                    }
+                  }}
+                >
+                  Descargar documento
+                </button>
               </li>
             ))}
           </ul>

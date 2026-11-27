@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-18. Estrategia «Otra» con texto y lectura del caso activo.
+ * Modificación: 2026-11-27. Un caso cerrado no entra como participante nuevo.
  * HU-036 y HU-037. No convierte actividades educativas generales en atención.
  */
 'use strict';
@@ -34,7 +35,10 @@ function TraducirPersistencia(error, mensajes) {
     throw error;
   }
   if (error && error.code === 'CASO_NO_ACTIVO') {
-    throw new ErrorConflicto('La atención solo puede registrarse sobre un caso activo autorizado.');
+    throw new ErrorConflicto(
+      'El seguimiento de Atención Interdisciplinaria corresponde a un caso activo. '
+      + 'Un caso cerrado no se incorpora como participante nuevo.'
+    );
   }
   if (error && error.code === 'DUPLICADO') {
     throw new ErrorConflicto(mensajes.duplicado || 'La actividad ya incluye a esa persona.');
@@ -154,6 +158,20 @@ function CrearServicioAtenciones(dependencias) {
     }
   }
 
+  async function ExigirCasoActivo(casoId, ambito) {
+    const caso = await repositorio.BuscarCaso(casoId, ambito);
+    if (!caso) {
+      throw new ErrorNoEncontrado(NO_ENCONTRADO);
+    }
+    if (caso.estado !== 'ACTIVO') {
+      throw new ErrorConflicto(
+        'El seguimiento de Atención Interdisciplinaria corresponde a un caso activo. '
+        + 'Un caso cerrado no se incorpora como participante nuevo.'
+      );
+    }
+    return caso;
+  }
+
   return {
     async ListarCatalogos(acceso) {
       ExigirOficina(acceso);
@@ -193,10 +211,7 @@ function CrearServicioAtenciones(dependencias) {
       );
       const estrategiaOtraTexto = solicitud.estrategiaOtraTexto ?? null;
       ExigirTextoEstrategia(estrategia, estrategiaOtraTexto);
-      const caso = await repositorio.BuscarCasoActivo(solicitud.casoId, ambito);
-      if (!caso) {
-        throw new ErrorNoEncontrado(NO_ENCONTRADO);
-      }
+      const caso = await ExigirCasoActivo(solicitud.casoId, ambito);
       const responsable = ExigirResponsable(acceso);
       const atencionId = await Reintentar(() => repositorio.RegistrarIndividual({
         ...solicitud,
@@ -230,10 +245,7 @@ function CrearServicioAtenciones(dependencias) {
     async ObtenerCasoActivo(acceso, casoId) {
       ExigirOficina(acceso);
       const ambito = await Ambito(acceso);
-      const caso = await repositorio.BuscarCasoActivo(casoId, ambito);
-      if (!caso) {
-        throw new ErrorNoEncontrado(NO_ENCONTRADO);
-      }
+      const caso = await ExigirCasoActivo(casoId, ambito);
       return {
         casoId: Number(caso.caso_id),
         identificacion: caso.per_id_persona,
@@ -272,10 +284,7 @@ function CrearServicioAtenciones(dependencias) {
       }
       const participantes = [];
       for (const participante of solicitud.participantes) {
-        const caso = await repositorio.BuscarCasoActivo(participante.casoId, ambito);
-        if (!caso) {
-          throw new ErrorNoEncontrado(NO_ENCONTRADO);
-        }
+        const caso = await ExigirCasoActivo(participante.casoId, ambito);
         participantes.push({
           casoId: participante.casoId,
           personaId: caso.per_id_persona,

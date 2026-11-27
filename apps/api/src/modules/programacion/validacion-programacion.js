@@ -1,7 +1,8 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
- * HU-044, RF-075 a RF-080. La oficina y la región no se aceptan del cliente.
+ * Modificación: 2026-11-27. Consulta paginada de Región y Nacional.
+ * HU-044 a HU-046, RF-075 a RF-082. La oficina de la sesión no sale del cliente.
  */
 'use strict';
 
@@ -167,13 +168,29 @@ function LeerResolucion(cuerpo) {
   };
 }
 
+function LeerPagina(origen) {
+  const paginaVacia = origen.pagina === undefined || origen.pagina === null || origen.pagina === '';
+  const tamanoVacio = origen.tamano === undefined || origen.tamano === null || origen.tamano === '';
+  if (paginaVacia && tamanoVacio) {
+    return { pagina: null, tamano: null };
+  }
+  const pagina = LeerEntero(origen.pagina, 'página', 100000);
+  const tamano = LeerEntero(origen.tamano, 'tamaño de página', 100);
+  return { pagina, tamano };
+}
+
 function LeerConsulta(consulta) {
   const origen = consulta || {};
+  const pagina = LeerPagina(origen);
   return {
+    regionId: LeerEnteroOpcional(origen.regionId, 'región'),
+    localOfficeId: LeerEnteroOpcional(origen.localOfficeId, 'oficina local'),
     establecimientoId: LeerEnteroOpcional(origen.establecimientoId, 'establecimiento'),
     estado: origen.estado === undefined || origen.estado === null || origen.estado === ''
       ? null
-      : origen.estado
+      : origen.estado,
+    pagina: pagina.pagina,
+    tamano: pagina.tamano
   };
 }
 

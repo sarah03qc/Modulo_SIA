@@ -39,6 +39,10 @@ function FechaSiguiente(fecha) {
   return siguiente.toISOString().slice(0, 10);
 }
 
+function PresentarFecha(fecha) {
+  return `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}/${fecha.slice(0, 4)}`;
+}
+
 function Encabezado(identidad) {
   return { Authorization: `Bearer ${identidad}` };
 }
@@ -48,12 +52,18 @@ async function LeerJson(respuesta) {
   return texto ? JSON.parse(texto) : {};
 }
 
-async function Consultar(request, ruta, parametros = {}) {
+async function Consultar(request, ruta, parametros = {}, identidad = 'dev-oficina-hatillo') {
   const respuesta = await request.get(`${API}${ruta}`, {
-    headers: Encabezado('dev-oficina-hatillo'),
+    headers: Encabezado(identidad),
     params: parametros
   });
   return { status: respuesta.status(), cuerpo: await LeerJson(respuesta) };
+}
+
+async function CambiarIdentidad(page, etiqueta) {
+  await page.getByRole('button', { name: 'Salir' }).click();
+  await page.getByLabel('Identidad de desarrollo').selectOption({ label: etiqueta });
+  await page.getByRole('button', { name: 'Continuar' }).click();
 }
 
 function EjecutarSql(contenido, archivo) {
@@ -74,7 +84,7 @@ function EjecutarSql(contenido, archivo) {
     '-lc',
     'SQLCMD=/opt/mssql-tools18/bin/sqlcmd; '
       + '"$SQLCMD" -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -I '
-      + `-d SIA_CENCINAI -i /tmp/${archivo} -W -h-1`
+      + `-d SIA_CENCINAI -i /tmp/${archivo} -W -w 8000 -h-1`
   ], { encoding: 'utf8' });
   if (resultado.status !== 0) {
     throw new Error((resultado.stderr || resultado.stdout || 'SQL falló.').trim());
@@ -115,10 +125,11 @@ SELECT CONCAT(
   (SELECT COUNT(*) FROM dbo.doc_documento WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.doc_coordinacion WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.caso_cierre WHERE caso_id = ${id}), '|',
-  (SELECT COUNT(*) FROM dbo.prog_actividad AS actividad
+  (SELECT COUNT(*) FROM dbo.prog_cambio AS cambio
     INNER JOIN dbo.prog_persona AS persona
-      ON persona.actividad_id = actividad.actividad_id
-    WHERE persona.caso_id = ${id} AND actividad.estado = N'REPROGRAMADA'), '|',
+      ON persona.actividad_id = cambio.actividad_id
+    WHERE persona.caso_id = ${id}
+      AND cambio.estado_nuevo = N'REPROGRAMADA'), '|',
   (SELECT COUNT(*) FROM dbo.prog_actividad AS actividad
     INNER JOIN dbo.prog_persona AS persona
       ON persona.actividad_id = actividad.actividad_id
@@ -143,6 +154,31 @@ SELECT CONCAT(
     reprogramadas: Number(partes[8]),
     canceladas: Number(partes[9]),
     cambios: Number(partes[10])
+  };
+}
+
+function LeerInstantanea(casoId) {
+  const id = Number(casoId);
+  const salida = EjecutarSql(`
+SET NOCOUNT ON;
+SELECT TOP (1) CONCAT(
+  reporte_id, N'|',
+  CONVERT(varchar(64), HASHBYTES('SHA2_256', instantanea_json), 2), N'|',
+  CASE
+    WHEN instantanea_json LIKE N'%Consulta visible del expediente sintetico.%'
+      THEN 1 ELSE 0
+  END
+)
+FROM dbo.doc_reporte_caso
+WHERE caso_id = ${id}
+ORDER BY reporte_id DESC;
+`, 'instantanea-reporte.sql');
+  const linea = salida.split(/\r?\n/).map((item) => item.trim()).find(Boolean) || '';
+  const partes = linea.split('|');
+  return {
+    reporteId: Number(partes[0]),
+    hash: partes[1] || '',
+    incluyeCoordinacion: partes[2] === '1'
   };
 }
 
@@ -511,7 +547,21 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     }
     expect(pdf.slice(0, 5).toString()).toBe('%PDF-');
 
+    const proposito = `Informe visible ${consecutivo.slice(-7)}`;
+    await page.getByRole('tab', { name: 'Reportes' }).click();
+    await page.getByRole('button', { name: 'Conservar reporte' }).click();
+    await page.getByLabel('Tipo o propósito').fill(proposito);
+    await page.getByLabel('Motivo').fill('Motivo visible del reporte sintetico.');
+    await page.getByRole('button', { name: 'Conservar el reporte' }).click();
+    await expect(page.getByText('La operación quedó registrada.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: proposito })).toBeVisible();
+    const instantaneaInicial = LeerInstantanea(casoId);
+    expect(instantaneaInicial.reporteId).toBeGreaterThan(0);
+    expect(instantaneaInicial.hash).toHaveLength(64);
+    expect(instantaneaInicial.incluyeCoordinacion).toBe(false);
+
     await page.getByRole('tab', { name: 'Coordinaciones' }).click();
+    await page.getByRole('button', { name: 'Salir sin guardar' }).click();
     await page.getByRole('button', { name: 'Registrar coordinación' }).click();
     await page.locator('#coordinacion-institucion').selectOption({ index: 1 });
     await page.locator('#coordinacion-modalidad').selectOption({ index: 1 });
@@ -523,6 +573,17 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await page.getByRole('button', { name: 'Registrar coordinación' }).click();
     await expect(page.getByText('La operación quedó registrada.')).toBeVisible();
     await expect(page.getByText('Consulta visible del expediente sintetico.')).toBeVisible();
+    const instantaneaPosterior = LeerInstantanea(casoId);
+    expect(instantaneaPosterior.hash).toBe(instantaneaInicial.hash);
+    expect(instantaneaPosterior.incluyeCoordinacion).toBe(false);
+    const documento = await page.request.get(
+      `${API}/api/ciclo/reportes/${instantaneaInicial.reporteId}/documento`,
+      { headers: Encabezado('dev-oficina-hatillo') }
+    );
+    expect(documento.status()).toBe(200);
+    const html = await documento.text();
+    expect(html).toContain(proposito);
+    expect(html).not.toContain('Consulta visible del expediente sintetico.');
 
     await page.getByRole('button', { name: 'Programación' }).click();
     await page.getByRole('button', { name: 'Nueva actividad' }).click();
@@ -543,16 +604,32 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await page.getByLabel('Motivo').fill('Cambio de horario visible.');
     await page.getByRole('button', { name: 'Confirmar resolución' }).click();
     await expect(page.getByText('La actividad conservó su historial.')).toBeVisible();
+    const pasadoManana = FechaSiguiente(manana);
+    await page.getByRole('row', { name: tituloReprogramar })
+      .getByRole('button', { name: 'Resolver' })
+      .click();
+    await page.getByLabel('Resolución').selectOption('REPROGRAMADA');
+    await page.getByLabel('Nueva fecha').fill(pasadoManana);
+    await page.getByLabel('Motivo').fill('Segundo cambio de horario visible.');
+    await page.getByRole('button', { name: 'Confirmar resolución' }).click();
+    await expect(page.getByText('La actividad conservó su historial.')).toBeVisible();
+    await expect(page.getByRole('row', { name: tituloReprogramar }))
+      .toContainText(PresentarFecha(pasadoManana));
     await page.getByLabel('Estado').selectOption('REPROGRAMADA');
     await page.getByRole('button', { name: 'Aplicar filtros' }).click();
     await page.getByRole('row', { name: tituloReprogramar })
-      .getByRole('button', { name: 'Ver detalle' })
+      .getByRole('button', { name: 'Resolver' })
       .click();
-    await expect(page.getByText('Cambio de horario visible.')).toBeVisible();
-    await page.getByRole('button', { name: 'Volver a programación' }).click();
+    await expect(page.getByText('Segundo cambio de horario visible.')).toBeVisible();
+    await expect(page.getByText('Cambio de horario visible.', { exact: false }).nth(0))
+      .toBeVisible();
+    await page.getByLabel('Resolución').selectOption('REALIZADA');
+    await page.getByRole('button', { name: 'Confirmar resolución' }).click();
+    await expect(page.getByText('La actividad conservó su historial.')).toBeVisible();
     await page.getByLabel('Estado').selectOption('');
     await page.getByRole('button', { name: 'Aplicar filtros' }).click();
     await page.getByRole('button', { name: 'Nueva actividad' }).click();
+    await expect(page.getByText('Vencida').first()).toBeVisible();
     await page.getByLabel('Fecha', { exact: true }).fill(hoy);
     await page.locator('#actividad-tipo').selectOption({ index: 1 });
     await page.getByLabel('Título o propósito').fill(tituloCancelar);
@@ -567,6 +644,58 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await page.getByRole('button', { name: 'Confirmar resolución' }).click();
     await expect(page.getByText('La actividad conservó su historial.')).toBeVisible();
 
+    await CambiarIdentidad(page, 'Nivel regional, Región Central Sur');
+    await page.getByRole('button', { name: 'Programación' }).click();
+    await expect(page.getByText('Consulta de solo lectura.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nueva actividad' })).toHaveCount(0);
+    const altaRegional = await page.request.post(`${API}/api/programacion/actividades`, {
+      headers: {
+        ...Encabezado('dev-region-central-sur'),
+        'Content-Type': 'application/json'
+      },
+      data: { titulo: 'No debe crearse' }
+    });
+    expect(altaRegional.status()).toBe(403);
+    const regional = await Consultar(page.request, '/api/programacion/actividades', {
+      pagina: 1,
+      tamano: 25,
+      estado: 'REALIZADA'
+    }, 'dev-region-central-sur');
+    expect(regional.status).toBe(200);
+    expect(regional.cuerpo.soloLectura).toBe(true);
+
+    await CambiarIdentidad(page, 'Nivel nacional');
+    await page.getByRole('button', { name: 'Programación' }).click();
+    await expect(page.getByText('Consulta de solo lectura.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Nueva actividad' })).toHaveCount(0);
+    const nacional = await Consultar(page.request, '/api/programacion/actividades', {
+      pagina: 1,
+      tamano: 25
+    }, 'dev-nacional');
+    expect(nacional.status).toBe(200);
+    expect(nacional.cuerpo.soloLectura).toBe(true);
+
+    await CambiarIdentidad(page, 'Nivel regional, Región Brunca');
+    await page.getByRole('button', { name: 'Programación' }).click();
+    await expect(page.getByText('Consulta de solo lectura.')).toBeVisible();
+    const brunca = await Consultar(page.request, '/api/programacion/actividades', {
+      pagina: 1,
+      tamano: 100
+    }, 'dev-region-brunca');
+    expect(brunca.status).toBe(200);
+    expect((brunca.cuerpo.actividades || []).some(
+      (item) => item.titulo === tituloReprogramar
+    )).toBe(false);
+    const ambito = EjecutarSql(`
+SET NOCOUNT ON;
+SELECT CONCAT(region_id, N'|', estado, N'|', CONVERT(char(10), fecha_vigente, 23))
+FROM dbo.prog_actividad
+WHERE titulo = N'${tituloReprogramar}';
+`, 'ambito-actividad.sql');
+    const lineaAmbito = ambito.split(/\r?\n/).map((item) => item.trim()).find(Boolean);
+    expect(lineaAmbito).toBe(`1|REALIZADA|${pasadoManana}`);
+
+    await CambiarIdentidad(page, 'Oficina Local de demostración');
     await AbrirExpediente(page, persona);
     await page.getByRole('tab', { name: 'Cierre y traslado' }).click();
     await page.getByRole('button', { name: 'Cerrar caso' }).click();
@@ -587,7 +716,7 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     expect(conteo.documentos).toBe(1);
     expect(conteo.coordinaciones).toBe(1);
     expect(conteo.cierres).toBe(1);
-    expect(conteo.reprogramadas).toBe(1);
+    expect(conteo.reprogramadas).toBe(2);
     expect(conteo.canceladas).toBe(1);
     expect(conteo.cambios).toBeGreaterThan(0);
     const persistido = await Consultar(page.request, `/api/proceso/casos/${casoId}`);

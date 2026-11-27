@@ -1,7 +1,9 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-18.
+ * Modificación: 2026-11-27. Encabezado y pie para impresión en carta.
  * PDF de texto para la exportación del expediente, sin una dependencia nueva.
+ * Este generador no incrusta el logo: el HTML documental sí lo incluye.
  * No incrusta archivos adjuntos: el inventario va como texto.
  */
 'use strict';
@@ -53,12 +55,16 @@ function Partir(texto, ancho) {
  */
 function CrearPdfTexto(documento) {
   const lineas = [
+    'Dirección Nacional de CEN-CINAI',
+    'Atención Interdisciplinaria',
     documento.titulo,
+    documento.ambito ? `Ámbito: ${documento.ambito}` : null,
+    documento.responsable ? `Responsable: ${documento.responsable}` : null,
     `Generado: ${documento.generadoEn}`,
-    'Dirección Nacional de CEN-CINAI — Atención Interdisciplinaria',
+    'Formato provisional del proyecto. No es una plantilla oficial aprobada.',
     'Documento de consulta. No modifica el caso.',
     ''
-  ];
+  ].filter((linea) => linea !== null);
   for (const seccion of documento.secciones || []) {
     lineas.push(seccion.titulo);
     for (const parrafo of seccion.parrafos || []) {
@@ -93,7 +99,14 @@ function CrearPdfTexto(documento) {
       }
       comandos.push(`(${Escapar(linea)}) Tj`);
     });
-    comandos.push('ET', 'BT', '/F1 9 Tf', '54 36 Td', `(${Escapar(marca)}) Tj`, 'ET');
+    comandos.push(
+      'ET',
+      'BT',
+      '/F1 9 Tf',
+      '54 36 Td',
+      `(${Escapar(`CEN-CINAI · ${marca}`)}) Tj`,
+      'ET'
+    );
     const flujo = comandos.join('\n');
     cuerpos.push(
       `${pagina} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792]`

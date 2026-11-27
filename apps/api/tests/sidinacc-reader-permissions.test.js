@@ -45,7 +45,8 @@ const APPLIED_MIGRATIONS = [
   { codigo: '080_audit_and_security', orden: 80, estado: 'APLICADA' },
   { codigo: '090_constraints_and_indexes', orden: 90, estado: 'APLICADA' },
   { codigo: '110_catalogos_y_expediente_operativo', orden: 110, estado: 'APLICADA' },
-  { codigo: '111_informe_unicidad_ambito', orden: 111, estado: 'APLICADA' }
+  { codigo: '111_informe_unicidad_ambito', orden: 111, estado: 'APLICADA' },
+  { codigo: '112_reporte_caso_instantanea', orden: 112, estado: 'APLICADA' }
 ];
 
 const PUBLIC_SERVER_PERMISSIONS = ['CONNECT SQL', 'VIEW ANY DATABASE'];
