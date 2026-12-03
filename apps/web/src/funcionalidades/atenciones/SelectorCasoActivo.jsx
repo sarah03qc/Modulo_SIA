@@ -1,6 +1,6 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
- * Creación: 2026-11-18.
+ * Creación: 2026-11-18. Modificación: 2026-12-03.
  * HU-036 y HU-037. Diálogo para elegir un caso activo del ámbito por nombre o
  * identificación. No permite digitar identificadores internos de caso.
  */
@@ -183,7 +183,8 @@ export default function SelectorCasoActivo({
         {error ? <Aviso>{error}</Aviso> : null}
         {buscando ? <p role="status">Buscando casos activos.</p> : null}
         {corte && resultados.length === 0 && !buscando ? (
-          <Vacio texto="Ningún caso activo de su ámbito coincide con ese criterio." />
+          <Vacio texto={'No se encontraron personas con un caso activo de '
+            + 'Atención Interdisciplinaria que coincidan con los criterios de búsqueda'} />
         ) : null}
         {resultados.length > 0 ? (
           <ul className="lista-acciones" aria-label="Casos activos encontrados">

@@ -40,8 +40,7 @@ function CrearDocumentoReporte(reporte, contexto) {
   return EnvolverDocumento({
     titulo: 'Reporte del caso de Atención Interdisciplinaria',
     ambito: contexto.ambito,
-    aviso: 'Formato provisional del proyecto. Generar este reporte no cierra el caso. '
-      + 'No es una plantilla oficial aprobada por CEN-CINAI.',
+    aviso: '',
     metadatos: [
       { etiqueta: 'Caso', valor: reporte.casoId },
       { etiqueta: 'Propósito', valor: reporte.tipoProposito },

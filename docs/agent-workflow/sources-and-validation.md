@@ -108,6 +108,28 @@ y análisis humano obligatorio. HU-050, RF-086, RF-128 a RF-131, RN-041 y CU-38.
 Esta aprobación funcional no cierra la asignación productiva de permisos y
 ámbitos ni los contratos de identidad con UTIC. RN-040 sigue provisional.
 
+## Decisiones posteriores a la v0.8 — 2026-12-03
+
+Fuente: resolución de decisiones funcionales de esa fecha. Registro:
+`docs/decisions/0005-decisiones-cierre-funcional.md`. No sustituye la
+especificación v0.8 ni cierra la sincronización con Confluence.
+
+Quedan cerrados como defectos o alcance de esta entrega:
+
+- NV-AUTH-05, en el producto local: Región y Nacional consultan el
+  expediente integral de su ámbito, sin permisos de modificación.
+  La asignación productiva de perfiles sigue con UTIC.
+- La necesidad de RF-074 de registrar participantes sin caso activo.
+- HU-030 como reporte individual independiente. La cubre la descarga del
+  expediente de HU-025, RF-055 y CU-13.
+- La sugerencia automática de factores. Pasa a propuesta exploratoria.
+- `catalog.manage` como función administrativa disponible. NV-AUTH-08 no
+  abre una pantalla ni un rol nuevo. El mantenimiento técnico queda en UTIC.
+
+Siguen abiertos: RN-040, pendiente de ratificación con Alina; la política
+general de auditoría de lecturas sensibles, pendiente de UTIC; NV-AUTH-01 a
+NV-AUTH-04 y los contratos productivos de sesión, perfiles y detección.
+
 ## Referencias técnicas consultadas
 
 - https://cursor.com/docs/rules — Project Rules y frontmatter.

@@ -13,7 +13,14 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list']],
+  outputDir: './.local/playwright/referencias/results',
+  reporter: [
+    ['list'],
+    ['html', {
+      outputFolder: '.local/playwright/referencias/report',
+      open: 'never'
+    }]
+  ],
   use: {
     baseURL: 'http://127.0.0.1:5174',
     browserName: 'chromium',
@@ -21,8 +28,8 @@ export default defineConfig({
     locale: 'es-CR',
     timezoneId: 'America/Costa_Rica',
     viewport: { width: 1440, height: 900 },
-    screenshot: 'off',
-    trace: 'off',
+    screenshot: 'only-on-failure',
+    trace: 'retain-on-failure',
     video: 'off'
   }
 });

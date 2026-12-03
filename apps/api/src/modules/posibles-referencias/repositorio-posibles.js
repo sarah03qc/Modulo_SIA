@@ -185,6 +185,17 @@ WHERE criterio_codigo IN (@demo, @clinico)
       });
     },
 
+    async PersonasConReferenciaPendiente() {
+      const filas = await client.query(`
+SELECT per_id_persona, establecimiento_id
+FROM dbo.ref_referencia
+WHERE estado = N'PENDIENTE_REVISION'
+`);
+      return new Set(filas.map((fila) => (
+        `${fila.per_id_persona}|${fila.establecimiento_id}`
+      )));
+    },
+
     async PersonasConCasoActivo() {
       const filas = await client.query(`
 SELECT per_id_persona

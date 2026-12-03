@@ -114,8 +114,16 @@ describe('catálogo de capacidades', () => {
 
     expect(TieneCapacidad(region, CAPABILITY.REPORTING_READ)).toBe(true);
     expect(TieneCapacidad(region, CAPABILITY.CASE_READ)).toBe(true);
-    expect(TieneCapacidad(region, CAPABILITY.ASSESSMENT_READ)).toBe(false);
+    expect(TieneCapacidad(region, CAPABILITY.ASSESSMENT_READ)).toBe(true);
+    expect(TieneCapacidad(region, CAPABILITY.DOCUMENT_READ)).toBe(true);
+    expect(TieneCapacidad(region, CAPABILITY.PLAN_READ)).toBe(true);
+    expect(TieneCapacidad(region, CAPABILITY.ATTENTION_DETAIL_READ)).toBe(true);
+    expect(TieneCapacidad(region, CAPABILITY.DOCUMENT_WRITE)).toBe(false);
+    expect(TieneCapacidad(region, CAPABILITY.ATTENTION_WRITE)).toBe(false);
+    expect(TieneCapacidad(region, CAPABILITY.CASE_OPEN)).toBe(false);
     expect(TieneCapacidad(region, CAPABILITY.CASE_CLOSE)).toBe(false);
+    expect(TieneCapacidad(national, CAPABILITY.ASSESSMENT_READ)).toBe(true);
+    expect(TieneCapacidad(national, CAPABILITY.CASE_CLOSE)).toBe(false);
     expect(TieneCapacidad(national, CAPABILITY.SCHEDULING_MANAGE)).toBe(false);
     expect(TieneCapacidad(office, CAPABILITY.CASE_CLOSE)).toBe(true);
     expect(TieneCapacidad(office, CAPABILITY.COORDINATION_WRITE)).toBe(true);
@@ -421,7 +429,7 @@ describe('campos restringidos', () => {
     };
   }
 
-  test('Establecimiento y Región pierden el detalle interno y Oficina Local lo conserva', () => {
+  test('Establecimiento no ve el detalle y Región lo consulta sin disciplinas internas', () => {
     const establishment = AplicarPoliticaCampos(sensitiveRecord(), ContextoDe('dev-establecimiento-unico'));
     const region = AplicarPoliticaCampos(sensitiveRecord(), ContextoDe('dev-region-brunca'));
     const office = AplicarPoliticaCampos(sensitiveRecord(), ContextoDe('dev-oficina-hatillo'));
@@ -435,12 +443,16 @@ describe('campos restringidos', () => {
     expect(establishment.internalDisciplines).toBeUndefined();
     expect(establishment.internalReports).toBeUndefined();
     expect(region.internalDisciplines).toBeUndefined();
-    expect(region.internalReports).toBeUndefined();
+    expect(region.assessment).toEqual({ note: 'detalle interno' });
+    expect(region.plan).toEqual({ strategy: 'plan interno' });
+    expect(region.riskLevel).toBe('ALTO');
+    expect(region.documents).toEqual([{ name: 'documento interno' }]);
+    expect(region.closureDetail).toEqual({ reason: 'cierre' });
     expect(establishment.interdisciplinaryAttention.items[0].riskLevel).toBeUndefined();
     expect(establishment.interdisciplinaryAttention.items[0].status).toBe('ACTIVO');
     expect(JSON.stringify(establishment)).not.toMatch(/detalle interno|ALTO/);
-    expect(JSON.stringify(region)).not.toMatch(/detalle interno|plan interno/);
     expect(region.interdisciplinaryAttention.items[0].priority).toBe('MODERADO');
+    expect(region.interdisciplinaryAttention.items[0].assessment).toEqual({ note: 'detalle interno' });
 
     expect(office.assessment).toEqual({ note: 'detalle interno' });
     expect(office.internalDisciplines).toEqual(['disciplina interna']);

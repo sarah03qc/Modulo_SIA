@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Aviso } from '../../componentes/interfaz';
 import { DescargarArchivo } from '../../servicios/cliente-api';
 import GraficoReporteria from './GraficosReporteria';
+import { CapturarGraficos } from './capturar-graficos';
 
 const INSTRUCCION_SELECCION = 'Seleccione al menos 5 visualizaciones de las '
   + 'siguientes para incluir en su reporte';
@@ -212,7 +213,8 @@ export default function AsistenteInforme({
             visualizaciones: seleccionadas.map((item) => ({
               numero: item.numero,
               analisis: (textos[item.numero] || '').trim()
-            }))
+            })),
+            graficos: CapturarGraficos(seleccionadas)
           }
         }
       );
@@ -221,14 +223,8 @@ export default function AsistenteInforme({
         establecerListo(archivo.informeId
           ? `El informe quedó registrado con el identificador ${archivo.informeId}.`
           : 'El informe quedó registrado.');
-      } else if (archivo.persistencia === 'PENDIENTE_TABLA') {
-        establecerListo('El archivo contiene la instantánea y los análisis. '
-          + 'El registro histórico no se guardó: la tabla del informe no está '
-          + 'disponible. No se ejecutó un script.');
       } else {
-        establecerListo('El archivo contiene la instantánea y los análisis. '
-          + 'El registro histórico no se guardó: falta el permiso de escritura. '
-          + 'No se ejecutó un script.');
+        establecerListo('El informe se descargó. No quedó registrado para consultarlo después.');
       }
     } catch (fallo) {
       establecerError(fallo.message);

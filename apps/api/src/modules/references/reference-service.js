@@ -674,6 +674,7 @@ function CrearServicioReferencias(dependencies) {
       identification: criteria.identification,
       consecutive: criteria.consecutive,
       status: criteria.status,
+      statusGroup: criteria.statusGroup || null,
       attentionRoute: criteria.attentionRoute,
       origin: criteria.origin,
       category: criteria.category,

@@ -273,7 +273,8 @@ Applicable work should satisfy:
 - acceptance criteria;
 - functional traceability;
 - compilation/build;
-- automated tests;
+- automated tests, including a regression test when a confirmed defect is fixed
+  and an automated check is technically viable;
 - authorization rules;
 - security requirements;
 - data integrity;
@@ -300,3 +301,38 @@ They do not replace:
 - human acceptance of functionality.
 
 When a decision has institutional, sensitive, irreversible or high-impact consequences, escalate it for human review.
+
+---
+
+## 14. Automated tests
+
+New or changed behavior includes the pertinent automated tests at the
+smallest level that can prove it: unit, integration or end-to-end.
+
+A confirmed defect fix keeps a regression test when that is technically
+viable. Do not weaken assertions, skip failures or change the expected
+result only to obtain a green run.
+
+End-to-end coverage of a critical flow uses the real application, API and
+test databases with synthetic data. Do not replace that backend with mocks
+to claim integrated coverage. Controlled simulations are reserved for
+specific failure cases.
+
+Institutional uncertainty stays `NEEDS_VALIDATION`. It is not turned into
+an invented assertion.
+
+Commands and maintenance: `docs/testing/GUIA_PRUEBAS_E2E.md`.
+
+---
+
+## 15. Presentación al usuario final
+
+La interfaz y los documentos descargables se dirigen a quien usa el sistema.
+
+No mostrar comentarios de desarrollo, provisionalidad del diseño, decisiones técnicas, limitaciones internas ni justificaciones de implementación.
+
+Esas aclaraciones permanecen en la documentación técnica o funcional.
+
+Conservar los mensajes de validación, advertencias y explicaciones con utilidad funcional real.
+
+Los reportes, informes y documentos de presentación visual llevan el logo institucional existente en una esquina del encabezado. Los formatos tabulares sin soporte de imágenes, como CSV, conservan su naturaleza.

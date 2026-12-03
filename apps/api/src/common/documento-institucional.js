@@ -1,8 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-27.
- * Presentación documental provisional del proyecto.
- * Reutiliza el logo institucional ya incorporado. No es plantilla oficial.
+ * Presentación HTML con el logo institucional en el encabezado.
  */
 'use strict';
 
@@ -92,10 +91,7 @@ function EnvolverDocumento(documento) {
     + aviso
     + (metadatos ? `<dl class="meta">${metadatos}</dl>` : '')
     + documento.cuerpo
-    + '<footer class="documento">'
-    + 'Formato provisional del proyecto SIA-CENCINAI. '
-    + 'No es una plantilla oficial aprobada por CEN-CINAI. '
-    + 'Preparación para impresión en tamaño carta.'
+    + '<footer class="documento">Dirección Nacional de CEN-CINAI'
     + '</footer></body></html>';
 }
 

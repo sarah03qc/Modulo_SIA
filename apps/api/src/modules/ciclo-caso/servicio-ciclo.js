@@ -1,6 +1,7 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16. Modificación: 2026-11-27.
+ * Modificación: 2026-12-03. Descarga y PDF del expediente en el ámbito superior.
  * HU-027, HU-028, HU-030 y HU-031. HU-029 no se implementa.
  * El traslado cierra el caso de origen y no abre otro caso.
  * El reporte no cambia el estado. La plantilla oficial sigue pendiente.
@@ -26,12 +27,6 @@ const { ACCESS_LEVEL } = require('../../infrastructure/auth/institutional-roles'
 const NO_ENCONTRADO = 'El recurso solicitado no existe.';
 const INTENTOS = 3;
 const CODIGO_TRASLADO = 'TRASLADO';
-const AVISO_PLANTILLA = 'Presentación provisional para consulta e impresión. '
-  + 'No es la plantilla institucional definitiva. '
-  + 'Esta vista usa el expediente vigente. Al conservar el reporte se guarda '
-  + 'una instantánea que no cambia con actualizaciones posteriores.';
-const NOTA_REPORTE = 'El reporte conservado guarda la instantánea de esta generación. '
-  + 'Generarlo no modifica el estado del caso.';
 
 function FechaHoy() {
   return FechaCalendarioLocal();
@@ -91,6 +86,30 @@ async function Reintentar(operacion, mensajes) {
     }
   }
   throw new ErrorInfraestructura('La operación de base de datos no se completó.');
+}
+
+function ExigirLecturaEnAmbito(acceso, capacidad) {
+  ExigirCapacidad(acceso, capacidad);
+  if (!acceso || !acceso.principalId || acceso.principalId.length > 128) {
+    throw new ErrorProhibido('La operación no está permitida.');
+  }
+  const nivel = acceso.accessLevel;
+  if (nivel === ACCESS_LEVEL.LOCAL_OFFICE) {
+    if (!Number.isInteger(acceso.localOfficeId) || !Number.isInteger(acceso.regionId)) {
+      throw new ErrorProhibido('La operación no está permitida.');
+    }
+    return;
+  }
+  if (nivel === ACCESS_LEVEL.REGION) {
+    if (!Number.isInteger(acceso.regionId)) {
+      throw new ErrorProhibido('La operación no está permitida.');
+    }
+    return;
+  }
+  if (nivel === ACCESS_LEVEL.NATIONAL) {
+    return;
+  }
+  throw new ErrorProhibido('La operación no está permitida.');
 }
 
 function ExigirOficina(acceso, capacidad) {
@@ -189,7 +208,7 @@ function ArmarVista(expediente) {
     plantilla: 'PROVISIONAL',
     estadoPlantilla: 'NEEDS_VALIDATION',
     origen: 'INFORMACION_VIGENTE',
-    aviso: AVISO_PLANTILLA,
+    aviso: '',
     casoId: expediente.casoId,
     estadoCaso: expediente.estado,
     fechaVista: FechaHoy(),
@@ -203,8 +222,7 @@ function ArmarVista(expediente) {
           'Establecimiento registrado: '
             + `${expediente.establecimientoNombre || expediente.establecimientoId}.`,
           `Estado: ${expediente.estado}. Apertura: ${expediente.fechaApertura}.`,
-          expediente.fechaCierre ? `Fecha de cierre: ${expediente.fechaCierre}.` : null,
-          'El nombre vigente de la fuente institucional no forma parte de esta vista.'
+          expediente.fechaCierre ? `Fecha de cierre: ${expediente.fechaCierre}.` : null
         ].filter(Boolean)
       },
       {
@@ -250,11 +268,24 @@ function ArmarVista(expediente) {
         }))
       },
       {
-        titulo: 'Coordinaciones',
-        parrafos: Lineas(((expediente.coordinaciones && expediente.coordinaciones.registros) || []).map((item) => (
-          `${item.fecha}. ${item.institucion}. Estado ${item.estado}. `
-          + `Profesional ${item.profesional}. Motivo: ${item.motivo}.`
-        )))
+        titulo: 'Coordinaciones interinstitucionales',
+        parrafos: Lineas(((expediente.coordinaciones && expediente.coordinaciones.registros) || [])
+          .map((item) => {
+            const partes = [
+              item.fecha,
+              item.institucion,
+              `Estado ${item.estado}`,
+              `Profesional ${item.profesional || 'No registrado'}`,
+              `Motivo: ${item.motivo}`
+            ];
+            if (item.modalidad) {
+              partes.push(`Modalidad: ${item.modalidad}`);
+            }
+            if (item.observaciones) {
+              partes.push(item.observaciones);
+            }
+            return `${partes.join('. ')}.`;
+          }))
       },
       {
         titulo: 'Reportes conservados',
@@ -590,10 +621,7 @@ function CrearServicioCiclo(dependencias) {
         repetida: resultado.repetida === true,
         estadoCaso: resultado.estadoCaso,
         estadoModificado: false,
-        reporte: {
-          ...resultado.reporte,
-          nota: NOTA_REPORTE
-        },
+        reporte: resultado.reporte,
         vista
       };
     },
@@ -721,14 +749,17 @@ function CrearServicioCiclo(dependencias) {
     },
 
     async DescargarDocumento(acceso, casoId, documentoId) {
-      ExigirOficina(acceso, CAPABILITY.DOCUMENT_READ);
+      ExigirLecturaEnAmbito(acceso, CAPABILITY.DOCUMENT_READ);
       let fila;
       try {
         fila = await repositorio.ObtenerDocumento({
           casoId,
           documentoId,
-          oficinaLocalId: acceso.localOfficeId,
-          regionId: acceso.regionId
+          oficinaLocalId: Number.isInteger(acceso.localOfficeId)
+            ? acceso.localOfficeId
+            : null,
+          regionId: Number.isInteger(acceso.regionId) ? acceso.regionId : null,
+          nivel: acceso.accessLevel
         });
       } catch (error) {
         TraducirPersistencia(error, {
@@ -744,13 +775,13 @@ function CrearServicioCiclo(dependencias) {
           tipo: almacen.Tipo(fila.clave_almacen),
           contenido: almacen.Leer(fila.clave_almacen)
         };
-      } catch (error) {
+      } catch {
         throw new ErrorInfraestructura('El documento registrado no está disponible.');
       }
     },
 
     async ExportarExpediente(acceso, casoId) {
-      ExigirOficina(acceso, CAPABILITY.CASE_READ);
+      ExigirLecturaEnAmbito(acceso, CAPABILITY.CASE_READ);
       if (!proceso || typeof proceso.ObtenerCaso !== 'function') {
         throw new ErrorInfraestructura('El expediente no está disponible.');
       }

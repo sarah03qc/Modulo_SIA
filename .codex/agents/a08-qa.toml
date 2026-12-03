@@ -14,7 +14,7 @@ Output: test matrix, commands/results, reproducible defects, gate recommendation
 
 ## Shared workflow and boundaries
 
-Read `AGENTS.md`, applicable `.cursor/rules/`, relevant sources, and
+Read `AGENTS.md`, `.codex/rules/presentacion-usuario.md`, applicable `.cursor/rules/`, relevant sources, and
 `docs/agent-workflow/workflow.md` before work. Paths are relative to the repository root.
 Use `docs/agent-workflow/templates/task.md` for assignment and
 `docs/agent-workflow/templates/handoff.md` for results. Apply

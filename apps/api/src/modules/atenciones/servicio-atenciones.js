@@ -3,7 +3,8 @@
  * Creación: 2026-11-16.
  * Modificación: 2026-11-18. Estrategia «Otra» con texto y lectura del caso activo.
  * Modificación: 2026-11-27. Un caso cerrado no entra como participante nuevo.
- * HU-036 y HU-037. No convierte actividades educativas generales en atención.
+ * Modificación: 2026-12-03. La actividad educativa se registra como atención grupal.
+ * HU-036 y HU-037. Solo participan casos activos del ámbito.
  */
 'use strict';
 
@@ -184,7 +185,7 @@ function CrearServicioAtenciones(dependencias) {
         disciplinas: PresentarCatalogo(filas, 'DISCIPLINA'),
         estrategias: PresentarCatalogo(filas, 'ESTRATEGIA'),
         tipos: PresentarCatalogo(filas, 'TIPO_ATENCION'),
-        clasificacionActividadesEducativas: 'NEEDS_VALIDATION'
+        clasificacionActividadesEducativas: 'ATENCION_GRUPAL'
       };
     },
 
@@ -259,7 +260,7 @@ function CrearServicioAtenciones(dependencias) {
 
     /**
      * Registra una sola actividad grupal vinculada a varios casos activos.
-     * La clasificación frente a sesiones educativas generales queda pendiente.
+     * Talleres, charlas y actividades educativas se registran como esta atención.
      *
      * @param {object} acceso Sesión ya resuelta.
      * @param {object} solicitud Datos validados.
@@ -311,7 +312,7 @@ function CrearServicioAtenciones(dependencias) {
       return {
         atencionGrupalId: atencionId,
         participantes: participantes.length,
-        clasificacionActividadesEducativas: 'NEEDS_VALIDATION'
+        clasificacionActividadesEducativas: 'ATENCION_GRUPAL'
       };
     }
   };

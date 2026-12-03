@@ -164,7 +164,7 @@ describe('conciliación', () => {
     expect(seleccion.vigentes.map((fila) => fila.evaluacionId).sort()).toEqual([2, 3]);
   });
 
-  test('omite caso activo, duplicado, pendiente, gestión previa y recurrencia', () => {
+  test('omite caso activo, duplicado y pendiente, y permite una alerta nueva', () => {
     expect(Conciliar({ fechaEvaluacion: '2026-01-01', casoActivo: true }).motivo).toBe('CASO_ACTIVO');
     expect(Conciliar({
       fechaEvaluacion: '2026-01-01',
@@ -178,12 +178,16 @@ describe('conciliación', () => {
     }).motivo).toBe('PENDIENTE_EXISTENTE');
     expect(Conciliar({
       fechaEvaluacion: '2026-01-01',
+      referenciaPendiente: true
+    }).motivo).toBe('REFERENCIA_PENDIENTE');
+    expect(Conciliar({
+      fechaEvaluacion: '2026-01-01',
       resueltaMismaEvaluacion: true
     }).motivo).toBe('YA_GESTIONADA');
     expect(Conciliar({
       fechaEvaluacion: '2026-01-01',
       resueltaMismoCriterio: true
-    }).motivo).toBe('RECURRENCIA');
+    }).accion).toBe('CREAR');
     expect(Conciliar({ fechaEvaluacion: '2026-01-01' }).accion).toBe('CREAR');
     expect(Conciliar({ fechaEvaluacion: '' }).motivo).toBe('SIN_FECHA');
   });
@@ -257,6 +261,70 @@ describe('detección del servicio', () => {
     const segundo = await servicio.Ejecutar(AccesoOficina());
     expect(segundo.sugerenciasNuevas).toBe(0);
     expect(repositorio.InsertarPendiente).not.toHaveBeenCalled();
+  });
+
+  test('una referencia resuelta no bloquea otra evaluación y una pendiente sí', async () => {
+    const insertadas = [];
+    const repositorio = {
+      PersonasConCasoActivo: jest.fn(async () => new Set()),
+      PersonasConReferenciaPendiente: jest.fn(async () => new Set(['SYN-PEND|1100102'])),
+      HechosNutricion: jest.fn(async () => [{
+        per_id_persona: 'SYN-LIBRE',
+        establecimiento_id: 1100102,
+        criterio_codigo: 'NUTRICION_DEMO',
+        id_externo: 'EVM-1',
+        estado: 'REFERENCIA_CREADA'
+      }]),
+      InsertarPendiente: jest.fn(async (sugerencia) => {
+        insertadas.push(sugerencia);
+        return 'CREADA';
+      }),
+      RegistrarEjecucion: jest.fn(async () => undefined)
+    };
+    const adaptador = {
+      ListarEvaluacionesNutricionales: jest.fn(async () => ({
+        filas: [
+          {
+            evaluacion_id: 2,
+            person_id: 'SYN-LIBRE',
+            fecha_evaluacion: '2026-08-01',
+            birth_date: '2022-01-01',
+            codigo_pe: 9,
+            codigo_pt: 1,
+            codigo_te: 1,
+            codigo_imc: 1,
+            establishment_id: 1100102,
+            local_office_id: 101,
+            region_id: 1,
+            location_count: 1
+          },
+          {
+            evaluacion_id: 3,
+            person_id: 'SYN-PEND',
+            fecha_evaluacion: '2026-08-01',
+            birth_date: '2022-01-01',
+            codigo_pe: 9,
+            codigo_pt: 1,
+            codigo_te: 1,
+            codigo_imc: 1,
+            establishment_id: 1100102,
+            local_office_id: 101,
+            region_id: 1,
+            location_count: 1
+          }
+        ]
+      }))
+    };
+    const servicio = CrearServicioPosibles({
+      periodId: 2026,
+      modo: 'SINTETICO',
+      adaptador,
+      repositorio
+    });
+    const resultado = await servicio.Ejecutar(AccesoOficina());
+    expect(resultado.sugerenciasNuevas).toBe(1);
+    expect(insertadas.map((fila) => fila.personId)).toEqual(['SYN-LIBRE']);
+    expect(resultado.omitidas.REFERENCIA_PENDIENTE).toBe(1);
   });
 
   test('una segunda detección simultánea se rechaza', async () => {

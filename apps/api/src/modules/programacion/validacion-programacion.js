@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-27. Consulta paginada de Región y Nacional.
+ * Modificación: 2026-12-03. Corte de actividades vencidas.
  * HU-044 a HU-046, RF-075 a RF-082. La oficina de la sesión no sale del cliente.
  */
 'use strict';
@@ -189,12 +190,16 @@ function LeerConsulta(consulta) {
     estado: origen.estado === undefined || origen.estado === null || origen.estado === ''
       ? null
       : origen.estado,
+    vencidas: origen.vencidas === '1' || origen.vencidas === 'true' || origen.vencidas === true,
     pagina: pagina.pagina,
     tamano: pagina.tamano
   };
 }
 
-function LeerEstadoFiltro(estado) {
+function LeerEstadoFiltro(estado, vencidas) {
+  if (vencidas && estado) {
+    EntradaInvalida('La consulta de vencidas no se combina con otro estado.');
+  }
   if (estado === null) {
     return null;
   }

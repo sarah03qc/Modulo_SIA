@@ -3,6 +3,7 @@
  * Creación: 2026-11-16.
  * Modificación: 2026-11-16. La consulta informa el total del ámbito.
  * Modificación: 2026-11-27. Reprogramar mantiene la actividad pendiente.
+ * Modificación: 2026-12-03. La consulta de vencidas usa la fecha vigente.
  * HU-044, HU-045 y HU-046. La frecuencia del plan no crea una actividad.
  */
 'use strict';
@@ -202,6 +203,8 @@ function CrearServicioProgramacion(dependencias) {
         regionId: ambito.regionId,
         establecimientoId: filtros.establecimientoId,
         estado: filtros.estado,
+        vencidas: Boolean(filtros.vencidas),
+        fechaConsulta: hoy,
         salto: filtros.tamano ? (filtros.pagina - 1) * filtros.tamano : null,
         tamano: filtros.tamano
       };

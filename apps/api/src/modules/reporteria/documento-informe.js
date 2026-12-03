@@ -1,139 +1,100 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
- * HU-050. HTML provisional del proyecto: el formato institucional definitivo sigue pendiente.
- * No es la consolidación tabular de HU-039 ni el reporte individual de HU-030.
+ * Modificación: 2026-11-27. El informe se descarga en PDF.
+ * HU-050. No es la consolidación tabular ni el reporte individual de un caso.
  */
 'use strict';
 
 const { TEXTO_COBERTURA } = require('./definiciones-analiticas');
-const { EnvolverDocumento, Escapar: EscaparComun } = require('../../common/documento-institucional');
+const { CrearPdfPresentacion } = require('../../common/pdf-presentacion');
 
-function Escapar(valor) {
-  return EscaparComun(valor);
-}
-
-function SerieVisible(visualizacion) {
-  return (visualizacion.serie || []).filter((fila) => (
-    !String(fila.etiqueta || '').startsWith('[meta] ')
-  ));
-}
-
-function Filas(visualizacion) {
-  const serie = SerieVisible(visualizacion);
-  if (serie.length === 0) {
-    return '';
+function Imagenes(opciones) {
+  const mapa = new Map();
+  for (const grafico of opciones.graficos || []) {
+    mapa.set(grafico.numero, grafico.png);
   }
-  const maximo = serie.reduce((mayor, fila) => Math.max(mayor, Number(fila.cantidad) || 0), 0);
-  const cuerpo = serie.map((fila) => {
-    const ancho = maximo === 0 ? 0 : Math.round(((Number(fila.cantidad) || 0) / maximo) * 100);
-    return '<tr>'
-      + `<th scope="row">${Escapar(fila.etiqueta)}</th>`
-      + `<td>${Escapar(fila.cantidad)}</td>`
-      + '<td><span class="pista" aria-hidden="true">'
-      + `<span class="valor" style="width:${ancho}%"></span></span></td>`
-      + '</tr>';
-  }).join('');
-  return '<table><thead><tr>'
-    + '<th scope="col">Categoría</th><th scope="col">Cantidad</th>'
-    + '<th scope="col">Proporción</th></tr></thead><tbody>'
-    + cuerpo
-    + '</tbody></table>';
-}
-
-function Indicador(visualizacion) {
-  if (visualizacion.formato === 'KPI_PORCENTAJE') {
-    if (visualizacion.porcentaje == null) {
-      return `<p class="kpi">${Escapar(visualizacion.mensaje || 'No aplica.')}</p>`;
-    }
-    return `<p class="kpi">${Escapar(visualizacion.porcentaje)} % `
-      + `(${Escapar(visualizacion.numerador)} de ${Escapar(visualizacion.denominador)})</p>`;
-  }
-  if (visualizacion.formato === 'KPI_CANTIDAD') {
-    return `<p class="kpi">${Escapar(visualizacion.numerador)} `
-      + 'personas únicas del numerador</p>';
-  }
-  if (visualizacion.estado !== 'CON_DATOS') {
-    return `<p>${Escapar(visualizacion.mensaje || 'Sin información para este corte.')}</p>`;
-  }
-  return Filas(visualizacion);
-}
-
-function Persistencia(opciones) {
-  if (opciones.historico) {
-    return `<p>Registro histórico: ${Escapar(opciones.informeId)}. `
-      + 'Este archivo se reconstruyó desde la instantánea conservada. '
-      + 'No vuelve a consultar el corte vigente.</p>';
-  }
-  if (opciones.persistido) {
-    const reintento = opciones.reintento
-      ? ' Este archivo se regeneró desde la instantánea ya registrada.'
-      : '';
-    return `<p>Registro histórico: ${Escapar(opciones.informeId)}.${Escapar(reintento)} `
-      + 'Un reintento con la misma operación no crea otro informe.</p>';
-  }
-  const motivo = opciones.persistencia === 'PENDIENTE_TABLA'
-    ? 'la tabla del informe no está disponible'
-    : opciones.persistencia === 'PENDIENTE_PERMISO'
-      ? 'falta el permiso de escritura del informe'
-      : 'falta el permiso de escritura o la tabla del informe';
-  return '<p>Este archivo contiene la instantánea del corte y los análisis redactados. '
-    + `El registro histórico en SIA no quedó guardado: ${motivo}. `
-    + 'No se ejecutó un script de permisos.</p>';
+  return mapa;
 }
 
 /**
- * Arma el informe analítico a partir del modelo ya validado.
+ * Arma el PDF del informe con los gráficos ya renderizados en la aplicación.
  *
  * @param {object} modelo Identificación, corte y análisis.
- * @param {object} opciones Estado de la persistencia.
- * @returns {string} Documento HTML autónomo.
+ * @param {object} opciones Persistencia y gráficos PNG.
+ * @returns {Buffer} Documento PDF.
  */
 function CrearDocumentoInforme(modelo, opciones = {}) {
-  const bloques = modelo.visualizaciones.map((item) => (
-    '<section>'
-    + `<h2>${Escapar(item.numero)}. ${Escapar(item.titulo)}</h2>`
-    + `<p>${Escapar(item.fechaAplicada || '')}</p>`
-    + `<p>Filtros pertinentes: ${Escapar(item.filtrosTexto || 'Ninguno adicional.')}</p>`
-    + (item.nota ? `<p>${Escapar(item.nota)}</p>` : '')
-    + Indicador(item)
-    + '<h3>Análisis</h3>'
-    + `<p class="analisis">${Escapar(item.analisis)}</p>`
-    + '</section>'
-  )).join('');
-  const cuerpo = Persistencia(opciones)
-    + '<section>'
-    + `<p>Personas únicas atendidas: ${Escapar(modelo.personasUnicas)}. `
-    + `Total de atenciones: ${Escapar(modelo.totalAtenciones)}. `
-    + 'Una persona con varias atenciones cuenta una vez en personas únicas. '
-    + 'Una grupal con varias personas sigue siendo una actividad.</p>'
-    + `<p>${Escapar(TEXTO_COBERTURA)}</p>`
-    + '</section>'
-    + bloques;
-  return EnvolverDocumento({
+  const imagenes = Imagenes(opciones);
+  const nota = opciones.persistido
+    ? []
+    : ['El informe no quedó registrado para consultarlo después.'];
+  const secciones = [
+    {
+      titulo: 'Corte',
+      parrafos: [
+        `Personas únicas atendidas: ${
+          modelo.personasUnicas == null ? 'No registrado' : modelo.personasUnicas
+        }. `
+          + `Total de atenciones: ${
+            modelo.totalAtenciones == null ? 'No registrado' : modelo.totalAtenciones
+          }. `
+          + 'Una persona con varias atenciones cuenta una vez en personas únicas. '
+          + 'Una grupal con varias personas sigue siendo una actividad.',
+        TEXTO_COBERTURA,
+        ...nota
+      ]
+    },
+    ...modelo.visualizaciones.map((item) => {
+      const etiquetas = (item.serie || [])
+        .filter((fila) => !String(fila.etiqueta || '').startsWith('[meta] '))
+        .map((fila) => `${fila.etiqueta}: ${fila.cantidad}`);
+      const nota = item.nota || '';
+      const fecha = nota.includes(item.fechaAplicada || '—')
+        ? ''
+        : (item.fechaAplicada || '');
+      const mensaje = item.mensaje && item.mensaje !== nota && item.mensaje !== fecha
+        ? item.mensaje
+        : '';
+      const parrafos = [
+        fecha,
+        `Filtros: ${item.filtrosTexto || 'Ninguno adicional.'}`,
+        nota,
+        mensaje,
+        item.porcentaje != null
+          ? `${item.porcentaje} % (${item.numerador} de ${item.denominador})`
+          : '',
+        item.formato === 'KPI_CANTIDAD' && item.numerador != null
+          ? `${item.numerador} personas`
+          : '',
+        imagenes.has(item.numero) ? '' : etiquetas.join('. '),
+        'Análisis',
+        item.analisis || ''
+      ].filter(Boolean);
+      return {
+        titulo: `${item.numero}. ${item.titulo}`,
+        imagen: imagenes.get(item.numero) || null,
+        parrafos
+      };
+    })
+  ];
+  return CrearPdfPresentacion({
     titulo: modelo.titulo,
     ambito: modelo.unidad || modelo.ambito,
-    aviso: 'Informe analítico de HU-050. No es la consolidación tabular de HU-039 '
-      + 'ni el reporte individual de un caso de HU-030. '
-      + 'El formato institucional definitivo sigue pendiente de confirmación.',
     metadatos: [
       { etiqueta: 'Responsable', valor: modelo.responsable },
       { etiqueta: 'Rol', valor: modelo.rol },
       { etiqueta: 'Ámbito', valor: modelo.ambito },
       { etiqueta: 'Oficina local', valor: modelo.oficinaLocalId },
       { etiqueta: 'Región', valor: modelo.regionId },
-      { etiqueta: 'Fecha y hora local', valor: modelo.fechaHoraLocal },
-      { etiqueta: 'Fecha calendario del corte', valor: modelo.fechaCalendario },
-      { etiqueta: 'Zona horaria', valor: `${modelo.zonaHoraria} (${modelo.estadoZona})` },
+      { etiqueta: 'Fecha y hora', valor: modelo.fechaHoraLocal },
+      { etiqueta: 'Fecha del corte', valor: modelo.fechaCalendario },
+      { etiqueta: 'Zona horaria', valor: modelo.zonaHoraria },
       { etiqueta: 'Período', valor: modelo.anio },
       { etiqueta: 'Filtros', valor: modelo.filtrosVisibles || modelo.filtrosResumen }
     ],
-    estilosExtra: '.pista{display:block;background:#efeae4;height:.7rem;}'
-      + '.valor{display:block;background:#663366;height:.7rem;}'
-      + '.kpi{font-size:1.4rem;font-weight:700;}'
-      + '.analisis{white-space:pre-wrap;}',
-    cuerpo
+    secciones
   });
 }
 
-module.exports = { CrearDocumentoInforme, Escapar };
+module.exports = { CrearDocumentoInforme };

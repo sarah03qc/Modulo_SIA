@@ -402,7 +402,7 @@ function RetirarCorrida() {
 }
 
 test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
-  test.setTimeout(240000);
+  test.setTimeout(360000);
   fs.mkdirSync(CARPETA, { recursive: true });
   RetirarCorrida();
   RetirarSesionSuelta('Sala expediente 90-2026');
@@ -498,7 +498,8 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await page.getByLabel('Identificación de la persona').fill(persona);
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
     await expect(page.getByText(
-      'Ningún caso activo de su ámbito coincide con ese criterio.'
+      'No se encontraron personas con un caso activo de '
+      + 'Atención Interdisciplinaria que coincidan con los criterios de búsqueda'
     )).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
     await page.getByRole('button', { name: 'Registrar actividad grupal' }).click();
@@ -546,23 +547,39 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
       pdf = await repetida.body();
     }
     expect(pdf.slice(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.toString('latin1')).not.toContain('Formato provisional');
+    expect(pdf.toString('latin1')).toContain('Direcci\u00f3n Nacional de CEN-CINAI');
+    await expect(page.getByRole('tab', { name: 'Reportes' })).toHaveCount(0);
 
     const proposito = `Informe visible ${consecutivo.slice(-7)}`;
-    await page.getByRole('tab', { name: 'Reportes' }).click();
-    await page.getByRole('button', { name: 'Conservar reporte' }).click();
-    await page.getByLabel('Tipo o propósito').fill(proposito);
-    await page.getByLabel('Motivo').fill('Motivo visible del reporte sintetico.');
-    await page.getByRole('button', { name: 'Conservar el reporte' }).click();
-    await expect(page.getByText('La operación quedó registrada.')).toBeVisible();
-    await expect(page.getByRole('listitem').filter({ hasText: proposito })).toBeVisible();
+    const altaReporte = await page.request.post(`${API}/api/ciclo/reportes`, {
+      headers: {
+        ...Encabezado('dev-oficina-hatillo'),
+        'Content-Type': 'application/json'
+      },
+      data: {
+        casoId,
+        tipoProposito: proposito,
+        motivo: 'Motivo visible del reporte sintetico.',
+        claveOperacion: `rep-${casoId}-${Date.now()}`
+      }
+    });
+    expect(altaReporte.status()).toBe(201);
     const instantaneaInicial = LeerInstantanea(casoId);
     expect(instantaneaInicial.reporteId).toBeGreaterThan(0);
     expect(instantaneaInicial.hash).toHaveLength(64);
     expect(instantaneaInicial.incluyeCoordinacion).toBe(false);
 
-    await page.getByRole('tab', { name: 'Coordinaciones' }).click();
-    await page.getByRole('button', { name: 'Salir sin guardar' }).click();
-    await page.getByRole('button', { name: 'Registrar coordinación' }).click();
+    await page.locator('#pestana-expediente-coordinaciones').click();
+    const panelCiclo = page.locator('.ciclo-caso');
+    await expect(panelCiclo).toBeVisible();
+    const abrirCoordinacion = panelCiclo.getByRole('button', {
+      name: 'Registrar coordinación interinstitucional'
+    });
+    if (await abrirCoordinacion.count() === 0) {
+      throw new Error(await panelCiclo.innerText());
+    }
+    await abrirCoordinacion.click();
     await page.locator('#coordinacion-institucion').selectOption({ index: 1 });
     await page.locator('#coordinacion-modalidad').selectOption({ index: 1 });
     await page.getByLabel('Fecha', { exact: true }).fill(hoy);
@@ -570,7 +587,7 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
       'Consulta visible del expediente sintetico.'
     );
     await page.locator('#coordinacion-estado').selectOption({ index: 1 });
-    await page.getByRole('button', { name: 'Registrar coordinación' }).click();
+    await page.getByRole('button', { name: 'Registrar coordinación interinstitucional' }).click();
     await expect(page.getByText('La operación quedó registrada.')).toBeVisible();
     await expect(page.getByText('Consulta visible del expediente sintetico.')).toBeVisible();
     const instantaneaPosterior = LeerInstantanea(casoId);

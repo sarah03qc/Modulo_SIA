@@ -1,14 +1,14 @@
 /*
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
- * Modificación: 2026-11-18. Acciones dentro de la sección del expediente.
- * Los formularios de coordinación, reporte, cierre y traslado se abren al pedirlos.
+ * Modificación: 2026-11-27. El expediente se descarga con Exportar expediente.
+ * Modificación: 2026-12-03. Denominación visible interinstitucional.
+ * Los formularios de coordinación, cierre y traslado se abren al pedirlos.
  * HU-025, HU-027, HU-028, HU-030 y HU-031.
  * Las reglas de cierre, traslado y reporte viven en la API.
  */
 import { useEffect, useState } from 'react';
 import { Aviso, Campo } from '../../componentes/interfaz';
-import { DescargarArchivo } from '../../servicios/cliente-api';
 
 function NuevaClave() {
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === 'function') {
@@ -39,16 +39,13 @@ export default function CicloCaso({
 }) {
   const activo = detalle.estado === 'ACTIVO';
   const puedeCoordinar = Boolean(contexto.puedeRegistrarCoordinacion) && activo;
-  const puedeReportar = Boolean(contexto.puedeGenerarReporte) && activo;
   const puedeCerrar = Boolean(contexto.puedeCerrarCaso) && activo;
   const [catalogos, establecerCatalogos] = useState(null);
   const [errorCatalogo, establecerErrorCatalogo] = useState('');
   const [mensaje, establecerMensaje] = useState('');
   const [error, establecerError] = useState('');
   const [enviando, establecerEnviando] = useState(false);
-  const [vista, establecerVista] = useState(null);
   const [claveCoordinacion, establecerClaveCoordinacion] = useState(NuevaClave);
-  const [claveReporte, establecerClaveReporte] = useState(NuevaClave);
   const [claveCierre, establecerClaveCierre] = useState(NuevaClave);
   const [coordinacion, establecerCoordinacion] = useState({
     institucionTexto: '',
@@ -61,7 +58,6 @@ export default function CicloCaso({
     modalidadItemId: '',
     observaciones: ''
   });
-  const [reporte, establecerReporte] = useState({ tipoProposito: '', motivo: '' });
   const [formulario, establecerFormulario] = useState('');
   const [confirmado, establecerConfirmado] = useState(false);
   const [destinos, establecerDestinos] = useState([]);
@@ -99,7 +95,6 @@ export default function CicloCaso({
   }, [direccionApi, formulario, identidad, solicitarApi]);
 
   useEffect(() => {
-    establecerVista(null);
     establecerMensaje('');
     establecerError('');
     establecerFormulario('');
@@ -118,7 +113,7 @@ export default function CicloCaso({
   }, [alEditar, formulario]);
 
   useEffect(() => {
-    if (!puedeCoordinar && !puedeReportar && !puedeCerrar) {
+    if (!puedeCoordinar && !puedeCerrar) {
       return undefined;
     }
     let vigente = true;
@@ -141,7 +136,6 @@ export default function CicloCaso({
     identidad,
     puedeCerrar,
     puedeCoordinar,
-    puedeReportar,
     solicitarApi
   ]);
 
@@ -189,28 +183,8 @@ export default function CicloCaso({
         || (resultado.repetida
           ? 'La operación ya estaba registrada.'
           : 'La operación quedó registrada.'));
-      if (resultado.vista) {
-        establecerVista(resultado.vista);
-      }
       renovarClave();
       await alActualizar();
-    } catch (fallo) {
-      establecerError(fallo.message);
-    } finally {
-      establecerEnviando(false);
-    }
-  }
-
-  async function PrepararVista() {
-    establecerError('');
-    establecerMensaje('');
-    establecerEnviando(true);
-    try {
-      establecerVista(await solicitarApi(
-        direccionApi,
-        `/api/ciclo/casos/${detalle.casoId}/vista-reporte`,
-        { identidad }
-      ));
     } catch (fallo) {
       establecerError(fallo.message);
     } finally {
@@ -247,16 +221,6 @@ export default function CicloCaso({
     Enviar('/api/ciclo/coordinaciones', cuerpo, () => establecerClaveCoordinacion(NuevaClave()));
   }
 
-  function GuardarReporte(evento) {
-    evento.preventDefault();
-    Enviar('/api/ciclo/reportes', {
-      casoId: detalle.casoId,
-      tipoProposito: reporte.tipoProposito,
-      motivo: reporte.motivo,
-      claveOperacion: claveReporte
-    }, () => establecerClaveReporte(NuevaClave()));
-  }
-
   function GuardarCierre(evento) {
     evento.preventDefault();
     const cuerpo = {
@@ -286,8 +250,11 @@ export default function CicloCaso({
       {error ? <Aviso>{error}</Aviso> : null}
       {mensaje ? <Aviso tipo="ok">{mensaje}</Aviso> : null}
       <div hidden={seccion !== 'todo' && seccion !== 'coordinaciones'}>
-      <h3>Coordinaciones</h3>
-      {Registros(detalle.coordinaciones, 'Todavía no hay coordinaciones registradas.')}
+      <h3>Coordinaciones interinstitucionales</h3>
+      {Registros(
+        detalle.coordinaciones,
+        'Todavía no hay coordinaciones interinstitucionales registradas.'
+      )}
       {detalle.coordinaciones && detalle.coordinaciones.registros
         && detalle.coordinaciones.registros.length > 0 ? (
           <ul>
@@ -303,49 +270,6 @@ export default function CicloCaso({
               </li>
             ))}
           </ul>
-        ) : null}
-      </div>
-      <div hidden={seccion !== 'todo' && seccion !== 'reportes'}>
-      <h3>Reportes</h3>
-      {detalle.reportes && detalle.reportes.disponibilidad
-        && detalle.reportes.disponibilidad !== 'DISPONIBLE' ? (
-          <p>{detalle.reportes.mensaje}</p>
-        ) : null}
-      {detalle.reportes && detalle.reportes.registros
-        && detalle.reportes.registros.length > 0 ? (
-          <ul>
-            {detalle.reportes.registros.map((item) => (
-              <li key={item.reporteId}>
-                {item.fecha} — {item.tipoProposito} — {item.responsable}
-                {item.motivo ? `. ${item.motivo}` : ''}
-                {' '}
-                <button
-                  type="button"
-                  className="secundario"
-                  onClick={async () => {
-                    try {
-                      const archivo = await solicitarApi(
-                        direccionApi,
-                        `/api/ciclo/reportes/${item.reporteId}/documento`,
-                        { identidad, archivo: true }
-                      );
-                      DescargarArchivo(archivo.blob, archivo.nombre);
-                    } catch (fallo) {
-                      establecerError(fallo.message);
-                    }
-                  }}
-                >
-                  Descargar documento
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      {!(detalle.reportes && detalle.reportes.disponibilidad
-        && detalle.reportes.disponibilidad !== 'DISPONIBLE')
-        && !(detalle.reportes && detalle.reportes.registros
-          && detalle.reportes.registros.length > 0) ? (
-          <p className="vacio">Todavía no hay reportes registrados.</p>
         ) : null}
       </div>
       <div hidden={seccion !== 'todo' && seccion !== 'cierre' && seccion !== 'traslado'}>
@@ -385,19 +309,19 @@ export default function CicloCaso({
         ) : null}
       {detalle.estado !== 'ACTIVO'
         && (seccion === 'cierre' || seccion === 'traslado' || seccion === 'todo') ? (
-        <p>El caso no admite nuevas coordinaciones, reportes ni otro cierre.</p>
+        <p>El caso no admite nuevas coordinaciones interinstitucionales ni otro cierre.</p>
       ) : null}
       </div>
       {puedeCoordinar && (seccion === 'todo' || seccion === 'coordinaciones')
         && formulario !== 'coordinacion' && seccion !== 'todo' ? (
           <button type="button" onClick={() => establecerFormulario('coordinacion')}>
-            Registrar coordinación
+            Registrar coordinación interinstitucional
           </button>
         ) : null}
       {puedeCoordinar && (seccion === 'todo'
         || (seccion === 'coordinaciones' && formulario === 'coordinacion')) ? (
         <form className="no-imprimir" onSubmit={GuardarCoordinacion}>
-          <h4>Registrar coordinación</h4>
+          <h4>Registrar coordinación interinstitucional</h4>
           {catalogos && catalogos.instituciones.disponibilidad === 'DISPONIBLE' ? (
             <Campo id="coordinacion-institucion" etiqueta="Institución">
               <select
@@ -540,83 +464,15 @@ export default function CicloCaso({
             </Campo>
           )}
           {catalogos && catalogos.estadosCoordinacion.disponibilidad !== 'DISPONIBLE' ? (
-            <p className="ayuda">Escriba el estado de la coordinación.</p>
+            <p className="ayuda">Escriba el estado de la coordinación interinstitucional.</p>
           ) : null}
-          <button type="submit" disabled={enviando}>Registrar coordinación</button>
+          <button type="submit" disabled={enviando}>
+            Registrar coordinación interinstitucional
+          </button>
           <button type="button" className="secundario" onClick={() => establecerFormulario('')}>
             Cancelar
           </button>
         </form>
-      ) : null}
-      {puedeReportar && seccion === 'reportes' && formulario !== 'reporte' ? (
-        <div className="acciones">
-          <button
-            type="button"
-            className="secundario"
-            onClick={PrepararVista}
-            disabled={enviando}
-          >
-            Preparar la vista actual
-          </button>
-          <button type="button" onClick={() => establecerFormulario('reporte')}>
-            Conservar reporte
-          </button>
-        </div>
-      ) : null}
-      {puedeReportar && (seccion === 'todo'
-        || (seccion === 'reportes' && formulario === 'reporte')) ? (
-        <form className="no-imprimir" onSubmit={GuardarReporte}>
-          <h4>Reporte del caso</h4>
-          <p className="ayuda">El reporte no cambia el estado del caso.</p>
-          <Campo id="reporte-tipo" etiqueta="Tipo o propósito">
-            <input
-              id="reporte-tipo"
-              value={reporte.tipoProposito}
-              onChange={(evento) => establecerReporte({
-                ...reporte,
-                tipoProposito: evento.target.value
-              })}
-              required
-            />
-          </Campo>
-          <Campo id="reporte-motivo" etiqueta="Motivo">
-            <textarea
-              id="reporte-motivo"
-              value={reporte.motivo}
-              onChange={(evento) => establecerReporte({
-                ...reporte,
-                motivo: evento.target.value
-              })}
-            />
-          </Campo>
-          <div className="acciones">
-            <button type="button" className="secundario" onClick={PrepararVista} disabled={enviando}>
-              Preparar la vista actual
-            </button>
-            <button type="submit" disabled={enviando}>Conservar el reporte</button>
-            <button type="button" className="secundario" onClick={() => establecerFormulario('')}>
-              Cancelar
-            </button>
-          </div>
-        </form>
-      ) : null}
-      {vista ? (
-        <section className="reporte-provisional" aria-labelledby="titulo-reporte">
-          <h4 id="titulo-reporte">Vista del reporte</h4>
-          <p className="aviso aviso-pendiente" role="note">{vista.aviso}</p>
-          <p>Fecha de esta vista: {vista.fechaVista}. Estado del caso: {vista.estadoCaso}.</p>
-          {vista.secciones.map((seccion) => (
-            <section key={seccion.titulo}>
-              <h5>{seccion.titulo}</h5>
-              {seccion.parrafos.map((parrafo, indice) => (
-                <p key={`${seccion.titulo}-${indice}`}>{parrafo}</p>
-              ))}
-            </section>
-          ))}
-          <button type="button" className="secundario no-imprimir" onClick={() => window.print()}>
-            Imprimir esta vista
-          </button>
-        </section>
       ) : null}
       {puedeCerrar && seccion === 'traslado' && formulario !== 'traslado' ? (
         <button type="button" onClick={() => {
@@ -653,7 +509,6 @@ export default function CicloCaso({
         )) ? (
         <form className="no-imprimir" onSubmit={GuardarCierre}>
           <h4>Cerrar la Atención Interdisciplinaria</h4>
-          <p className="ayuda">Puede cerrar aunque todavía no haya un reporte.</p>
           <Campo id="cierre-motivo" etiqueta="Motivo">
             <select
               id="cierre-motivo"

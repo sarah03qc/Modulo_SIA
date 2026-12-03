@@ -5,6 +5,7 @@
  * y acceso a casos de Región y Nacional.
  * Modificación: 2026-11-18. Jerarquía del resumen y acciones de la sesión.
  * Modificación: 2026-11-19. Inicio por ámbito, con datos del resumen vigente.
+ * Modificación: 2026-12-03. Los indicadores abren el corte que representan.
  * HU-001 y HU-002. Un indicador ausente no se muestra como cero.
  */
 import { useEffect, useState } from 'react';
@@ -268,6 +269,9 @@ export default function InicioOperativo({
   const abrirProgramacion = contexto.puedeConsultarProgramacion
     ? () => navegar('programacion')
     : null;
+  const abrirVencidas = contexto.puedeConsultarProgramacion
+    ? () => navegar('programacion', { vencidas: true })
+    : null;
   const vencidas = Disponible(resumen.actividadesVencidas)
     && resumen.actividadesVencidas.cantidad > 0
     ? resumen.actividadesVencidas.cantidad
@@ -300,8 +304,8 @@ export default function InicioOperativo({
     },
     {
       titulo: 'Atender programación vencida',
-      visible: Boolean(abrirProgramacion) && vencidas > 0,
-      accion: abrirProgramacion
+      visible: Boolean(abrirVencidas) && vencidas > 0,
+      accion: abrirVencidas
     },
     {
       titulo: 'Consultar próximas sesiones',
@@ -322,7 +326,7 @@ export default function InicioOperativo({
           <p className="ambito-inicio">{resumen.etiquetaAmbito}</p>
         ) : null}
       </header>
-      <AlertaVencidas cantidad={vencidas} alAbrir={abrirProgramacion} />
+      <AlertaVencidas cantidad={vencidas} alAbrir={abrirVencidas} />
       {nivel === 'ESTABLECIMIENTO' ? (
         <InicioEstablecimiento
           resumen={resumen}
@@ -337,7 +341,7 @@ export default function InicioOperativo({
           navegar={navegar}
           acciones={accionesOperativas}
           alAbrirAgenda={AbrirAgenda}
-          abrirProgramacion={abrirProgramacion}
+          abrirProgramacion={abrirVencidas}
         />
       ) : null}
       {nivel === 'REGION' || nivel === 'NACIONAL' ? (
@@ -443,9 +447,9 @@ function InicioEstablecimiento({ resumen, contexto, navegar }) {
             indicador={resumen.referenciasConResultado}
             descripcion="Admitidas a Atención Interdisciplinaria o que no la requieren."
             accion={contexto.puedeConsultarReferencias
-              ? () => navegar('referencias', { estado: '' })
+              ? () => navegar('referencias', { estado: 'CON_RESULTADO' })
               : null}
-            textoAccion="Ver referencias"
+            textoAccion="Ver resultados"
           />
         </div>
       </section>

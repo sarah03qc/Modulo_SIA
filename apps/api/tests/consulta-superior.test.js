@@ -129,7 +129,7 @@ describe('consulta regional y nacional de casos', () => {
     expect(lista.total).toBe(5);
     expect(lista.devueltos).toBe(1);
     expect(lista.consultaPermitida).toBe(true);
-    expect(lista.detallePermitido).toBe(false);
+    expect(lista.detallePermitido).toBe(true);
     expect(listar.mock.calls[0][0].ambito).toMatchObject({
       accessLevel: 'REGION',
       regionId: 1,
@@ -189,85 +189,110 @@ describe('consulta regional y nacional de casos', () => {
     expect(listar.mock.calls[1][0].desplazamiento).toBe(0);
   });
 
-  test('el expediente de consulta omite el texto clínico y niega otra región', async () => {
+  test('el expediente superior incluye el detalle y niega otra región', async () => {
     const repositorio = {
-      ObtenerCabeceraConsulta: jest.fn(async (casoId, ambito) => (
-        ambito.regionId === 1 || ambito.regionId === null ? {
-          caso_id: casoId,
-          per_id_persona: 'SYN-1100102-01',
-          establecimiento_id: 1100102,
-          oficina_local_id: 101,
-          region_id: 1,
-          estado: 'ACTIVO',
-          consecutivo_origen: 'CONS-4',
-          fecha_apertura: '2026-02-01',
-          establecimiento_nombre: 'Establecimiento sintético',
-          prioridad_codigo: 'ALTO',
-          fecha_cierre: null
+      ObtenerDetalleCaso: jest.fn(async (casoId, ambito) => (
+        ambito.regionId === 1 || ambito.accessLevel === 'NACIONAL' ? {
+          caso: {
+            caso_id: casoId,
+            per_id_persona: 'SYN-1100102-01',
+            establecimiento_id: 1100102,
+            establecimiento_nombre: 'Establecimiento sintético',
+            consecutivo_origen: 'CONS-4',
+            estado: 'ACTIVO',
+            fecha_apertura: '2026-02-01',
+            encargado_nombre: 'Encargado sintético',
+            relacion_encargado: 'Madre',
+            contacto: '0000-0000',
+            direccion: 'Dirección sintética'
+          },
+          valoraciones: [{
+            valoracion_id: 1,
+            numero: 1,
+            es_vigente: 1,
+            riesgo_codigo: 'RIESGO',
+            proteccion_codigo: 'PROTECCION',
+            prioridad_codigo: 'ALTO',
+            responsable_usuario: 'dev-oficina',
+            fecha_valoracion: '2026-02-01',
+            sesion_id: 2,
+            fecha_sesion: '2026-02-01',
+            instrumento_version_id: null
+          }],
+          factores: [{
+            valoracion_id: 1,
+            eje: 'RIESGO',
+            ambito: 'NUTRICION',
+            etiqueta: 'Alimentación',
+            especificacion: null
+          }],
+          historial: [{ estado: 'ACTIVO', ocurrido_en: '2026-02-01 08:00:00' }],
+          plan: {
+            frecuencia_codigo: 'TRIMESTRAL',
+            frecuencia_etiqueta: 'Trimestral',
+            propositos: [{ texto: 'Acompañar' }],
+            estrategias: [{ etiqueta: 'Acompañamiento' }],
+            disciplinas: [{ etiqueta: 'Nutrición' }]
+          }
         } : null
       )),
-      ListarHistorialConsulta: jest.fn(async () => ([
-        { estado: 'ACTIVO', ocurrido_en: '2026-02-01 08:00:00' }
-      ])),
-      ListarValoracionesConsulta: jest.fn(async () => ([
-        {
-          valoracion_id: 1,
-          numero: 1,
-          es_vigente: 1,
-          prioridad_codigo: 'ALTO',
-          responsable_usuario: 'dev-oficina',
-          fecha_valoracion: '2026-02-01'
-        }
-      ])),
-      ListarPlanesConsulta: jest.fn(async () => ([
-        {
-          plan_id: 3,
-          numero_version: 1,
-          es_vigente: 1,
-          fecha_plan: '2026-02-01',
-          responsable_usuario: 'dev-oficina',
-          frecuencia_etiqueta: 'Trimestral'
-        }
-      ])),
-      ObtenerPlanVigenteConsulta: jest.fn(async () => ({
-        frecuenciaEtiqueta: 'Trimestral',
-        estrategias: [{ etiqueta: 'Acompañamiento' }],
-        disciplinas: [{ etiqueta: 'Nutrición' }]
-      })),
-      ListarAtencionesConsulta: jest.fn(async () => ([
-        { atencion_individual_id: 9, fecha_atencion: '2026-03-01' }
-      ])),
-      ListarGrupalesConsulta: jest.fn(async () => []),
-      ListarCoordinacionesConsulta: jest.fn(async () => []),
-      ListarReportesConsulta: jest.fn(async () => []),
-      ObtenerCierreConsulta: jest.fn(async () => null),
-      ObtenerUltimaAtencion: jest.fn(async () => '2026-03-01')
+      ObtenerUltimaAtencion: jest.fn(async () => '2026-03-01'),
+      ListarAtencionesIndividuales: jest.fn(async () => [{
+        atencion_individual_id: 9,
+        fecha_atencion: '2026-03-01',
+        digitada_en: '2026-03-01',
+        acciones: 'Orientación sintética',
+        recomendaciones: 'Volver a observar',
+        profesional_usuario: 'dev-oficina',
+        proxima_accion: null,
+        fecha_proxima: null
+      }]),
+      ListarParticipacionesGrupales: jest.fn(async () => [{
+        atencion_grupal_id: 3,
+        fecha_atencion: '2026-03-02',
+        tema: 'Taller',
+        asistio: 0
+      }]),
+      ListarPlanesCaso: jest.fn(async () => []),
+      ListarDocumentosCaso: jest.fn(async () => []),
+      ListarCoordinacionesCaso: jest.fn(async () => []),
+      ListarReportesCaso: jest.fn(async () => []),
+      ObtenerCierreCaso: jest.fn(async () => null),
+      ListarProgramacionCaso: jest.fn(async () => [{
+        actividad_id: 6,
+        titulo: 'Visita',
+        estado: 'PROGRAMADA',
+        fecha_vigente: '2026-04-01',
+        creada_por: 'dev-oficina'
+      }])
     };
     const servicio = Servicio(repositorio);
-    const detalle = await servicio.ObtenerConsultaCaso(
-      Acceso('NACIONAL', {}),
-      4
-    );
+    const detalle = await servicio.ObtenerConsultaCaso(Acceso('NACIONAL', {}), 4);
     expect(detalle.modo).toBe('CONSULTA');
     expect(detalle.soloLectura).toBe(true);
-    expect(detalle.plan.estrategias).toEqual(['Acompañamiento']);
-    expect(detalle.plan.disciplinas).toEqual(['Nutrición']);
-    expect(detalle.lineaTiempo.map((evento) => evento.tipo)).toEqual([
+    expect(detalle.factores[0].etiqueta).toBe('Alimentación');
+    expect(detalle.riesgoCodigo).toBe('RIESGO');
+    expect(detalle.atenciones[0].acciones).toBe('Orientación sintética');
+    expect(detalle.participacionesGrupales[0].asistio).toBe(false);
+    expect(detalle.programacion[0].titulo).toBe('Visita');
+    expect(detalle.contextoIngreso.encargado).toBe('Encargado sintético');
+    expect(detalle.lineaTiempo.map((evento) => evento.tipo)).toEqual(expect.arrayContaining([
       'ESTADO',
-      'PLAN',
       'VALORACION',
-      'ATENCION_INDIVIDUAL'
-    ]);
-    expect(detalle.riesgoCodigo).toBeUndefined();
-    expect(detalle.factores).toBeUndefined();
-    expect(detalle.contextoIngreso).toBeUndefined();
-    expect(detalle.atenciones).toBeUndefined();
-    expect(detalle.lineaTiempo.every((evento) => (
-      !/recomend|diagnóst|factor|contacto/i.test(evento.texto)
-    ))).toBe(true);
+      'ATENCION_INDIVIDUAL',
+      'ATENCION_GRUPAL',
+      'PROGRAMACION'
+    ]));
+    const regional = await servicio.ObtenerCaso(Acceso('REGION', { regionId: 1 }), 4);
+    expect(regional.soloLectura).toBe(true);
+    expect(repositorio.ObtenerDetalleCaso.mock.calls[1][1].regionId).toBe(1);
     await expect(servicio.ObtenerConsultaCaso(Acceso('REGION', { regionId: 5 }), 4))
       .rejects.toMatchObject({ status: 404 });
-    await expect(servicio.ObtenerCaso(Acceso('REGION', { regionId: 1 }), 4))
+    await expect(servicio.AbrirCaso(Acceso('REGION', { regionId: 1 }), {}))
       .rejects.toMatchObject({ status: 403 });
+    await expect(servicio.ObtenerConsultaCaso(Acceso('OFICINA_LOCAL', {
+      regionId: 1,
+      localOfficeId: 101
+    }), 4)).rejects.toMatchObject({ status: 403 });
   });
 });

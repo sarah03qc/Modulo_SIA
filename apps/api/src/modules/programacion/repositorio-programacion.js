@@ -3,6 +3,7 @@
  * Creación: 2026-11-16.
  * Modificación: 2026-11-16. El conteo del ámbito no aplica los filtros.
  * Modificación: 2026-11-27. Reprogramada sigue pendiente y admite otra fecha.
+ * Modificación: 2026-12-03. El corte de vencidas usa la fecha vigente.
  * HU-044, HU-045 y HU-046. La reprogramación conserva la fila y el historial.
  */
 'use strict';
@@ -69,7 +70,12 @@ function FiltroListado(registro) {
     filtro.parametros.establecimiento = Parametro(sql.Int, registro.establecimientoId);
     filtro.clausulas.push('establecimiento_id = @establecimiento');
   }
-  if (registro.estado) {
+  if (registro.vencidas) {
+    filtro.parametros.hoy = Parametro(sql.Date, registro.fechaConsulta);
+    filtro.clausulas.push(
+      "estado IN (N'PROGRAMADA', N'REPROGRAMADA') AND fecha_vigente < @hoy"
+    );
+  } else if (registro.estado) {
     filtro.parametros.estado = Parametro(sql.NVarChar(20), registro.estado);
     filtro.clausulas.push('estado = @estado');
   }

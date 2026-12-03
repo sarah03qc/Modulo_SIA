@@ -1,0 +1,26 @@
+---
+description: Exigir pruebas automatizadas en funcionalidad nueva y regresiones al corregir defectos
+alwaysApply: true
+---
+# Pruebas automatizadas
+
+Toda funcionalidad nueva o modificada incluye pruebas pertinentes del
+comportamiento principal, en el nivel que mejor lo acredite: unitaria,
+integración o extremo a extremo.
+
+Toda corrección de un defecto confirmado incorpora una prueba de regresión
+cuando sea técnicamente viable. No se debilitan aserciones, no se ignoran
+fallos y no se cambia el resultado esperado solo para obtener una corrida
+exitosa.
+
+La cobertura integral de un flujo crítico usa la aplicación, la API y las
+bases del entorno de pruebas, con datos sintéticos. No se sustituye ese
+backend por simulacros para acreditarla. Las simulaciones controladas quedan
+para fallos específicos.
+
+Una incertidumbre institucional permanece `NEEDS_VALIDATION`. No se convierte
+en una aserción inventada.
+
+Comandos y mantenimiento: `docs/testing/GUIA_PRUEBAS_E2E.md`.
+La matriz de cobertura es `docs/testing/MATRIZ_COBERTURA_FUNCIONAL.md`.
+No se declara cobertura completa sin evidencia de ejecución.

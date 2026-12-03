@@ -36,12 +36,12 @@ const { HuellaCorte } = require('./huella-corte');
 const {
   AfirmarClaveInforme,
   LeerIdentificadorInforme,
+  LeerGraficosInforme,
   LeerPedidoInforme
 } = require('./validacion-informe');
 
-const MENSAJE_INFORME = 'El asistente genera el informe analítico de HU-050 y CU-38. '
-  + 'No descarga la consolidación tabular de Oficina Local ni el reporte individual del caso. '
-  + 'El formato institucional definitivo sigue pendiente de confirmación.';
+const MENSAJE_INFORME = 'El informe recoge el análisis redactado sobre el corte consultado. '
+  + 'No sustituye el consolidado descargable.';
 
 function FechaVisible(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) {
@@ -242,9 +242,16 @@ function PersistenciaPendiente(error) {
   return error && (error.code === 'PERMISO' || error.code === 'AUSENTE');
 }
 
+function GraficosConservados(modelo, solicitados) {
+  const guardados = (modelo.visualizaciones || [])
+    .filter((item) => item.imagenPng)
+    .map((item) => ({ numero: item.numero, png: item.imagenPng }));
+  return guardados.length > 0 ? guardados : (solicitados || []);
+}
+
 function Archivo(modelo, opciones) {
   return {
-    contenido: Buffer.from(CrearDocumentoInforme(modelo, opciones), 'utf8'),
+    contenido: CrearDocumentoInforme(modelo, opciones),
     persistencia: opciones.persistido ? 'REGISTRADO' : opciones.persistencia,
     informeId: opciones.informeId || null,
     reintento: Boolean(opciones.reintento),
@@ -655,6 +662,7 @@ function CrearServicioReporteria(dependencias) {
 
   async function PersistirInforme(acceso, filtros, cuerpo, corte, opciones, buscarOficina) {
     const instante = new Date();
+    const graficos = LeerGraficosInforme(cuerpo);
     const clave = AfirmarClaveInforme(cuerpo);
     let previo = null;
     try {
@@ -668,7 +676,8 @@ function CrearServicioReporteria(dependencias) {
       return Archivo(previo, {
         persistido: true,
         informeId: previo.informeId,
-        reintento: true
+        reintento: true,
+        graficos: GraficosConservados(previo, graficos)
       });
     }
     const respuesta = RespuestaCliente(corte, acceso, opciones);
@@ -686,7 +695,7 @@ function CrearServicioReporteria(dependencias) {
     let persistencia = 'PENDIENTE_PERMISO';
     if (typeof repositorio.GuardarInforme === 'function') {
       try {
-        informeId = await repositorio.GuardarInforme(modelo);
+        informeId = await repositorio.GuardarInforme(modelo, graficos);
         persistencia = 'REGISTRADO';
       } catch (error) {
         if (error && error.code === 'DUPLICADO') {
@@ -701,7 +710,8 @@ function CrearServicioReporteria(dependencias) {
             return Archivo(existente, {
               persistido: true,
               informeId: existente.informeId,
-              reintento: true
+              reintento: true,
+              graficos: GraficosConservados(existente, graficos)
             });
           }
         }
@@ -716,7 +726,8 @@ function CrearServicioReporteria(dependencias) {
     return Archivo(modelo, {
       persistido: persistencia === 'REGISTRADO',
       persistencia,
-      informeId
+      informeId,
+      graficos
     });
   }
 
@@ -751,7 +762,8 @@ function CrearServicioReporteria(dependencias) {
       return Archivo(modelo, {
         persistido: true,
         informeId: modelo.informeId,
-        historico: true
+        historico: true,
+        graficos: GraficosConservados(modelo, [])
       });
     },
 

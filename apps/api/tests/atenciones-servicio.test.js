@@ -102,6 +102,60 @@ describe('servicio de atenciones', () => {
     expect(registrar).not.toHaveBeenCalled();
   });
 
+  test('una grupal no incorpora un caso cerrado y conserva la inasistencia', async () => {
+    const registrar = jest.fn(async () => 15);
+    const servicio = CrearServicioAtenciones({
+      adaptador: {
+        BuscarOficinaLocal: jest.fn(async () => ({ region_id: 1 })),
+        BuscarRegion: jest.fn(async () => ({})),
+        BuscarEstablecimiento: jest.fn(async () => ({ local_office_id: 101, region_id: 1 }))
+      },
+      repositorio: {
+        ListarCatalogo: jest.fn(async () => [
+          { cat_item_id: 1, codigo_catalogo: 'DISCIPLINA', codigo: 'NUTRICION', etiqueta: 'Nutrición' },
+          { cat_item_id: 3, codigo_catalogo: 'TIPO_ATENCION', codigo: 'TALLER', etiqueta: 'Taller' }
+        ]),
+        BuscarCaso: jest.fn(async (casoId) => ({
+          caso_id: casoId,
+          per_id_persona: `SYN-${casoId}`,
+          estado: casoId === 9 ? 'CERRADO' : 'ACTIVO'
+        })),
+        RegistrarGrupal: registrar
+      }
+    });
+    await expect(servicio.RegistrarGrupal(AccesoOficina(), {
+      fechaAtencion: '2026-11-16',
+      tipoId: 3,
+      tema: 'Taller sintético',
+      lugar: 'Sala',
+      acciones: 'Conversación',
+      recomendaciones: 'Continuar',
+      disciplinas: [1],
+      profesionales: [],
+      participantes: [{ casoId: 9, asistio: true }]
+    })).rejects.toMatchObject({ status: 409 });
+    expect(registrar).not.toHaveBeenCalled();
+    const resultado = await servicio.RegistrarGrupal(AccesoOficina(), {
+      fechaAtencion: '2026-11-16',
+      tipoId: 3,
+      tema: 'Taller sintético',
+      lugar: 'Sala',
+      acciones: 'Conversación',
+      recomendaciones: 'Continuar',
+      disciplinas: [1],
+      profesionales: [],
+      participantes: [
+        { casoId: 4, asistio: true },
+        { casoId: 5, asistio: false }
+      ]
+    });
+    expect(resultado.clasificacionActividadesEducativas).toBe('ATENCION_GRUPAL');
+    expect(registrar.mock.calls[0][0].participantes).toEqual([
+      { casoId: 4, personaId: 'SYN-4', asistio: true },
+      { casoId: 5, personaId: 'SYN-5', asistio: false }
+    ]);
+  });
+
   test('la grupal rechaza el mismo caso dos veces antes de persistir', () => {
     expect(() => LeerAtencionGrupal({
       fechaAtencion: '2026-11-16',
@@ -127,6 +181,6 @@ describe('servicio de atenciones', () => {
     const catalogos = await servicio.ListarCatalogos(AccesoOficina());
     expect(catalogos.tipos.disponibilidad).toBe('NEEDS_VALIDATION');
     expect(catalogos.tipos.items).toEqual([]);
-    expect(catalogos.clasificacionActividadesEducativas).toBe('NEEDS_VALIDATION');
+    expect(catalogos.clasificacionActividadesEducativas).toBe('ATENCION_GRUPAL');
   });
 });

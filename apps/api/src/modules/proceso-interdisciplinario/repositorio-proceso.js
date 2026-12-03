@@ -4,6 +4,7 @@
  * Modificación: 2026-11-16. Versión de plan, expediente, seguimiento, ciclo
  * y consulta territorial de Región y Nacional.
  * Modificación: 2026-11-19. Conteos de inicio por ámbito y distribución.
+ * Modificación: 2026-12-03. Agenda y vencidas incluyen la reprogramada pendiente.
  * Persistencia de sesión, valoración, resolución y caso. HU-019 a HU-025 y HU-048.
  */
 'use strict';
@@ -1165,6 +1166,22 @@ ORDER BY g.fecha_atencion, g.atencion_grupal_id
 `, { casoId: Parametro(sql.BigInt, casoId) });
     },
 
+    async ListarProgramacionCaso(casoId) {
+      return Consultar(`
+SELECT
+  actividad.actividad_id,
+  actividad.titulo,
+  actividad.estado,
+  CONVERT(char(10), actividad.fecha_vigente, 23) AS fecha_vigente,
+  actividad.creada_por
+FROM dbo.prog_persona AS vinculo
+INNER JOIN dbo.prog_actividad AS actividad
+  ON actividad.actividad_id = vinculo.actividad_id
+WHERE vinculo.caso_id = @casoId
+ORDER BY actividad.fecha_vigente, actividad.actividad_id
+`, { casoId: Parametro(sql.BigInt, casoId) });
+    },
+
     async ListarPlanesCaso(casoId) {
       return Consultar(`
 SELECT
@@ -1281,7 +1298,7 @@ ORDER BY atencion.fecha_proxima, atencion.atencion_individual_id
 SELECT COUNT(*) AS total
 FROM dbo.prog_actividad
 WHERE oficina_local_id = @oficina
-  AND estado = N'PROGRAMADA'
+  AND estado IN (N'PROGRAMADA', N'REPROGRAMADA')
   AND fecha_vigente < @fecha
 `, {
         oficina: Parametro(sql.Int, oficinaLocalId),
@@ -1293,7 +1310,7 @@ WHERE oficina_local_id = @oficina
     async ContarActividadesVencidasAmbito(ambito, fecha) {
       const parametros = { fecha: Parametro(sql.Date, fecha) };
       const clausulas = [
-        "prog.estado = N'PROGRAMADA'",
+        "prog.estado IN (N'PROGRAMADA', N'REPROGRAMADA')",
         'prog.fecha_vigente < @fecha'
       ];
       AgregarAmbito('prog', ambito, parametros, clausulas);
@@ -1336,7 +1353,7 @@ ORDER BY hora_inicio, sesion_id
 SELECT actividad_id, titulo
 FROM dbo.prog_actividad
 WHERE oficina_local_id = @oficina
-  AND estado = N'PROGRAMADA'
+  AND estado IN (N'PROGRAMADA', N'REPROGRAMADA')
   AND fecha_vigente = @fecha
 ORDER BY actividad_id
 `, {

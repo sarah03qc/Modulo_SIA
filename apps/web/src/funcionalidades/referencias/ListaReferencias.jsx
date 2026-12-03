@@ -4,6 +4,7 @@
  * Modificación: 2026-11-17. Título, filtros y detalle de la bandeja.
  * Modificación: 2026-11-18. Pendientes y todas en la misma bandeja.
  * Modificación: 2026-11-19. El inicio puede abrir la bandeja en un estado.
+ * Modificación: 2026-12-03. El corte inicial respeta el indicador de origen.
  * HU-015, HU-016, HU-017 y HU-018.
  */
 import { useEffect, useState } from 'react';
@@ -15,8 +16,20 @@ const ESTADOS = [
   ['', 'Todos'],
   ['PENDIENTE_REVISION', 'Pendiente de revisión'],
   ['ADMITIDA_AI', 'Admitida a A.I.'],
-  ['NO_REQUIERE_AI', 'No requiere A.I.']
+  ['NO_REQUIERE_AI', 'No requiere A.I.'],
+  ['CON_RESULTADO', 'Con resultado']
 ];
+
+function EstadoInicial(parametros, soloPendientes) {
+  if (soloPendientes) {
+    return 'PENDIENTE_REVISION';
+  }
+  const pedido = parametros && parametros.estado;
+  if (ESTADOS.some(([codigo]) => codigo === pedido)) {
+    return pedido;
+  }
+  return 'PENDIENTE_REVISION';
+}
 
 const ORIGENES = [
   ['', 'Todos'],
@@ -51,10 +64,10 @@ export default function ListaReferencias({
   soloPendientes = false,
   solicitarApi = SolicitarApi
 }) {
-  const estadoInicial = ESTADOS.some(([codigo]) => codigo === parametros.estado)
-    ? parametros.estado
-    : 'PENDIENTE_REVISION';
-  const [pendientes, establecerPendientes] = useState(soloPendientes || true);
+  const estadoInicial = EstadoInicial(parametros, soloPendientes);
+  const [pendientes, establecerPendientes] = useState(
+    estadoInicial === 'PENDIENTE_REVISION'
+  );
   const [estado, establecerEstado] = useState(estadoInicial);
   const [identificacion, establecerIdentificacion] = useState('');
   const [nombre, establecerNombre] = useState('');
@@ -68,10 +81,20 @@ export default function ListaReferencias({
   const [error, establecerError] = useState('');
   const [cargando, establecerCargando] = useState(true);
 
+  const estadoPedido = parametros && parametros.estado;
+  useEffect(() => {
+    const siguiente = EstadoInicial({ estado: estadoPedido }, soloPendientes);
+    establecerEstado(siguiente);
+    establecerPendientes(siguiente === 'PENDIENTE_REVISION');
+    establecerNumeroPagina(1);
+  }, [estadoPedido, soloPendientes]);
+
   useEffect(() => {
     let vigente = true;
     const parametros = new URLSearchParams();
-    if (estado) {
+    if (estado === 'CON_RESULTADO') {
+      parametros.set('statusGroup', 'CON_RESULTADO');
+    } else if (estado) {
       parametros.set('status', estado);
     }
     if (identificacion.trim()) {

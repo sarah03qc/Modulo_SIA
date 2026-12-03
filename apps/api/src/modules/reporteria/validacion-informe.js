@@ -7,7 +7,11 @@
 
 const { ErrorProhibido, ErrorValidacion } = require('../../common/errors');
 
-const CLAVES_CUERPO = ['titulo', 'claveOperacion', 'huellaCorte', 'visualizaciones'];
+const CLAVES_CUERPO = [
+  'titulo', 'claveOperacion', 'huellaCorte', 'visualizaciones', 'graficos'
+];
+const CLAVES_GRAFICO = ['numero', 'imagen'];
+const IMAGEN_MAXIMA = 700000;
 const CLAVES_VISUALIZACION = ['numero', 'analisis'];
 const CLAVE = /^[A-Za-z0-9-]{8,64}$/;
 const HUELLA = /^[a-f0-9]{64}$/;
@@ -47,6 +51,34 @@ function LeerIdentificadorInforme(valor) {
     throw new ErrorValidacion('El identificador del informe no es válido.');
   }
   return Number(texto);
+}
+
+function LeerGraficosInforme(cuerpo) {
+  if (!cuerpo || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) {
+    return [];
+  }
+  if (cuerpo.graficos == null) {
+    return [];
+  }
+  if (!Array.isArray(cuerpo.graficos) || cuerpo.graficos.length > MAXIMO_VISUALIZACIONES) {
+    throw new ErrorValidacion('Los gráficos del informe no son válidos.');
+  }
+  return cuerpo.graficos.map((item) => {
+    RechazarCampos(item, CLAVES_GRAFICO, 'Un gráfico del informe no es válido.');
+    const numero = item.numero;
+    if (!Number.isInteger(numero) || numero < 1 || numero > 12) {
+      throw new ErrorValidacion('Un gráfico del informe no corresponde a la selección.');
+    }
+    const imagen = Texto(item.imagen);
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imagen) || imagen.length > IMAGEN_MAXIMA) {
+      throw new ErrorValidacion('Un gráfico del informe no tiene un formato utilizable.');
+    }
+    const png = Buffer.from(imagen, 'base64');
+    if (png.length < 8 || png[0] !== 0x89 || png[1] !== 0x50) {
+      throw new ErrorValidacion('Un gráfico del informe no tiene un formato utilizable.');
+    }
+    return { numero, png };
+  });
 }
 
 function AfirmarClaveInforme(cuerpo) {
@@ -128,5 +160,6 @@ module.exports = {
   MINIMO_VISUALIZACIONES,
   AfirmarClaveInforme,
   LeerIdentificadorInforme,
+  LeerGraficosInforme,
   LeerPedidoInforme
 };

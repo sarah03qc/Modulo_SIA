@@ -83,6 +83,14 @@ function Expediente(estado = 'ACTIVO') {
   };
 }
 
+function AccesoRegion() {
+  return CrearContextoUsuario({
+    source: 'SYNTHETIC_DEVELOPMENT',
+    principalId: 'dev-region-central',
+    grants: [{ role: 'REGION', regionId: 1 }]
+  });
+}
+
 function Servicio(extra = {}) {
   const repositorio = {
     ListarCatalogo: jest.fn(async () => FilasCatalogo()),
@@ -102,7 +110,12 @@ function Servicio(extra = {}) {
     ...extra.adaptador
   };
   return {
-    servicio: CrearServicioCiclo({ repositorio, proceso, adaptador }),
+    servicio: CrearServicioCiclo({
+      repositorio,
+      proceso,
+      adaptador,
+      almacen: extra.almacen
+    }),
     repositorio,
     proceso,
     adaptador
@@ -478,5 +491,67 @@ describe('servicio del ciclo del caso', () => {
       destinoOficinaLocalId: 501,
       claveOperacion: 'clave-traslado-03'
     })).toThrow(expect.objectContaining({ status: 400 }));
+  });
+
+  test('Región descarga un documento de su ámbito y no cierra el caso', async () => {
+    const obtener = jest.fn(async () => ({
+      nombre_original: 'nota.pdf',
+      clave_almacen: '4/abc.pdf'
+    }));
+    const { servicio, repositorio } = Servicio({
+      repositorio: { ObtenerDocumento: obtener },
+      almacen: {
+        Tipo: () => 'application/pdf',
+        Leer: () => Buffer.from('%PDF')
+      }
+    });
+    const archivo = await servicio.DescargarDocumento(AccesoRegion(), 4, 8);
+    expect(archivo.nombre).toBe('nota.pdf');
+    expect(obtener.mock.calls[0][0]).toMatchObject({
+      casoId: 4,
+      documentoId: 8,
+      regionId: 1,
+      oficinaLocalId: null,
+      nivel: 'REGION'
+    });
+    await expect(servicio.CerrarCaso(AccesoRegion(), {
+      casoId: 4,
+      motivoItemId: 1,
+      explicacion: null,
+      fechaCierre: '2026-12-03',
+      destinoEstablecimientoId: null,
+      destinoNombre: null,
+      claveOperacion: 'clave-cierre-region'
+    })).rejects.toMatchObject({ status: 403 });
+    expect(repositorio.CerrarCaso).not.toHaveBeenCalled();
+    await expect(servicio.DescargarDocumento(AccesoEstablecimiento(), 4, 8))
+      .rejects.toMatchObject({ status: 403 });
+  });
+
+  test('el PDF del expediente nombra las coordinaciones interinstitucionales', async () => {
+    const expediente = Expediente();
+    expediente.coordinaciones = {
+      disponibilidad: 'DISPONIBLE',
+      cantidad: 1,
+      registros: [{
+        fecha: '2026-11-16',
+        institucion: 'Centro de salud',
+        estado: 'Realizada',
+        profesional: 'Profesional declarado',
+        motivo: 'Consulta conjunta',
+        modalidad: 'Llamada',
+        observaciones: 'Se acordó el seguimiento.'
+      }]
+    };
+    const { servicio } = Servicio({
+      proceso: { ObtenerCaso: jest.fn(async () => expediente) }
+    });
+    const archivo = await servicio.ExportarExpediente(AccesoOficina(), 40);
+    const texto = archivo.contenido.toString('latin1');
+    expect(texto).toContain('Coordinaciones interinstitucionales');
+    expect(texto).toContain('Centro de salud');
+    expect(texto).toContain('Consulta conjunta');
+    expect(texto).toContain('Profesional declarado');
+    expect(texto).toContain('Se acordó el seguimiento.');
   });
 });

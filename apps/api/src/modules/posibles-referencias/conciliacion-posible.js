@@ -4,8 +4,9 @@
  * Contrasta una señal con caso, referencia y sugerencias ya registradas.
  * No interpreta códigos nutricionales.
  *
- * TODO-FUNCIONAL: confirmar la recurrencia después de una referencia
- * equivalente gestionada o creada de forma manual.
+ * Modificación: 2026-12-03. Un caso cerrado o una referencia ya resuelta
+ * no impiden una sugerencia nueva. Sí la impiden el caso activo, el mismo
+ * evento y una referencia equivalente todavía pendiente.
  */
 'use strict';
 
@@ -62,11 +63,11 @@ function Conciliar(hechos) {
   if (datos.pendiente) {
     return { accion: 'OMITIR', motivo: 'PENDIENTE_EXISTENTE' };
   }
+  if (datos.referenciaPendiente) {
+    return { accion: 'OMITIR', motivo: 'REFERENCIA_PENDIENTE' };
+  }
   if (datos.resueltaMismaEvaluacion) {
     return { accion: 'OMITIR', motivo: 'YA_GESTIONADA' };
-  }
-  if (datos.resueltaMismoCriterio) {
-    return { accion: 'OMITIR', motivo: 'RECURRENCIA' };
   }
   return { accion: 'CREAR', motivo: 'NUEVA' };
 }

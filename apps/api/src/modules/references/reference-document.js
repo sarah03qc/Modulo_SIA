@@ -101,8 +101,7 @@ function GenerarDocumentoReferencia(detail, generatedAt) {
     ambito: context.establishmentName
       ? `Establecimiento: ${context.establishmentName}`
       : 'Referencia de Atención Interdisciplinaria',
-    aviso: 'Representación funcional para respaldo. '
-      + 'El formato institucional definitivo sigue pendiente de confirmación.',
+    aviso: '',
     metadatos: [
       { etiqueta: 'Consecutivo', valor: detail.consecutive },
       { etiqueta: 'Generado', valor: generatedAt },

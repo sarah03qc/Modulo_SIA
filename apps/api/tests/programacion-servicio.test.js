@@ -4,8 +4,16 @@ const { CrearContextoUsuario } = require('../src/infrastructure/auth/user-contex
 const { CrearServicioProgramacion } = require('../src/modules/programacion/servicio-programacion');
 const {
   LeerActividad,
+  LeerConsulta,
+  LeerEstadoFiltro,
   LeerResolucion
 } = require('../src/modules/programacion/validacion-programacion');
+const {
+  CrearRepositorioProgramacion
+} = require('../src/modules/programacion/repositorio-programacion');
+const {
+  CrearRepositorioProceso
+} = require('../src/modules/proceso-interdisciplinario/repositorio-proceso');
 
 function AccesoOficina() {
   return CrearContextoUsuario({
@@ -243,5 +251,57 @@ describe('programación de Oficina Local', () => {
       nuevaFecha: '2026-12-20',
       claveOperacion: 'prog-clave-07'
     }).nuevaFecha).toBe('2026-12-20');
+  });
+
+  test('vencidas consulta programada y reprogramada con fecha vigente anterior', async () => {
+    const listar = jest.fn(async () => []);
+    const servicio = Servicio({
+      Listar: listar,
+      Contar: jest.fn(async () => 0),
+      ContarCoincidente: jest.fn(async () => 0),
+      ListarPersonas: jest.fn(async () => []),
+      ListarCambios: jest.fn(async () => []),
+      ListarProximasAcciones: jest.fn(async () => [])
+    });
+    const filtros = LeerConsulta({ vencidas: '1' });
+    filtros.estado = LeerEstadoFiltro(filtros.estado, filtros.vencidas);
+    await servicio.Consultar(AccesoOficina(), filtros);
+    expect(listar.mock.calls[0][0].vencidas).toBe(true);
+    expect(listar.mock.calls[0][0].fechaConsulta).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(() => LeerEstadoFiltro('REALIZADA', true)).toThrow(/no se combina/);
+
+    const consultas = [];
+    const cliente = {
+      query: async (texto, parametros) => {
+        consultas.push({ texto, parametros });
+        return [{ total: 0 }];
+      }
+    };
+    const repositorio = CrearRepositorioProgramacion(cliente);
+    await repositorio.Listar({
+      oficinaLocalId: 101,
+      regionId: 1,
+      vencidas: true,
+      fechaConsulta: '2026-12-03'
+    });
+    expect(consultas[0].texto).toContain(
+      "estado IN (N'PROGRAMADA', N'REPROGRAMADA') AND fecha_vigente < @hoy"
+    );
+    expect(consultas[0].parametros.hoy.value).toBe('2026-12-03');
+
+    const proceso = [];
+    const repositorioProceso = CrearRepositorioProceso({
+      query: async (texto, parametros) => {
+        proceso.push({ texto, parametros });
+        return [{ total: 0, sesiones: [], actividades: [] }];
+      }
+    });
+    await repositorioProceso.ContarActividadesVencidas(101, '2026-12-03');
+    await repositorioProceso.ListarAgendaHoy(101, '2026-12-03');
+    expect(proceso[0].texto).toContain("estado IN (N'PROGRAMADA', N'REPROGRAMADA')");
+    expect(proceso[0].texto).toContain('fecha_vigente < @fecha');
+    const agenda = proceso.map((item) => item.texto).join('\n');
+    expect(agenda).toContain('fecha_vigente = @fecha');
+    expect(agenda).not.toContain("estado = N'PROGRAMADA'");
   });
 });

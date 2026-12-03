@@ -73,7 +73,7 @@ function CrearEnrutadorProgramacion(servicio) {
     ExigirLectura,
     EnvolverAsincrono(async (req, res) => {
       const filtros = LeerConsulta(req.query);
-      filtros.estado = LeerEstadoFiltro(filtros.estado);
+      filtros.estado = LeerEstadoFiltro(filtros.estado, filtros.vencidas);
       res.status(200).json(await servicio.Consultar(req.acceso, filtros));
     })
   );

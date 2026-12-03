@@ -217,6 +217,10 @@ function CrearServicioPosibles(dependencias) {
     const seleccion = SeleccionarVigentes(enAmbito);
     const vigentes = seleccion.vigentes;
     const casos = await repositorio.PersonasConCasoActivo();
+    const referenciasPendientes = typeof repositorio.PersonasConReferenciaPendiente
+      === 'function'
+      ? await repositorio.PersonasConReferenciaPendiente()
+      : new Set();
     const hechos = await repositorio.HechosNutricion();
     const indice = new Map();
     for (const hecho of hechos) {
@@ -245,7 +249,12 @@ function CrearServicioPosibles(dependencias) {
     let errores = 0;
     for (const evaluacion of vigentes) {
       try {
-        const resultado = await Considerar(evaluacion, casos, indice);
+        const resultado = await Considerar(
+          evaluacion,
+          casos,
+          indice,
+          referenciasPendientes
+        );
         if (resultado === 'CREADA') {
           nuevas += 1;
         } else if (resultado) {
@@ -282,7 +291,7 @@ function CrearServicioPosibles(dependencias) {
     return resumen;
   }
 
-  async function Considerar(evaluacion, casos, indice) {
+  async function Considerar(evaluacion, casos, indice, referenciasPendientes) {
     const edad = EdadEnEvaluacion(evaluacion.birthDate, evaluacion.fechaEvaluacion);
     const indicadores = CAMPOS.map((campo) => InterpretarCampo({
       campo,
@@ -308,9 +317,9 @@ function CrearServicioPosibles(dependencias) {
       resueltaMismaEvaluacion: previos.some((fila) => (
         fila.estado === 'REFERENCIA_CREADA' && fila.id_externo === idExterno
       )),
-      resueltaMismoCriterio: previos.some((fila) => (
-        fila.estado === 'REFERENCIA_CREADA' && fila.id_externo !== idExterno
-      ))
+      referenciaPendiente: referenciasPendientes.has(
+        `${evaluacion.personId}|${evaluacion.establecimientoId}`
+      )
     });
     if (decision.accion !== 'CREAR') {
       return decision.motivo;

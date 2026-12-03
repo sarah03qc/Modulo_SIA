@@ -56,9 +56,12 @@ describe('inicio por ámbito', () => {
     const botones = pantalla.getAllByRole('button', { name: 'Revisar referencias' });
     await usuario.click(botones[0]);
     expect(navegar).toHaveBeenCalledWith('referencias', { estado: 'PENDIENTE_REVISION' });
+    await usuario.click(pantalla.getByRole('button', { name: 'Ver programación' }));
+    expect(navegar).toHaveBeenCalledWith('programacion', { vencidas: true });
   });
 
   test('el establecimiento prioriza la nueva referencia', async () => {
+    const navegar = jest.fn();
     render(
       <InicioOperativo
         direccionApi="http://127.0.0.1:4000"
@@ -72,7 +75,7 @@ describe('inicio por ámbito', () => {
           puedeConsultarProgramacion: false,
           puedeRegistrarAtencion: false
         })}
-        navegar={jest.fn()}
+        navegar={navegar}
         solicitarApi={async () => ({
           nivel: 'ESTABLECIMIENTO',
           referencias: { disponibilidad: 'DISPONIBLE', cantidad: 5 },
@@ -86,5 +89,10 @@ describe('inicio por ámbito', () => {
     expect(await pantalla.findByRole('button', { name: /Nueva referencia/ })).toBeInTheDocument();
     expect(pantalla.queryByText('Agenda de hoy')).not.toBeInTheDocument();
     expect(pantalla.queryByText('Casos activos')).not.toBeInTheDocument();
+    const usuario = eventoUsuario.setup();
+    await usuario.click(pantalla.getByRole('button', { name: 'Ver resultados' }));
+    expect(navegar).toHaveBeenCalledWith('referencias', { estado: 'CON_RESULTADO' });
+    await usuario.click(pantalla.getByRole('button', { name: 'Ver referencias' }));
+    expect(navegar).toHaveBeenCalledWith('referencias', { estado: '' });
   });
 });

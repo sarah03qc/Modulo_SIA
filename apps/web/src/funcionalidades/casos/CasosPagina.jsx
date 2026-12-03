@@ -3,6 +3,7 @@
  * Creación: 2026-11-14.
  * Modificación: 2026-11-18. El expediente abierto sustituye al listado.
  * Modificación: 2026-11-26. Aplicar filtros vuelve a consultar aunque el criterio no cambie.
+ * Modificación: 2026-12-03. Región y Nacional abren el expediente completo en lectura.
  * Modificación: 2026-11-19. El inicio puede abrir la lista en Activo.
  * Modificación: 2026-11-18. Título común de casos con consulta
  * superior distinguida en el texto, no en otro nombre.
@@ -15,7 +16,6 @@
  */
 import { useEffect, useState } from 'react';
 import { Aviso, Cargando, Campo, ClasePrioridad, ResumenResultados, Vacio } from '../../componentes/interfaz';
-import ExpedienteConsulta from './ExpedienteConsulta';
 import ExpedienteOperativo from './ExpedienteOperativo';
 import { DescargarArchivo, SolicitarApi } from '../../servicios/cliente-api';
 
@@ -212,7 +212,7 @@ export default function CasosPagina({
     }
   }
 
-  if (detalle && contexto.puedeVerDetalleCaso) {
+  if (detalle && (contexto.puedeVerDetalleCaso || contexto.puedeVerDetalleConsulta)) {
     return (
       <ExpedienteOperativo
         detalle={detalle}
@@ -222,14 +222,6 @@ export default function CasosPagina({
         solicitarApi={solicitarApi}
         alCerrar={() => establecerDetalle(null)}
         alActualizar={() => VerDetalle(detalle.casoId)}
-      />
-    );
-  }
-  if (detalle && contexto.puedeVerDetalleConsulta && !contexto.puedeVerDetalleCaso) {
-    return (
-      <ExpedienteConsulta
-        detalle={detalle}
-        alCerrar={() => establecerDetalle(null)}
       />
     );
   }

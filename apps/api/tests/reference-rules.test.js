@@ -138,6 +138,25 @@ describe('reglas del consecutivo y de la consulta', () => {
     expect(query.parameters.pageSize.value).toBe(20);
   });
 
+  test('con resultado agrupa admitida y no requiere sin un estado nuevo', () => {
+    const consulta = LeerConsultaReferencias({ statusGroup: 'CON_RESULTADO' });
+    expect(consulta.status).toBeNull();
+    expect(consulta.statuses).toEqual(['ADMITIDA_AI', 'NO_REQUIERE_AI']);
+    const query = ConstruirConsultaReferencias({
+      scope: { accessLevel: 'ESTABLECIMIENTO', establishmentIds: [1100102] },
+      statuses: consulta.statuses,
+      offset: 0,
+      pageSize: 20
+    });
+    expect(query.listSql).toContain('ref.estado IN (@statusGroup0, @statusGroup1)');
+    expect(query.parameters.statusGroup0.value).toBe('ADMITIDA_AI');
+    expect(query.parameters.statusGroup1.value).toBe('NO_REQUIERE_AI');
+    expect(() => LeerConsultaReferencias({
+      status: 'PENDIENTE_REVISION',
+      statusGroup: 'CON_RESULTADO'
+    })).toThrow(/No combine/);
+  });
+
   test('el documento escapa contenido y separa la generación del envío', () => {
     const html = GenerarDocumentoReferencia({
       consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026',
@@ -170,7 +189,7 @@ describe('reglas del consecutivo y de la consulta', () => {
     expect(html).toContain('2026-11-06T19:00:00Z');
     expect(html).toContain('&lt;script&gt;');
     expect(html).not.toContain('<script>');
-    expect(html).toContain('formato institucional definitivo sigue pendiente');
+    expect(html).not.toContain('formato institucional definitivo');
     expect(html).toContain('Logo CEN-CINAI');
     expect(html).toContain('SYN-1');
     expect(html).toContain('2020-01-15');

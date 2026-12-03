@@ -5,6 +5,7 @@
  * y consulta de casos de Región y Nacional.
  * Modificación: 2026-11-17. Etiquetas de categoría y cobertura de nueve grupos.
  * Modificación: 2026-11-19. Resumen de inicio para Región y Nacional.
+ * Modificación: 2026-12-03. Consulta integral de Región y Nacional.
  * HU-001, HU-002 y HU-018 a HU-025, HU-048. El equipo decide; RN-009 calcula la prioridad.
  */
 'use strict';
@@ -175,13 +176,20 @@ function ConstruirLineaTiempo(partes) {
   AgregarEventos(eventos, partes.coordinaciones || [], (fila) => ({
     tipo: 'COORDINACION',
     fecha: FechaEvento(fila.fecha),
-    texto: `Coordinación con ${fila.institucion}. Estado ${fila.estado}.`,
+    texto: `Coordinación interinstitucional con ${fila.institucion}. `
+      + `Estado ${fila.estado}.`,
     responsable: fila.profesional
   }));
   AgregarEventos(eventos, partes.reportes || [], (fila) => ({
     tipo: 'REPORTE',
     fecha: FechaEvento(fila.fecha),
     texto: `Reporte conservado: ${fila.tipoProposito}.`,
+    responsable: fila.responsable
+  }));
+  AgregarEventos(eventos, partes.programacion || [], (fila) => ({
+    tipo: 'PROGRAMACION',
+    fecha: FechaEvento(fila.fechaVigente),
+    texto: `Programación ${fila.estado}. ${fila.titulo}`,
     responsable: fila.responsable
   }));
   if (partes.cierre) {
@@ -197,77 +205,6 @@ function ConstruirLineaTiempo(partes) {
         ? `Traslado. Destino ${destino}.`
         : `Cierre. Motivo ${partes.cierre.motivoEtiqueta}.`,
       responsable: partes.cierre.responsable
-    });
-  }
-  eventos.sort((izquierda, derecha) => {
-    const porFecha = izquierda.fecha.localeCompare(derecha.fecha);
-    return porFecha === 0 ? izquierda.tipo.localeCompare(derecha.tipo) : porFecha;
-  });
-  return eventos.map((evento, indice) => ({
-    ...evento,
-    clave: `${evento.tipo}-${indice}`
-  }));
-}
-
-/**
- * Línea de tiempo de consulta superior.
- * Conserva el tipo y la fecha. Omite narrativa clínica.
- *
- * @param {object} partes Eventos ya recortados.
- * @returns {object[]} Eventos ordenados por fecha.
- */
-function ConstruirLineaConsulta(partes) {
-  const eventos = [];
-  AgregarEventos(eventos, partes.historial, (fila) => ({
-    tipo: 'ESTADO',
-    fecha: FechaEvento(fila.ocurridoEn),
-    texto: `Estado ${fila.estado}`
-  }));
-  AgregarEventos(eventos, partes.valoraciones, (fila) => ({
-    tipo: 'VALORACION',
-    fecha: FechaEvento(fila.fecha),
-    texto: `Valoración ${fila.numero}. Prioridad ${fila.prioridadEtiqueta}.`
-  }));
-  AgregarEventos(eventos, partes.planes, (fila) => ({
-    tipo: 'PLAN',
-    fecha: FechaEvento(fila.fecha),
-    texto: `Plan versión ${fila.numero}${fila.vigente ? ', vigente' : ''}. `
-      + `Frecuencia ${fila.frecuenciaEtiqueta}.`
-  }));
-  AgregarEventos(eventos, partes.atenciones, (fila) => ({
-    tipo: 'ATENCION_INDIVIDUAL',
-    fecha: FechaEvento(fila.fechaAtencion),
-    texto: 'Atención individual registrada.'
-  }));
-  AgregarEventos(eventos, partes.grupales, (fila) => ({
-    tipo: 'ATENCION_GRUPAL',
-    fecha: FechaEvento(fila.fechaAtencion),
-    texto: fila.asistio
-      ? 'Participación grupal con asistencia.'
-      : 'Participación grupal sin asistencia confirmada.'
-  }));
-  AgregarEventos(eventos, partes.coordinaciones, (fila) => ({
-    tipo: 'COORDINACION',
-    fecha: FechaEvento(fila.fecha),
-    texto: `Coordinación registrada. Estado ${fila.estado}.`
-  }));
-  AgregarEventos(eventos, partes.reportes, (fila) => ({
-    tipo: 'REPORTE',
-    fecha: FechaEvento(fila.fecha),
-    texto: 'Reporte conservado.'
-  }));
-  if (partes.cierre) {
-    const traslado = partes.cierre.motivoCodigo === 'TRASLADO';
-    const destino = partes.cierre.destinoNombre
-      || (partes.cierre.destinoEstablecimientoId
-        ? `establecimiento ${partes.cierre.destinoEstablecimientoId}`
-        : 'sin nombre adicional');
-    eventos.push({
-      tipo: traslado ? 'TRASLADO' : 'CIERRE',
-      fecha: FechaEvento(partes.cierre.fecha),
-      texto: traslado
-        ? `Traslado. Destino ${destino}.`
-        : `Cierre. Motivo ${partes.cierre.motivoEtiqueta}.`
     });
   }
   eventos.sort((izquierda, derecha) => {
@@ -302,21 +239,6 @@ function PresentarDocumentos(resultado) {
     cantidad: registros.length,
     registros,
     mensaje: registros.length === 0 ? 'Sin documentos registrados.' : null
-  };
-}
-
-function PresentarConteo(resultado, vacio, bloqueo) {
-  if (resultado.disponibilidad !== 'DISPONIBLE') {
-    return {
-      disponibilidad: 'BLOQUEADO',
-      cantidad: null,
-      mensaje: bloqueo
-    };
-  }
-  return {
-    disponibilidad: 'DISPONIBLE',
-    cantidad: resultado.datos,
-    mensaje: resultado.datos === 0 ? vacio : null
   };
 }
 
@@ -525,9 +447,6 @@ function CeldaCsv(valor) {
   const protegido = /^[=+\-@\t\r]/.test(texto) ? `'${texto}` : texto;
   return `"${protegido.replaceAll('"', '""')}"`;
 }
-
-const RESTRICCION_CLINICA = 'Notas, factores, diagnósticos, riesgo, protección, '
-  + 'contacto y texto clínico no se incluyen. NEEDS_VALIDATION.';
 
 /**
  * Servicio del proceso interdisciplinario.
@@ -961,9 +880,10 @@ function CrearServicioProceso(dependencias) {
         puedeAdjuntarDocumento: TieneCapacidad(acceso, CAPABILITY.DOCUMENT_WRITE)
           && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
         puedeExportarExpediente: TieneCapacidad(acceso, CAPABILITY.CASE_READ)
-          && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
-        puedeGenerarReporte: TieneCapacidad(acceso, CAPABILITY.CASE_REPORT_WRITE)
-          && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
+          && (nivel === ACCESS_LEVEL.LOCAL_OFFICE
+            || nivel === ACCESS_LEVEL.REGION
+            || nivel === ACCESS_LEVEL.NATIONAL),
+        puedeGenerarReporte: false,
         puedeCerrarCaso: TieneCapacidad(acceso, CAPABILITY.CASE_CLOSE)
           && nivel === ACCESS_LEVEL.LOCAL_OFFICE,
         puedeConsultarProgramacion: TieneCapacidad(acceso, CAPABILITY.SCHEDULING_READ)
@@ -1452,7 +1372,8 @@ function CrearServicioProceso(dependencias) {
         total: pagina.total,
         totalAmbito: conteoAmbito.total,
         devueltos: pagina.filas.length,
-        detallePermitido: contexto.puedeVerDetalleCaso,
+        detallePermitido: contexto.puedeVerDetalleCaso
+          || contexto.puedeVerDetalleConsulta,
         consultaPermitida: contexto.puedeVerDetalleConsulta,
         items: pagina.filas.map((fila) => PresentarCasoLista(fila, nombres.get(fila.per_id_persona)))
       };
@@ -1523,11 +1444,20 @@ function CrearServicioProceso(dependencias) {
     },
 
     async ObtenerCaso(acceso, casoId) {
-      ExigirOficina(acceso, CAPABILITY.CASE_READ);
-      if (!TieneCapacidad(acceso, CAPABILITY.ASSESSMENT_READ)) {
-        throw new ErrorProhibido('La operación no está permitida.');
+      const superior = Boolean(acceso)
+        && (acceso.accessLevel === ACCESS_LEVEL.REGION
+          || acceso.accessLevel === ACCESS_LEVEL.NATIONAL);
+      if (superior) {
+        ExigirLecturaCasos(acceso);
+      } else {
+        ExigirOficina(acceso, CAPABILITY.CASE_READ);
+        if (!TieneCapacidad(acceso, CAPABILITY.ASSESSMENT_READ)) {
+          throw new ErrorProhibido('La operación no está permitida.');
+        }
       }
-      const ambito = await Ambito(acceso, null);
+      const ambito = superior
+        ? await AmbitoConsulta(acceso, {})
+        : await Ambito(acceso, null);
       let detalle;
       try {
         detalle = await repositorio.ObtenerDetalleCaso(casoId, ambito);
@@ -1580,6 +1510,9 @@ function CrearServicioProceso(dependencias) {
       const coordinaciones = await LeerOpcional(() => repositorio.ListarCoordinacionesCaso(casoId));
       const reportes = await LeerOpcional(() => repositorio.ListarReportesCaso(casoId));
       const cierre = await LeerOpcional(() => repositorio.ObtenerCierreCaso(casoId));
+      const programacion = typeof repositorio.ListarProgramacionCaso === 'function'
+        ? await LeerOpcional(() => repositorio.ListarProgramacionCaso(casoId))
+        : { disponibilidad: 'DISPONIBLE', datos: [] };
       const atenciones = individuales.disponibilidad === 'DISPONIBLE'
         ? individuales.datos.map((fila) => ({
           atencionId: Number(fila.atencion_individual_id),
@@ -1657,6 +1590,15 @@ function CrearServicioProceso(dependencias) {
           conservacion: fila.tiene_instantanea ? 'INSTANTANEA' : 'METADATOS'
         }))
         : [];
+      const programaciones = programacion.disponibilidad === 'DISPONIBLE'
+        ? programacion.datos.map((fila) => ({
+          actividadId: Number(fila.actividad_id),
+          titulo: fila.titulo,
+          estado: fila.estado,
+          fechaVigente: fila.fecha_vigente,
+          responsable: fila.creada_por
+        }))
+        : [];
       const registroCierre = cierre.disponibilidad === 'DISPONIBLE' && cierre.datos
         ? {
           motivoCodigo: cierre.datos.motivo_codigo,
@@ -1688,6 +1630,8 @@ function CrearServicioProceso(dependencias) {
           : 'La consulta de planes no está disponible para la cuenta técnica actual.'
       };
       return {
+        modo: superior ? 'CONSULTA' : 'OPERATIVO',
+        soloLectura: superior,
         casoId: Number(detalle.caso.caso_id),
         identificacion: detalle.caso.per_id_persona,
         nombre: nombre ? nombre.fullName : null,
@@ -1726,6 +1670,7 @@ function CrearServicioProceso(dependencias) {
         planes: versionesPlan,
         atenciones,
         participacionesGrupales: participaciones,
+        programacion: programaciones,
         consultaIndividual,
         consultaGrupal: {
           disponibilidad: grupales.disponibilidad,
@@ -1742,7 +1687,9 @@ function CrearServicioProceso(dependencias) {
             : null,
           registros: registrosCoordinacion,
           mensaje: coordinaciones.disponibilidad === 'DISPONIBLE'
-            ? (registrosCoordinacion.length === 0 ? 'Sin coordinaciones registradas.' : null)
+            ? (registrosCoordinacion.length === 0
+              ? 'Sin coordinaciones interinstitucionales registradas.'
+              : null)
             : 'La consulta de coordinaciones no está disponible para la cuenta técnica actual.'
         },
         reportes: {
@@ -1770,6 +1717,7 @@ function CrearServicioProceso(dependencias) {
           grupales: participaciones,
           coordinaciones: registrosCoordinacion,
           reportes: registrosReporte,
+          programacion: programaciones,
           cierre: registroCierre
         }),
         ultimaAtencion,
@@ -1779,6 +1727,7 @@ function CrearServicioProceso(dependencias) {
           planes,
           coordinaciones,
           reportes,
+          programacion,
           cierre,
           documentos
         ].every((lectura) => lectura.disponibilidad === 'DISPONIBLE')
@@ -1796,6 +1745,9 @@ function CrearServicioProceso(dependencias) {
           reportes.disponibilidad === 'DISPONIBLE'
             ? null
             : 'La consulta de reportes no está disponible para la cuenta técnica actual.',
+          programacion.disponibilidad === 'DISPONIBLE'
+            ? null
+            : 'La programación asociada no está disponible para la cuenta técnica actual.',
           cierre.disponibilidad === 'DISPONIBLE'
             ? null
             : 'La consulta del cierre no está disponible para la cuenta técnica actual.'
@@ -1804,160 +1756,11 @@ function CrearServicioProceso(dependencias) {
     },
 
     async ObtenerConsultaCaso(acceso, casoId) {
-      ExigirLecturaCasos(acceso);
-      if (acceso.accessLevel !== ACCESS_LEVEL.REGION
-        && acceso.accessLevel !== ACCESS_LEVEL.NATIONAL) {
+      const nivel = acceso && acceso.accessLevel;
+      if (nivel !== ACCESS_LEVEL.REGION && nivel !== ACCESS_LEVEL.NATIONAL) {
         throw new ErrorProhibido('La operación no está permitida.');
       }
-      const ambito = await AmbitoConsulta(acceso, {});
-      let cabecera;
-      try {
-        cabecera = await repositorio.ObtenerCabeceraConsulta(casoId, ambito);
-      } catch (error) {
-        TraducirPersistencia(error, {});
-      }
-      if (!cabecera) {
-        throw new ErrorNoEncontrado(NO_ENCONTRADO);
-      }
-      const nombres = await Nombres(ambito, [cabecera.per_id_persona]);
-      const nombre = nombres.get(cabecera.per_id_persona);
-      const historial = await LeerOpcional(() => repositorio.ListarHistorialConsulta(casoId));
-      const valoraciones = await LeerOpcional(
-        () => repositorio.ListarValoracionesConsulta(casoId)
-      );
-      const planes = await LeerOpcional(() => repositorio.ListarPlanesConsulta(casoId));
-      const plan = await LeerOpcional(() => repositorio.ObtenerPlanVigenteConsulta(casoId));
-      const atenciones = await LeerOpcional(() => repositorio.ListarAtencionesConsulta(casoId));
-      const grupales = await LeerOpcional(() => repositorio.ListarGrupalesConsulta(casoId));
-      const coordinaciones = await LeerOpcional(
-        () => repositorio.ListarCoordinacionesConsulta(casoId)
-      );
-      const reportes = await LeerOpcional(() => repositorio.ListarReportesConsulta(casoId));
-      const cierre = await LeerOpcional(() => repositorio.ObtenerCierreConsulta(casoId));
-      let ultimaAtencion = {
-        disponibilidad: 'DISPONIBLE',
-        fecha: null,
-        mensaje: 'Sin atención registrada.'
-      };
-      try {
-        const fecha = await repositorio.ObtenerUltimaAtencion(casoId);
-        if (fecha) {
-          ultimaAtencion = { disponibilidad: 'DISPONIBLE', fecha, mensaje: null };
-        }
-      } catch (error) {
-        if (error && error.code === 'PERMISO') {
-          ultimaAtencion = {
-            disponibilidad: 'BLOQUEADO',
-            fecha: null,
-            mensaje: 'La fecha de última atención no está disponible para la cuenta técnica actual.'
-          };
-        } else {
-          TraducirPersistencia(error, {});
-        }
-      }
-      const eventosHistorial = historial.disponibilidad === 'DISPONIBLE'
-        ? historial.datos.map((fila) => ({
-          estado: fila.estado,
-          ocurridoEn: fila.ocurrido_en
-        }))
-        : [];
-      const eventosValoracion = valoraciones.disponibilidad === 'DISPONIBLE'
-        ? valoraciones.datos.map((fila) => ({
-          numero: Number(fila.numero),
-          fecha: fila.fecha_valoracion,
-          prioridadEtiqueta: ETIQUETA_PRIORIDAD[fila.prioridad_codigo]
-            || fila.prioridad_codigo,
-          responsable: fila.responsable_usuario
-        }))
-        : [];
-      const eventosPlan = planes.disponibilidad === 'DISPONIBLE'
-        ? planes.datos.map((fila) => ({
-          numero: Number(fila.numero_version),
-          vigente: fila.es_vigente === true || fila.es_vigente === 1,
-          fecha: fila.fecha_plan,
-          frecuenciaEtiqueta: fila.frecuencia_etiqueta,
-          responsable: fila.responsable_usuario
-        }))
-        : [];
-      const eventosAtencion = atenciones.disponibilidad === 'DISPONIBLE'
-        ? atenciones.datos.map((fila) => ({ fechaAtencion: fila.fecha_atencion }))
-        : [];
-      const eventosGrupales = grupales.disponibilidad === 'DISPONIBLE'
-        ? grupales.datos.map((fila) => ({
-          fechaAtencion: fila.fecha_atencion,
-          asistio: fila.asistio === true || fila.asistio === 1
-        }))
-        : [];
-      const eventosCoordinacion = coordinaciones.disponibilidad === 'DISPONIBLE'
-        ? coordinaciones.datos.map((fila) => ({
-          fecha: fila.fecha_coordinacion,
-          estado: fila.estado_texto
-        }))
-        : [];
-      const eventosReporte = reportes.disponibilidad === 'DISPONIBLE'
-        ? reportes.datos.map((fila) => ({ fecha: fila.fecha_reporte }))
-        : [];
-      const registroCierre = cierre.disponibilidad === 'DISPONIBLE' && cierre.datos
-        ? {
-          motivoCodigo: cierre.datos.motivo_codigo,
-          motivoEtiqueta: cierre.datos.motivo_etiqueta,
-          fecha: cierre.datos.fecha_cierre,
-          destinoNombre: cierre.datos.destino_nombre,
-          destinoEstablecimientoId: IdentificadorOpcional(
-            cierre.datos.destino_establecimiento_id
-          )
-        }
-        : null;
-      const lineaTiempo = ConstruirLineaConsulta({
-        historial: eventosHistorial,
-        valoraciones: eventosValoracion,
-        planes: eventosPlan,
-        atenciones: eventosAtencion,
-        grupales: eventosGrupales,
-        coordinaciones: eventosCoordinacion,
-        reportes: eventosReporte,
-        cierre: registroCierre
-      });
-      const planVigente = plan.disponibilidad === 'DISPONIBLE' && plan.datos
-        ? {
-          frecuenciaEtiqueta: plan.datos.frecuenciaEtiqueta,
-          estrategias: plan.datos.estrategias.map((fila) => fila.etiqueta),
-          disciplinas: plan.datos.disciplinas.map((fila) => fila.etiqueta)
-        }
-        : null;
-      return {
-        modo: 'CONSULTA',
-        soloLectura: true,
-        casoId: Number(cabecera.caso_id),
-        identificacion: cabecera.per_id_persona,
-        nombre: nombre ? nombre.fullName : null,
-        establecimientoId: Number(cabecera.establecimiento_id),
-        establecimientoNombre: cabecera.establecimiento_nombre,
-        oficinaLocalId: Number(cabecera.oficina_local_id),
-        regionId: Number(cabecera.region_id),
-        consecutivo: cabecera.consecutivo_origen,
-        estado: cabecera.estado,
-        fechaApertura: cabecera.fecha_apertura,
-        fechaCierre: cabecera.fecha_cierre,
-        prioridadCodigo: cabecera.prioridad_codigo,
-        prioridadEtiqueta: cabecera.prioridad_codigo
-          ? (ETIQUETA_PRIORIDAD[cabecera.prioridad_codigo] || cabecera.prioridad_codigo)
-          : null,
-        resumen: {
-          estado: cabecera.estado,
-          prioridadEtiqueta: cabecera.prioridad_codigo
-            ? (ETIQUETA_PRIORIDAD[cabecera.prioridad_codigo] || cabecera.prioridad_codigo)
-            : null,
-          fechaApertura: cabecera.fecha_apertura,
-          fechaCierre: cabecera.fecha_cierre,
-          establecimientoNombre: cabecera.establecimiento_nombre,
-          frecuenciaEtiqueta: planVigente ? planVigente.frecuenciaEtiqueta : null,
-          ultimaAtencion
-        },
-        plan: planVigente,
-        lineaTiempo,
-        restricciones: [RESTRICCION_CLINICA]
-      };
+      return this.ObtenerCaso(acceso, casoId);
     },
 
     async ListarSinAtencion(acceso, consulta) {

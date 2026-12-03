@@ -6,6 +6,7 @@
  * Modificación: 2026-11-18. Una sola «Fecha» efectiva en lista, calendario y
  * detalle; la fecha original y las reprogramaciones pasan al historial.
  * Modificación: 2026-11-27. Reprogramar deja la actividad pendiente.
+ * Modificación: 2026-12-03. El acceso desde Inicio puede abrir las vencidas.
  * HU-044, HU-045 y HU-046. Regional y Nacional consultan sin gestionar.
  */
 import { useEffect, useState } from 'react';
@@ -98,6 +99,32 @@ function EstaPendiente(estado) {
   return estado === 'PROGRAMADA' || estado === 'REPROGRAMADA';
 }
 
+function RutaActividades(aplicados, soloLectura) {
+  const parametros = new URLSearchParams();
+  if (soloLectura && aplicados.nivel === 'NACIONAL' && aplicados.regionId) {
+    parametros.set('regionId', aplicados.regionId);
+  }
+  if (soloLectura && aplicados.localOfficeId) {
+    parametros.set('localOfficeId', aplicados.localOfficeId);
+  }
+  if (aplicados.establecimientoId) {
+    parametros.set('establecimientoId', aplicados.establecimientoId);
+  }
+  if (aplicados.vencidas) {
+    parametros.set('vencidas', '1');
+  } else if (aplicados.estado) {
+    parametros.set('estado', aplicados.estado);
+  }
+  if (soloLectura) {
+    parametros.set('pagina', String(aplicados.pagina || 1));
+    parametros.set('tamano', '25');
+  }
+  const consulta = parametros.toString();
+  return consulta
+    ? `/api/programacion/actividades?${consulta}`
+    : '/api/programacion/actividades';
+}
+
 function MesMasReciente(actividades) {
   const fechas = actividades
     .map((item) => ClaveFecha(item.fechaVigente))
@@ -118,6 +145,7 @@ export default function ProgramacionPagina({
   identidad,
   contexto,
   navegar,
+  parametros = {},
   solicitarApi = SolicitarApi
 }) {
   const [catalogo, establecerCatalogo] = useState(null);
@@ -125,20 +153,17 @@ export default function ProgramacionPagina({
   const soloLectura = Boolean(contexto && !contexto.puedeGestionarProgramacion
     && contexto.puedeConsultarProgramacion);
   const nivel = contexto && contexto.nivel;
-  const [filtros, establecerFiltros] = useState({
+  const corteInicial = {
     regionId: '',
     localOfficeId: '',
     establecimientoId: '',
     estado: '',
-    pagina: 1
-  });
-  const [corte, establecerCorte] = useState({
-    regionId: '',
-    localOfficeId: '',
-    establecimientoId: '',
-    estado: '',
-    pagina: 1
-  });
+    vencidas: Boolean(parametros && parametros.vencidas),
+    pagina: 1,
+    nivel
+  };
+  const [filtros, establecerFiltros] = useState(corteInicial);
+  const [corte, establecerCorte] = useState(corteInicial);
   const [territorio, establecerTerritorio] = useState(null);
   const [actividad, establecerActividad] = useState({
     fecha: '',
@@ -164,36 +189,30 @@ export default function ProgramacionPagina({
   });
 
   async function Cargar(aplicados = corte) {
-    const parametros = new URLSearchParams();
-    if (soloLectura && nivel === 'NACIONAL' && aplicados.regionId) {
-      parametros.set('regionId', aplicados.regionId);
-    }
-    if (soloLectura && aplicados.localOfficeId) {
-      parametros.set('localOfficeId', aplicados.localOfficeId);
-    }
-    if (aplicados.establecimientoId) {
-      parametros.set('establecimientoId', aplicados.establecimientoId);
-    }
-    if (aplicados.estado) {
-      parametros.set('estado', aplicados.estado);
-    }
-    if (soloLectura) {
-      parametros.set('pagina', String(aplicados.pagina || 1));
-      parametros.set('tamano', '25');
-    }
-    const ruta = parametros.toString()
-      ? `/api/programacion/actividades?${parametros.toString()}`
-      : '/api/programacion/actividades';
-    const datos = await solicitarApi(direccionApi, ruta, { identidad });
+    const datos = await solicitarApi(
+      direccionApi,
+      RutaActividades({ ...aplicados, nivel }, soloLectura),
+      { identidad }
+    );
     establecerConsulta(datos);
   }
 
+  const pedirVencidas = Boolean(parametros && parametros.vencidas);
   useEffect(() => {
     let vigente = true;
     establecerError('');
-    const actividades = soloLectura
-      ? `/api/programacion/actividades?pagina=1&tamano=25`
-      : '/api/programacion/actividades';
+    const aplicados = {
+      regionId: '',
+      localOfficeId: '',
+      establecimientoId: '',
+      estado: '',
+      vencidas: pedirVencidas,
+      pagina: 1,
+      nivel
+    };
+    establecerFiltros(aplicados);
+    establecerCorte(aplicados);
+    const actividades = RutaActividades(aplicados, soloLectura);
     const pedidos = soloLectura
       ? [Promise.resolve({ disponibilidad: 'NO_APLICA', items: [] })]
       : [solicitarApi(direccionApi, '/api/programacion/catalogos', { identidad })];
@@ -211,7 +230,7 @@ export default function ProgramacionPagina({
     return () => {
       vigente = false;
     };
-  }, [direccionApi, identidad, solicitarApi, soloLectura]);
+  }, [direccionApi, identidad, nivel, pedirVencidas, solicitarApi, soloLectura]);
 
   useEffect(() => {
     if (!soloLectura) {
@@ -461,6 +480,11 @@ export default function ProgramacionPagina({
               ? 'Consulta de solo lectura. La fecha mostrada es la vigente.'
               : 'Consulte las actividades, revise el calendario y organice las que faltan.'}
           </p>
+          {corte.vencidas ? (
+            <p className="ayuda">
+              Actividades pendientes cuya fecha vigente ya pasó.
+            </p>
+          ) : null}
         </div>
         {puedeGestionar ? (
           <button
@@ -481,7 +505,11 @@ export default function ProgramacionPagina({
       {mensaje ? <Aviso tipo="ok">{mensaje}</Aviso> : null}
       <form className="panel" onSubmit={(evento) => {
         evento.preventDefault();
-        const aplicados = { ...filtros, pagina: 1 };
+        const aplicados = {
+          ...filtros,
+          pagina: 1,
+          vencidas: filtros.estado ? false : filtros.vencidas
+        };
         establecerFiltros(aplicados);
         establecerCorte(aplicados);
         Cargar(aplicados).catch((fallo) => establecerError(fallo.message));
@@ -582,7 +610,8 @@ export default function ProgramacionPagina({
         pagina={consulta.pagina || corte.pagina || 1}
         tamano={consulta.tamano}
         hayFiltros={Boolean(
-          corte.estado || corte.establecimientoId || corte.localOfficeId || corte.regionId
+          corte.estado || corte.vencidas || corte.establecimientoId
+          || corte.localOfficeId || corte.regionId
         )}
       />
       {soloLectura && consulta.tamano ? (

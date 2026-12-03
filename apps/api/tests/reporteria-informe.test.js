@@ -153,12 +153,12 @@ describe('informe analítico HU-050', () => {
         analisis: numero === 11 ? '<script>alert(1)</script>' : 'Análisis con datos.'
       }))
     });
-    const html = archivo.contenido.toString('utf8');
-    expect(html).not.toContain('<script>alert');
-    expect(html).toContain('&lt;script&gt;');
+    const html = archivo.contenido.toString('latin1');
+    expect(html.startsWith('%PDF-')).toBe(true);
+    expect(html).toContain('<script>alert\\(1\\)</script>');
     expect(html).toContain('Sin casos activos. No aplica.');
     expect(html).toContain('No hay registros en el año seleccionado.');
-    expect(html).toContain('HU-050');
+    expect(html).not.toContain('formato institucional definitivo');
     expect(html).not.toContain('consolidacion-oficina-local');
     expect(archivo.persistencia).toBe('REGISTRADO');
   });
@@ -269,7 +269,7 @@ describe('informe analítico HU-050', () => {
     expect(archivo.historico).toBe(true);
     expect(archivo.persistencia).toBe('REGISTRADO');
     const html = archivo.contenido.toString('utf8');
-    expect(html).toContain('instantánea conservada');
+    expect(html).toContain('Validacion historica');
     expect(html).toContain('COLONIA 15 DE SETIEMBRE S.J.');
     expect(html).toContain('8');
     await expect(servicio.ConsultarInformeHistorico(
@@ -294,7 +294,7 @@ describe('informe analítico HU-050', () => {
     const respuesta = await servicio.ConsultarOficina(acceso, Filtros());
     const archivo = await servicio.GenerarInforme(acceso, Filtros(), Pedido(respuesta, 5));
     expect(archivo.persistencia).toBe('PENDIENTE_PERMISO');
-    expect(archivo.contenido.toString('utf8')).toContain('no quedó guardado');
+    expect(archivo.contenido.toString('latin1')).toContain('no qued\u00f3 registrado');
   });
 
   test('rechaza identidad enviada, establecimiento y otra oficina en la huella', async () => {
@@ -319,7 +319,7 @@ describe('informe analítico HU-050', () => {
     })).rejects.toMatchObject({ status: 409 });
   });
 
-  test('la salida provisional no interpreta el análisis', () => {
+  test('el PDF conserva el análisis redactado', () => {
     const html = CrearDocumentoInforme({
       titulo: 'Corte',
       responsable: 'dev-oficina-hatillo',
@@ -347,8 +347,10 @@ describe('informe analítico HU-050', () => {
         serie: [{ etiqueta: 'Centro', cantidad: 2, clave: '10' }]
       }]
     }, { persistido: false, persistencia: 'PENDIENTE_PERMISO' });
-    expect(html).toContain('Lectura profesional del gráfico.');
-    expect(html).toContain('Centro');
-    expect(html).toContain('formato institucional definitivo');
+    const texto = Buffer.isBuffer(html) ? html.toString('latin1') : html;
+    expect(texto.slice(0, 5)).toBe('%PDF-');
+    expect(texto).toContain('Lectura profesional del gr\u00e1fico.');
+    expect(texto).toContain('Centro');
+    expect(texto).not.toContain('formato institucional definitivo');
   });
 });

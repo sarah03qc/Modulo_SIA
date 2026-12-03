@@ -153,10 +153,10 @@ describe('HTTP de reportería', () => {
       .set('Authorization', 'Bearer dev-oficina-hatillo')
       .send({ titulo: 'Informe', claveOperacion: 'informe-prueba-01' });
     expect(archivo.status).toBe(200);
-    expect(archivo.headers['content-type']).toMatch(/text\/html/);
-    expect(archivo.headers['content-disposition']).toMatch(/informe-analitico-oficina-local.html/);
+    expect(archivo.headers['content-type']).toMatch(/application\/pdf/);
+    expect(archivo.headers['content-disposition']).toMatch(/informe-analitico-oficina-local.pdf/);
     expect(archivo.headers['x-persistencia-informe']).toBe('REGISTRADO');
-    expect(archivo.text).toContain('informe');
+    expect(archivo.body.toString('utf8')).toContain('informe');
     expect(archivo.headers['content-disposition']).not.toMatch(/consolidacion/);
     const historico = await request(app)
       .get('/api/reporteria/oficina/informe/10005')

@@ -3621,6 +3621,15 @@ El flujo vigente del informe guiado se describe en 15.4 y HU-050 / CU-38: mínim
 
 # 17. Preguntas abiertas y decisiones pendientes
 
+Las decisiones del 2026-12-03 están en
+`docs/decisions/0005-decisiones-cierre-funcional.md`. Prevalecen sobre los
+párrafos de esta sección que aún describen HU-030 como requisito vigente,
+RF-074 como necesidad condicionada, la proyección reducida de Región y
+Nacional, la sugerencia automática de factores como defecto pendiente y
+`catalog.manage` como capacidad requerida de esta entrega. La sincronización
+con Confluence queda para la fase correspondiente. RN-040, la auditoría
+general de lecturas y los contratos productivos de UTIC siguen abiertos.
+
 ## 17.1 Traslado — decisiones resueltas
 
 - Resuelto por validación con Alina del 2 de noviembre de 2026: el cambio de establecimiento cierra el caso activo de origen con motivo Traslado. Se retiran los pendientes sobre nombre de estado o acción de continuidad en destino.

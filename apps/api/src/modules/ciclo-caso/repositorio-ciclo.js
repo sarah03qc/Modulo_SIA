@@ -632,6 +632,26 @@ WHERE reporte.reporte_id = @id
     },
 
     async ObtenerDocumento(registro) {
+      const clausulas = [
+        'documento.documento_id = @documentoId',
+        'documento.caso_id = @casoId'
+      ];
+      const parametros = {
+        documentoId: Parametro(sql.BigInt, registro.documentoId),
+        casoId: Parametro(sql.BigInt, registro.casoId)
+      };
+      if (Number.isInteger(registro.oficinaLocalId)) {
+        clausulas.push('caso.oficina_local_id = @oficina');
+        parametros.oficina = Parametro(sql.Int, registro.oficinaLocalId);
+      }
+      if (Number.isInteger(registro.regionId)) {
+        clausulas.push('caso.region_id = @region');
+        parametros.region = Parametro(sql.Int, registro.regionId);
+      }
+      const nacional = registro.nivel === 'NACIONAL';
+      if (!parametros.oficina && !parametros.region && !nacional) {
+        throw new ErrorInfraestructura('El ámbito del documento no es utilizable.');
+      }
       const filas = await Consultar(`
 SELECT
   documento.documento_id,
@@ -641,16 +661,8 @@ SELECT
 FROM dbo.doc_documento AS documento
 INNER JOIN dbo.caso_ai AS caso
   ON caso.caso_id = documento.caso_id
-WHERE documento.documento_id = @documentoId
-  AND documento.caso_id = @casoId
-  AND caso.oficina_local_id = @oficina
-  AND caso.region_id = @region
-`, {
-        documentoId: Parametro(sql.BigInt, registro.documentoId),
-        casoId: Parametro(sql.BigInt, registro.casoId),
-        oficina: Parametro(sql.Int, registro.oficinaLocalId),
-        region: Parametro(sql.Int, registro.regionId)
-      });
+WHERE ${clausulas.join('\n  AND ')}
+`, parametros);
       return filas[0] || null;
     }
   };

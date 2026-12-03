@@ -80,6 +80,16 @@ No se modificó Confluence.
    `GET /api/proceso/catalogos/versiones` lista las versiones existentes.
    `catalog.manage` no se concede y no se inventan catálogos.
 
+10. Presentación al usuario y descarga del expediente. 2026-11-27.
+    La interfaz y los documentos entregados no explican el desarrollo ni
+    la provisionalidad del diseño. Esas notas quedan en esta decisión y en
+    la especificación. La pestaña Reportes sale de la vista del caso; la
+    descarga documental de esa vista es Exportar expediente. La persistencia
+    de `doc_reporte_caso` no se borra. El expediente y el informe analítico
+    se entregan en PDF con el logo institucional. El informe incrusta los
+    gráficos renderizados con las mismas opciones de Reportería. CSV sigue
+    tabular.
+
 ## Sin cambio
 
 RN-040 permanece con la fórmula operativa provisional: denominador de

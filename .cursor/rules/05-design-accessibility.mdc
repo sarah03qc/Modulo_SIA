@@ -12,5 +12,8 @@ Revisar contraste, teclado, foco visible, semántica, ARIA justificada,
 significado independiente del color, zoom y reflujo.
 Proponer componentes reutilizables y design tokens como decisiones técnicas
 reversibles, no como identidad institucional aprobada.
+Los documentos de presentación visual llevan el logo institucional en una
+esquina del encabezado. No mostrar al usuario notas de desarrollo ni de
+provisionalidad del diseño; ver `10-presentacion-usuario.mdc`.
 Usar review-accessibility y `docs/agent-workflow/visual-ui.md` para registrar
 evidencia manual, resultados automatizados y límites.

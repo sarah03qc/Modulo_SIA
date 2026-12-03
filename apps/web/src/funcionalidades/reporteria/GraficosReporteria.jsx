@@ -389,6 +389,30 @@ function GraficoSerie({ visualizacion, presentacion, alElegir }) {
   );
 }
 
+export function PrepararGrafico(visualizacion) {
+  const presentacion = Presentacion(visualizacion);
+  if (visualizacion.estado !== 'CON_DATOS'
+    || presentacion === 'kpi'
+    || presentacion === 'tabla') {
+    return null;
+  }
+  const serie = (visualizacion.serie || []).slice(0, LIMITE_GRAFICO);
+  if (serie.length === 0) {
+    return null;
+  }
+  const horizontal = presentacion === 'barras-horizontales';
+  const altura = horizontal
+    ? Math.min(420, Math.max(180, 48 + serie.length * 28))
+    : 280;
+  return {
+    ancho: 720,
+    altura,
+    opciones: presentacion === 'donut'
+      ? OpcionesDonut({ ...visualizacion, serie })
+      : OpcionesBarras(visualizacion, horizontal, serie)
+  };
+}
+
 export default function GraficoReporteria({ visualizacion, alDescender }) {
   if (visualizacion.estado !== 'CON_DATOS') {
     const mensaje = visualizacion.mensaje && visualizacion.mensaje.includes('Sin casos activos')

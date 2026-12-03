@@ -4,8 +4,7 @@
  * Aplica reglas sobre clasificaciones ya interpretadas.
  * No conoce los códigos tinyint de la réplica.
  *
- * TODO-FUNCIONAL: confirmar si una alerta vuelve a sugerirse después de
- * una referencia equivalente ya gestionada.
+ * Modificación: 2026-12-03. La recurrencia se decide en la conciliación.
  */
 'use strict';
 

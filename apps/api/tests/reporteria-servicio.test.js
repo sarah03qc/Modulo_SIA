@@ -133,7 +133,7 @@ describe('servicio de reportería de Oficina Local', () => {
     expect(respuesta.visualizaciones).toHaveLength(12);
     expect(respuesta.informeAnalitico.disponible).toBe(true);
     expect(respuesta.huellaCorte).toMatch(/^[a-f0-9]{64}$/);
-    expect(respuesta.informeAnalitico.mensaje).toMatch(/HU-050/);
+    expect(respuesta.informeAnalitico.mensaje).toMatch(/análisis redactado/);
     expect(respuesta.casosSinAtencion.filas).toBeUndefined();
   });
 

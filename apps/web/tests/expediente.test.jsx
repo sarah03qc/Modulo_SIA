@@ -85,7 +85,9 @@ describe('expediente por categorías', () => {
   test('abre en el resumen y no mezcla vacíos de otras secciones', () => {
     Montar();
     expect(pantalla.getByRole('heading', { name: 'Persona sintetica' })).toBeTruthy();
-    expect(pantalla.queryByText('Todavía no hay coordinaciones registradas.')).toBeNull();
+    expect(pantalla.queryByText(
+      'Todavía no hay coordinaciones interinstitucionales registradas.'
+    )).toBeNull();
     expect(pantalla.queryByText(
       'Todavía no hay un cierre ni un traslado registrado.'
     )).toBeNull();
@@ -94,10 +96,16 @@ describe('expediente por categorías', () => {
 
   test('la coordinación y el cierre aparecen solo al solicitarlos', async () => {
     Montar();
-    fireEvent.click(pantalla.getByRole('tab', { name: 'Coordinaciones' }));
-    expect(pantalla.getByText('Todavía no hay coordinaciones registradas.')).toBeTruthy();
+    fireEvent.click(pantalla.getByRole('tab', {
+      name: 'Coordinaciones interinstitucionales'
+    }));
+    expect(pantalla.getByText(
+      'Todavía no hay coordinaciones interinstitucionales registradas.'
+    )).toBeTruthy();
     expect(pantalla.queryByLabelText('Institución')).toBeNull();
-    fireEvent.click(pantalla.getByRole('button', { name: 'Registrar coordinación' }));
+    fireEvent.click(pantalla.getByRole('button', {
+      name: 'Registrar coordinación interinstitucional'
+    }));
     expect(await pantalla.findByLabelText('Institución')).toBeTruthy();
 
     fireEvent.click(pantalla.getByRole('button', { name: 'Cancelar' }));

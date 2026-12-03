@@ -238,4 +238,29 @@ describe('selección de caso activo', () => {
       expect(elegido).toHaveBeenCalledWith(expect.objectContaining({ casoId: 40 }));
     });
   });
+
+  test('una búsqueda sin casos activos explica el criterio', async () => {
+    const usuario = eventoUsuario.setup();
+    const solicitarApi = jest.fn(async () => ({
+      items: [{ casoId: 8, estado: 'CERRADO', identificacion: 'SYN-8', nombre: 'Cerrada' }]
+    }));
+    render(
+      <SelectorCasoActivo
+        titulo="Elegir caso activo"
+        direccionApi="http://127.0.0.1:4000"
+        identidad="dev-oficina-hatillo"
+        solicitarApi={solicitarApi}
+        alSeleccionar={jest.fn()}
+        alCerrar={jest.fn()}
+      />
+    );
+    await usuario.type(pantalla.getByLabelText('Nombre de la persona'), 'Cerrada');
+    await usuario.click(pantalla.getByRole('button', { name: 'Buscar' }));
+    expect(await pantalla.findByText(
+      'No se encontraron personas con un caso activo de '
+      + 'Atención Interdisciplinaria que coincidan con los criterios de búsqueda'
+    )).toBeTruthy();
+    expect(solicitarApi.mock.calls[0][1]).toContain('estado=ACTIVO');
+    expect(pantalla.queryByRole('button', { name: /Seleccionar/ })).toBeNull();
+  });
 });

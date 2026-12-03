@@ -2,6 +2,8 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16. Modificación: 2026-11-16.
  * Modificación: 2026-11-20. Un KPI sin denominador guarda «No aplica».
+ * Modificación: 2026-11-30. Conserva el PNG de cada visualización cuando
+ * la columna imagen_png ya existe.
  * HU-038, HU-039 y HU-040 a HU-043. Lecturas parametrizadas del ámbito resuelto.
  * La fecha real de atención no se sustituye por la fecha de digitación.
  * Oficina Local sigue enviando oficina y región; un nulo no estrecha el corte.
@@ -171,6 +173,9 @@ function ReconstruirInforme(informe, vistas, agregados) {
         nota: nota ? nota.valor_texto : null,
         filtrosTexto: vista.filtros,
         analisis: vista.analisis,
+        imagenPng: vista.imagen_png && vista.imagen_png.length
+          ? vista.imagen_png
+          : null,
         serie,
         numerador: numerador ? NumeroONull(numerador.valor_numerico) : null,
         denominador: denominador ? NumeroONull(denominador.valor_numerico) : null,
@@ -604,6 +609,12 @@ WHERE item.activo = 1
   }
 
   async function CargarDetalle(informe) {
+    const columna = await cliente.query(`
+SELECT COL_LENGTH(N'dbo.inf_visualizacion', N'imagen_png') AS largo
+`);
+    const imagen = columna[0] && columna[0].largo != null
+      ? 'visualizacion.imagen_png'
+      : 'CAST(NULL AS varbinary(max)) AS imagen_png';
     const vistas = await cliente.query(`
 SELECT
   visualizacion.visualizacion_id,
@@ -611,7 +622,8 @@ SELECT
   visualizacion.orden,
   visualizacion.titulo,
   visualizacion.filtros,
-  visualizacion.analisis
+  visualizacion.analisis,
+  ${imagen}
 FROM dbo.inf_visualizacion AS visualizacion
 WHERE visualizacion.informe_id = @informe
 ORDER BY visualizacion.orden
@@ -746,7 +758,7 @@ WHERE informe.informe_id = @informe
     }
   }
 
-  async function GuardarInforme(modelo) {
+  async function GuardarInforme(modelo, graficos = []) {
     if (!cliente || typeof cliente.EnTransaccion !== 'function') {
       throw ErrorInforme('AUSENTE');
     }
@@ -777,21 +789,37 @@ VALUES (
           clave: Parametro(sql.NVarChar(80), modelo.claveOperacion)
         });
         const informeId = Number(insertados[0].informe_id);
+        const columna = await tx.query(`
+SELECT COL_LENGTH(N'dbo.inf_visualizacion', N'imagen_png') AS largo
+`);
+        const conservaImagen = Boolean(columna[0] && columna[0].largo != null);
+        const imagenes = new Map((graficos || []).map((item) => [item.numero, item.png]));
         for (const vista of modelo.visualizaciones) {
-          const creadas = await tx.query(`
-INSERT INTO dbo.inf_visualizacion (
-  informe_id, codigo_visualizacion, orden, titulo, filtros, analisis
-)
-OUTPUT INSERTED.visualizacion_id
-VALUES (@informe, @codigo, @orden, @titulo, @filtros, @analisis)
-`, {
+          const columnas = conservaImagen
+            ? 'informe_id, codigo_visualizacion, orden, titulo, filtros, analisis, imagen_png'
+            : 'informe_id, codigo_visualizacion, orden, titulo, filtros, analisis';
+          const valores = conservaImagen
+            ? '@informe, @codigo, @orden, @titulo, @filtros, @analisis, @imagen'
+            : '@informe, @codigo, @orden, @titulo, @filtros, @analisis';
+          const parametros = {
             informe: Parametro(sql.BigInt, informeId),
             codigo: Parametro(sql.TinyInt, vista.numero),
             orden: Parametro(sql.Int, vista.orden),
             titulo: Parametro(sql.NVarChar(400), vista.titulo),
             filtros: Parametro(sql.NVarChar(1000), vista.filtrosTexto),
             analisis: Parametro(sql.NVarChar(4000), vista.analisis)
-          });
+          };
+          if (conservaImagen) {
+            parametros.imagen = Parametro(
+              sql.VarBinary(sql.MAX),
+              imagenes.get(vista.numero) || null
+            );
+          }
+          const creadas = await tx.query(`
+INSERT INTO dbo.inf_visualizacion (${columnas})
+OUTPUT INSERTED.visualizacion_id
+VALUES (${valores})
+`, parametros);
           const visualizacionId = Number(creadas[0].visualizacion_id);
           let orden = 1;
           for (const fila of FilasAgregadas(vista)) {

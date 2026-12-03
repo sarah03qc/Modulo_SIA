@@ -147,7 +147,14 @@ function ConstruirConsultaReferencias(criteria) {
     parameters.consecutivePattern = TiparParametro(sql.NVarChar(80), PatronContiene(criteria.consecutive));
     clauses.push("UPPER(ref.consecutivo) LIKE @consecutivePattern ESCAPE '\\'");
   }
-  if (criteria.status) {
+  if (Array.isArray(criteria.statuses) && criteria.statuses.length > 0) {
+    const names = criteria.statuses.map((code, index) => {
+      const name = `statusGroup${index}`;
+      parameters[name] = TiparParametro(sql.NVarChar(30), code);
+      return `@${name}`;
+    });
+    clauses.push(`ref.estado IN (${names.join(', ')})`);
+  } else if (criteria.status) {
     parameters.status = TiparParametro(sql.NVarChar(30), criteria.status);
     clauses.push('ref.estado = @status');
   }

@@ -19,19 +19,19 @@ const { LeerFiltrosReporteria } = require('./validacion-reporteria');
 
 function NombreInforme(nivel) {
   if (nivel === ACCESS_LEVEL.NATIONAL) {
-    return 'informe-analitico-nacional.html';
+    return 'informe-analitico-nacional.pdf';
   }
   if (nivel === ACCESS_LEVEL.REGION) {
-    return 'informe-analitico-region.html';
+    return 'informe-analitico-region.pdf';
   }
   if (nivel === ACCESS_LEVEL.ESTABLISHMENT) {
-    return 'informe-analitico-establecimiento.html';
+    return 'informe-analitico-establecimiento.pdf';
   }
-  return 'informe-analitico-oficina-local.html';
+  return 'informe-analitico-oficina-local.pdf';
 }
 
 function EnviarInforme(res, archivo, nivel) {
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Content-Type', 'application/pdf');
   res.setHeader(
     'Content-Disposition',
     `attachment; filename="${NombreInforme(nivel)}"`
@@ -119,7 +119,7 @@ function NombreConsolidacion(nivel) {
  */
 function CrearEnrutadorReporteria(servicio) {
   const router = express.Router();
-  const json = express.json({ limit: '128kb' });
+  const json = express.json({ limit: '8mb' });
 
   router.get(
     '/oficina',

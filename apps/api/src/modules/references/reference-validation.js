@@ -143,6 +143,13 @@ function LeerConsultaReferencias(query) {
   if (status && !Object.values(REFERENCE_STATUS).includes(status)) {
     CrearEntradaInvalida('El estado solicitado no corresponde a un estado de referencia.');
   }
+  const statusGroup = LeerTextoBusqueda(source.statusGroup, 'statusGroup', 30);
+  if (statusGroup && statusGroup !== 'CON_RESULTADO') {
+    CrearEntradaInvalida('El grupo de estado solicitado no es válido.');
+  }
+  if (status && statusGroup) {
+    CrearEntradaInvalida('No combine un estado con el grupo de resultados.');
+  }
   const attentionRoute = LeerTextoBusqueda(source.attentionRoute, 'attentionRoute', 40);
   if (attentionRoute && !ROUTE_CODES.has(attentionRoute)) {
     CrearEntradaInvalida('La Vía de Atención solicitada no corresponde al catálogo vigente.');
@@ -165,6 +172,10 @@ function LeerConsultaReferencias(query) {
     identification,
     consecutive: LeerTextoBusqueda(source.consecutive, 'consecutive', 80),
     status,
+    statusGroup: statusGroup || null,
+    statuses: statusGroup === 'CON_RESULTADO'
+      ? [REFERENCE_STATUS.ADMITTED, REFERENCE_STATUS.NOT_REQUIRED]
+      : null,
     attentionRoute,
     origin,
     category,
