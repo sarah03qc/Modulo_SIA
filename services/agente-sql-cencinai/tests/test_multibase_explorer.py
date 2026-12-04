@@ -386,7 +386,9 @@ def fake_agent(monkeypatch, explorer, replies, max_iterations=8):
 
     monkeypatch.setattr(implementation, "build_llm", lambda *a, **kw: Model())
     monkeypatch.setattr(implementation, "invoke_with_backoff", invoke)
-    return implementation.AgentExplorerLC(explorer, max_iterations=max_iterations), calls
+    agent = implementation.AgentExplorerLC(explorer, max_iterations=max_iterations)
+    agent.tpm_limit = 0  # mocked LLM: no provider TPM quota
+    return agent, calls
 
 
 def tool_reply(name, args, call_id="call"):

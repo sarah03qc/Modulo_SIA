@@ -53,7 +53,9 @@ def mocked_agent(monkeypatch, explorer, replies, budget=6000):
 
     monkeypatch.setattr(implementation, "build_llm", lambda *a, **kw: Model())
     monkeypatch.setattr(implementation, "invoke_with_backoff", invoke)
-    return implementation.AgentExplorerLC(explorer, context_budget_tokens=budget), calls
+    agent = implementation.AgentExplorerLC(explorer, context_budget_tokens=budget)
+    agent.tpm_limit = 0  # mocked LLM: no provider TPM quota
+    return agent, calls
 
 
 def size(value):
@@ -325,3 +327,70 @@ def test_filtered_re_evaluation_runs_only_requested_ids_and_preserves_prior_resu
     assert [r["id"] for r in records[2:]] == ["SIA-2", "MB-2"]
     assert all(r["passed"] for r in records[2:])
     assert records[-1]["cumulative_usage"] == {"input_tokens": 200, "output_tokens": 10}
+
+
+def test_tpm_pacing_waits_locally_instead_of_sending_a_request_that_would_hit_429(monkeypatch, explorer):
+    agent, _ = mocked_agent(monkeypatch, explorer, [])
+    clock = {"now": 100.0}
+    sleeps = []
+    agent._clock = lambda: clock["now"]
+
+    def fake_sleep(seconds):
+        sleeps.append(seconds)
+        clock["now"] += seconds
+
+    agent._sleep = fake_sleep
+    agent.tpm_limit = 8000
+    assert agent._pace(4000) == 0  # empty window: no wait
+    agent._tpm_window.append((100.0, 5075))
+    clock["now"] = 110.0
+    waited = agent._pace(4065)  # 5075 + 4065 > 8000, as in the observed MB-1 429
+    assert sleeps and waited == pytest.approx(50.5)
+    assert not agent._tpm_window, "expired entries leave the 60 s window"
+    agent.tpm_limit = 0
+    assert agent._pace(10 ** 6) == 0
+
+
+def test_mb1_redundant_join_path_after_direct_neighbor_stays_within_default_budget(monkeypatch, explorer):
+    """Observed live MB-1: neighbors(target) -> find_join_path -> budget_blocked (6113 > 6000)."""
+    from src.services.explorer_tools import compact_tool_result, find_join_path, table_neighbors
+
+    relation = next(r for r in compact_tool_result(explorer, "table_neighbors", table_neighbors(explorer, CASE), "")
+                    ["relationships"] if r["from_table"] == CASE and r["to_table"] == PERSON)
+    agent, calls = mocked_agent(monkeypatch, explorer, [
+        make_reply("table_neighbors", {"table": CASE, "target": PERSON}, "narrow"),
+        make_reply("find_join_path", {"source": CASE, "target": PERSON}, "path"),
+        make_reply("deliver_final_tables", {"tables": [CASE, PERSON], "reasoning": "prueba",
+                                            "relation_ids": [relation["relationship_id"]]}, "final"),
+    ])
+    question = "¿Cuántos casos SIA existen por código de sexo institucional de la persona, no por snapshot?"
+    result = agent.retrieve(question)
+    assert result["status"] == "ready", result["message"]
+    assert result["trace"][2]["result"] == find_join_path(explorer, CASE, PERSON), "full local trace kept"
+    sent = json.loads(calls[-1][-1].content)
+    assert sent["direct_relation_ids"] == [relation["relationship_id"]]
+    assert all(set(p) == {"path_id", "nodes"} for p in sent["paths"])
+    assert all(c["estimated_input_tokens"] <= 6000 for c in result["diagnostics"]["calls"])
+    assert any(r["from_table"] == CASE and r["to_table"] == PERSON for r in result["relationships"])
+
+
+def test_refinement_search_sends_only_identity_for_tables_already_sent(monkeypatch, explorer):
+    """Observed live MB-2/MB-3/NO: repeated refinement hits pushed the context over budget."""
+    from src.services.explorer_tools import search_tables
+
+    agent, calls = mocked_agent(monkeypatch, explorer, [
+        make_reply("search_tables", {"query": "región nombre"}, "refine"),
+        make_reply("deliver_final_tables", {"tables": [], "reasoning": "", "status": "clarification",
+                                            "message": "Aclarar"}, "final"),
+    ])
+    result = agent.retrieve("Casos por región institucional")
+    assert result["trace"][1]["result"] == search_tables(explorer, "región nombre"), "full local trace kept"
+    sent = json.loads(calls[-1][-1].content)
+    first = {item["table"] for item in result["trace"][0]["result"]}
+    for item in sent:
+        if item["table"] in first:
+            assert item == {"table": item["table"], "database": item["database"],
+                            "score": item["score"], "already_sent": True}
+        else:
+            assert "columns" in item
+    assert any(item.get("already_sent") for item in sent)

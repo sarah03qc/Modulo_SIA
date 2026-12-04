@@ -17,7 +17,8 @@ import json
 import os
 import sys
 import re
-from time import perf_counter
+from collections import deque
+from time import perf_counter, monotonic, sleep
 from pathlib import Path
 
 if __package__ in (None, ""):
@@ -32,6 +33,7 @@ from src.services.explorer_tools import search_tables as search_tables_impl
 from src.services.explorer_tools import table_neighbors as table_neighbors_impl
 from src.semantic_policy import RULES
 from src.services.explorer_tools import find_join_path as find_join_path_impl, finalize_multibase, compact_tool_result
+from src.services.explorer_tools import _relation_id
 
 
 
@@ -166,7 +168,28 @@ class AgentExplorerLC:
                                          else os.getenv("GROQ_EXPLORER_CONTEXT_BUDGET_TOKENS", "6000"))
         if self.context_budget_tokens <= 0:
             raise ValueError("Context budget must be positive")
+        # Local pacing for the provider tokens-per-minute quota (Groq on_demand: 8000 TPM).
+        # It delays a request locally instead of sending it and retrying after HTTP 429.
+        self.tpm_limit = int(os.getenv("GROQ_EXPLORER_TPM_LIMIT", "8000"))
+        self._tpm_window = deque()
+        self._clock, self._sleep = monotonic, sleep
         self.last_diagnostics = {}
+
+    def _pace(self, estimated):
+        """Wait until the last 60 s of tokens plus this estimate fit the TPM limit."""
+        if self.tpm_limit <= 0:
+            return 0.0
+        waited = 0.0
+        while True:
+            now = self._clock()
+            while self._tpm_window and now - self._tpm_window[0][0] >= 60:
+                self._tpm_window.popleft()
+            used = sum(tokens for _, tokens in self._tpm_window)
+            if not self._tpm_window or used + estimated <= self.tpm_limit:
+                return round(waited, 3)
+            delay = max(0.0, 60 - (now - self._tpm_window[0][0])) + 0.5
+            self._sleep(delay)
+            waited += delay
 
     def retrieve(self, question: str, verbose: bool = False) -> dict:
         if getattr(self.explorer, "multibase", False):
@@ -259,7 +282,7 @@ class AgentExplorerLC:
         started = perf_counter()
         diagnostics = {"calls": [], "tool_responses": [], "usage": usage_total,
                        "budget_estimated_input_tokens": self.context_budget_tokens,
-                       "estimation_method": "ceil(UTF-8 bytes / 3); heuristic, not provider tokenizer",
+                       "estimation_method": "ceil(UTF-8 bytes / 4); heuristic calibrated on live Groq usage (real/estimate 0.81-0.90), not provider tokenizer",
                        "automatic_retries": 0, "wait_seconds": 0}
         self.last_diagnostics = diagnostics
 
@@ -268,8 +291,28 @@ class AgentExplorerLC:
             return dict(finalize_multibase(self.explorer, args, trace),
                         tool_calls=calls, usage=usage_total, trace=trace, diagnostics=diagnostics)
 
-        def project(name, result, query, key):
+        def project(name, result, query, key, args=None):
             compact = compact_tool_result(self.explorer, name, result, query)
+            if name == "search_tables" and isinstance(compact, list):
+                # Refinement searches: tables already sent keep only identity and score.
+                compact = [{"table": item["table"], "database": item["database"], "score": item["score"],
+                            "already_sent": True} if item["table"] in sent_tables else item
+                           for item in compact]
+                sent_tables.update(item["table"] for item in compact)
+            if name == "find_join_path" and isinstance(compact, dict) and "paths" in compact and args:
+                # A direct relationship between both endpoints was already sent by
+                # table_neighbors: send only its ids and the path skeletons. The full
+                # result stays in the local trace for deterministic finalization.
+                ends = {args.get("source"), args.get("target")}
+                direct = sorted({_relation_id(r) for step in trace if step["tool"] == "table_neighbors"
+                                 and isinstance(step["result"], dict)
+                                 for r in step["result"].get("relationships", [])
+                                 if {r["from_table"], r["to_table"]} == ends})
+                if direct:
+                    compact = {"direct_relation_ids": direct,
+                               "notice": "Direct relationship already returned by table_neighbors; reuse relation_ids. "
+                                         "Alternative paths listed by id only.",
+                               "paths": [{"path_id": p["path_id"], "nodes": p["nodes"]} for p in compact["paths"]]}
             signature = (name, json.dumps(compact, ensure_ascii=False, sort_keys=True))
             repeated = key in seen or signature in seen_payloads
             seen_payloads.add(signature)
@@ -284,6 +327,7 @@ class AgentExplorerLC:
 
         seen = set()
         seen_payloads = set()
+        sent_tables = set()
         cached_results = {}
         initial = search_tables_impl(self.explorer, question)
         trace.append({"tool": "search_tables", "input": {"query": question}, "result": initial})
@@ -302,7 +346,7 @@ class AgentExplorerLC:
                        "tools": [convert_to_openai_tool(t) for t in self.tools],
                        "tool_names": [t.name for t in self.tools]}
             size = len(json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8"))
-            estimated = (size + 2) // 3
+            estimated = (size + 3) // 4
             record = {"request_bytes_estimated": size, "estimated_input_tokens": estimated,
                       "message_count": len(messages), "tool_calls": calls,
                       "retry_count": 0, "wait_seconds": 0}
@@ -311,6 +355,9 @@ class AgentExplorerLC:
                 record["status"] = "budget_blocked"
                 return finish({"status": "failed", "tables": [], "reasoning": "",
                                "message": "Estimated provider context budget exceeded; narrow the question."})
+            waited = self._pace(estimated)
+            record["wait_seconds"] = waited
+            diagnostics["wait_seconds"] = round(diagnostics["wait_seconds"] + waited, 3)
             call_start = perf_counter()
             try:
                 # Do not auto-retry oversized/rate-limited requests. Retain legacy callable
@@ -334,6 +381,7 @@ class AgentExplorerLC:
                         detail = detail.replace(secret, "[REDACTED]")
                 detail = re.sub(r"(?i)(bearer\s+|api[_-]?key[=: ]+)[\w.-]+", "[REDACTED]", detail)
                 detail = re.sub(r"gsk_[\w-]+", "[REDACTED]", detail)
+                self._tpm_window.append((self._clock(), estimated))
                 record.update(status="provider_error", http_status=status, provider_message=detail[:1200],
                               elapsed_seconds=round(perf_counter()-call_start, 3))
                 diagnostics["elapsed_seconds"] = round(perf_counter()-started, 3)
@@ -350,6 +398,8 @@ class AgentExplorerLC:
                           usage={key: usage.get(key, 0) or 0 for key in usage_total})
             for key in usage_total:
                 usage_total[key] += record["usage"][key]
+            spent = sum(record["usage"].values())
+            self._tpm_window.append((self._clock(), spent or estimated))
             messages.append(ai_msg)
             if not ai_msg.tool_calls:
                 messages.append(HumanMessage(content="Finaliza mediante deliver_final_tables."))
@@ -372,7 +422,7 @@ class AgentExplorerLC:
                         result = {"error": str(exc)}
                 cached_results[key] = result
                 trace.append({"tool": name, "input": args, "result": result})
-                wire = project(name, result, args.get("query", question), key)
+                wire = project(name, result, args.get("query", question), key, args)
                 messages.append(ToolMessage(content=wire, tool_call_id=tc["id"]))
         return finish({"status": "failed", "tables": [], "reasoning": "",
                        "message": "Iteration limit reached without a valid final answer."})
