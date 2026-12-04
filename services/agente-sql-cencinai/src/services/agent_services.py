@@ -40,7 +40,7 @@ def _try_salvage_from_error(error) -> dict | None:
     return None
 
 
-def build_llm(provider: str = "groq", model_name: str = "openai/gpt-oss-120b"):
+def build_llm(provider: str = "groq", model_name: str = "openai/gpt-oss-120b", *, max_retries: int = 1):
     """
     Single change point for provider/model selection. Everything else in this file works the
     same regardless of the chosen backend because LangChain normalizes the tool-calling interface.
@@ -54,7 +54,7 @@ def build_llm(provider: str = "groq", model_name: str = "openai/gpt-oss-120b"):
                 "  export GROQ_API_KEY='your_key_here'\n"
                 "  python3 src/agent_explorador_langchain.py"
             )
-        return ChatGroq(model=model_name, temperature=0, api_key=resolved_key, timeout=30, max_retries=1, max_tokens=4096)
+        return ChatGroq(model=model_name, temperature=0, api_key=resolved_key, timeout=30, max_retries=max_retries, max_tokens=4096)
     elif provider == "ollama":
         from langchain_ollama import ChatOllama
         return ChatOllama(model=model_name, temperature=0)
