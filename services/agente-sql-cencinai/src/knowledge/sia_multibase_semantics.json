@@ -1,0 +1,1092 @@
+{
+  "SIA_CENCINAI.dbo.ate_grupal": {
+    "description": "Atención grupal efectivamente registrada (taller, charla u otra intervención A.I.), una fila por evento. El volumen de eventos no equivale a personas atendidas; para personas usar participantes con asistio=1. Fecha real, no fecha programada.",
+    "columns": {
+      "atencion_grupal_id": "Componente de clave primaria de ate_grupal.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "fecha_atencion": "Fecha real de atención efectivamente realizada; delimita el periodo de reportería.",
+      "tipo_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "tipo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "tema": "tema registrado para ate_grupal.",
+      "lugar": "lugar registrado para ate_grupal.",
+      "acciones": "acciones registrado para ate_grupal.",
+      "recomendaciones": "recomendaciones registrado para ate_grupal.",
+      "digitador_usuario": "digitador usuario registrado para ate_grupal.",
+      "digitada_en": "digitada en registrado para ate_grupal."
+    },
+    "examples": [
+      "Atenciones realizadas por tipo en el año, según fecha_atencion; cantidad de eventos grupales sin multiplicar por participantes."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_disciplina": {
+    "description": "Disciplinas vinculadas a un evento grupal, relación de varios por evento. Evitar multiplicación cuando se combinan disciplinas y profesionales.",
+    "columns": {
+      "atencion_grupal_id": "Componente de clave primaria de ate_grupal_disciplina.",
+      "disciplina_item_id": "Componente de clave primaria de ate_grupal_disciplina.",
+      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Atenciones grupales por disciplina, contando eventos distintos."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_participante": {
+    "description": "Participación registrada de personas con caso activo al incorporar la atención grupal; el historial se conserva aunque el caso se cierre. Solo asistio=1 es asistencia efectiva y cuenta como atención de la persona.",
+    "columns": {
+      "participante_id": "Componente de clave primaria de ate_grupal_participante.",
+      "atencion_grupal_id": "Referencia a SIA_CENCINAI.dbo.ate_grupal.atencion_grupal_id; respetar todos los pares de la restricción si es compuesta.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "asistio": "Asistencia efectiva confirmada: 1 solo si asistió; 0 no cuenta como persona atendida."
+    },
+    "examples": [
+      "Personas únicas que asistieron a una atención grupal en un periodo, usando asistio=1."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_profesional": {
+    "description": "Profesionales asociados a una atención grupal; un evento puede tener varios profesionales.",
+    "columns": {
+      "profesional_id": "Componente de clave primaria de ate_grupal_profesional.",
+      "atencion_grupal_id": "Referencia a SIA_CENCINAI.dbo.ate_grupal.atencion_grupal_id; respetar todos los pares de la restricción si es compuesta.",
+      "profesional_usuario": "profesional usuario registrado para ate_grupal_profesional."
+    },
+    "examples": [
+      "Eventos grupales por profesional, sin duplicar el evento."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ate_individual": {
+    "description": "Registro de atención individual efectivamente realizada, asociado a persona y caso. Incluye acciones de seguimiento, estrategia, disciplina, recomendaciones y próxima acción; la fecha próxima no es una atención realizada.",
+    "columns": {
+      "atencion_individual_id": "Componente de clave primaria de ate_individual.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "fecha_atencion": "Fecha real de atención efectivamente realizada; delimita el periodo de reportería.",
+      "disciplina_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "estrategia_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "estrategia_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "acciones": "acciones registrado para ate_individual.",
+      "recomendaciones": "recomendaciones registrado para ate_individual.",
+      "profesional_usuario": "profesional usuario registrado para ate_individual.",
+      "proxima_accion": "proxima accion registrado para ate_individual.",
+      "fecha_proxima": "Fecha prevista de próxima acción individual; no acredita una atención realizada.",
+      "digitador_usuario": "digitador usuario registrado para ate_individual.",
+      "digitada_en": "digitada en registrado para ate_individual.",
+      "estrategia_otra_texto": "estrategia otra texto registrado para ate_individual."
+    },
+    "examples": [
+      "Atenciones individuales efectuadas por disciplina y fecha real; personas distintas atendidas durante el año."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.aud_evento": {
+    "description": "Auditoría técnica de acciones, detecciones y consulta de expediente; no equivale al evento asistencial ni contiene contenido clínico.",
+    "columns": {
+      "evento_id": "Componente de clave primaria de aud_evento.",
+      "ocurrido_en": "Momento de registro del evento; en programación delimita la fecha de cancelación.",
+      "usuario": "usuario registrado para aud_evento.",
+      "rol": "rol registrado para aud_evento.",
+      "accion": "accion registrado para aud_evento.",
+      "entidad": "entidad registrado para aud_evento.",
+      "entidad_id": "entidad id registrado para aud_evento.",
+      "ambito": "ambito registrado para aud_evento.",
+      "codigo_cambio": "codigo cambio registrado para aud_evento."
+    },
+    "examples": [],
+    "evidence": [
+      "services/agente-sql-cencinai/artifacts/multibase/catalog_raw.json"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Auditoría interna y detecciones técnicas; no es hecho asistencial y puede contener metadatos sensibles."
+  },
+  "SIA_CENCINAI.dbo.aud_migracion_error": {
+    "description": "Errores técnicos de importación o migración registrados por lote.",
+    "columns": {
+      "error_id": "Componente de clave primaria de aud_migracion_error.",
+      "lote_id": "Referencia a SIA_CENCINAI.dbo.aud_migracion_lote.lote_id; respetar todos los pares de la restricción si es compuesta.",
+      "clave_externa": "clave externa registrado para aud_migracion_error.",
+      "codigo_error": "codigo error registrado para aud_migracion_error."
+    },
+    "examples": [],
+    "evidence": [
+      "services/agente-sql-cencinai/artifacts/multibase/catalog_raw.json"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Diagnóstico técnico de migraciones."
+  },
+  "SIA_CENCINAI.dbo.aud_migracion_lote": {
+    "description": "Control de lotes de migración, con filas aceptadas y rechazadas y fechas de ejecución.",
+    "columns": {
+      "lote_id": "Componente de clave primaria de aud_migracion_lote.",
+      "fuente": "fuente registrado para aud_migracion_lote.",
+      "usuario": "usuario registrado para aud_migracion_lote.",
+      "iniciado_en": "iniciado en registrado para aud_migracion_lote.",
+      "cerrado_en": "cerrado en registrado para aud_migracion_lote.",
+      "filas_aceptadas": "filas aceptadas registrado para aud_migracion_lote.",
+      "filas_rechazadas": "filas rechazadas registrado para aud_migracion_lote."
+    },
+    "examples": [],
+    "evidence": [
+      "services/agente-sql-cencinai/artifacts/multibase/catalog_raw.json"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Control técnico de migraciones."
+  },
+  "SIA_CENCINAI.dbo.bor_captura": {
+    "description": "Captura temporal no presentada; borrador operativo que no acredita referencia, sesión ni atención efectiva.",
+    "columns": {
+      "borrador_id": "Componente de clave primaria de bor_captura.",
+      "usuario": "usuario registrado para bor_captura.",
+      "ambito_nivel": "ambito nivel registrado para bor_captura.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "flujo": "flujo registrado para bor_captura.",
+      "clave_negocio": "clave negocio registrado para bor_captura.",
+      "contenido": "contenido registrado para bor_captura.",
+      "actualizado_en": "actualizado en registrado para bor_captura.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [],
+    "evidence": [
+      "services/agente-sql-cencinai/artifacts/multibase/catalog_raw.json"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Borrador no presentado; excluido para evitar contabilizar registros no confirmados y contenido sensible."
+  },
+  "SIA_CENCINAI.dbo.caso_ai": {
+    "description": "Expediente operativo de Atención Interdisciplinaria, una fila por caso y persona. Una persona puede tener varios casos históricos pero como máximo uno activo globalmente; un traslado cierra origen y una nueva apertura corresponde a nuevo caso. Estado ACTIVO o CERRADO vigente. Prioridad vigente procede de valoracion_vigente_id. RN-040 provisional: D personas únicas con caso ACTIVO actual del ámbito y N personas de D con atención efectiva del mismo caso activo en el año (individual o grupal asistio=1); N/D por 100, N es cantidad, D=0 no aplica; el filtro general de estado no altera D.",
+    "columns": {
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "estado": "Estado vigente ACTIVO o CERRADO.",
+      "fecha_apertura": "fecha apertura registrado para caso_ai.",
+      "abierto_en": "abierto en registrado para caso_ai.",
+      "abierto_por": "abierto por registrado para caso_ai.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "consecutivo_origen": "consecutivo origen registrado para caso_ai.",
+      "valoracion_vigente_id": "Valoración vigente del caso; usar esta FK para prioridad vigente, sin mezclar historia.",
+      "plan_vigente_id": "Plan de abordaje vigente del caso, no todas las versiones históricas.",
+      "cierre_caso_id": "Referencia a SIA_CENCINAI.dbo.caso_cierre.caso_id; respetar todos los pares de la restricción si es compuesta.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Casos por establecimiento, sexo, edad cumplida al consultar, prioridad vigente o estado vigente; cobertura provisional anual de personas con su caso activo actual."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js",
+      "apps/api/src/modules/proceso-interdisciplinario/reglas-prioridad.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_cierre": {
+    "description": "Cierre de un caso y motivo histórico; CIERRE_SATISFACTORIO, TRASLADO y OTRO son categorías distintas. Fecha de cierre para el periodo; traslado conserva destino y no equivale a cierre satisfactorio.",
+    "columns": {
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "motivo_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "motivo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "motivo_codigo": "Código de motivo registrado; cierre satisfactorio, traslado y otro son categorías distintas.",
+      "motivo_requiere_texto": "Marca si el motivo registrado exige explicación textual.",
+      "explicacion": "Explicación profesional del cierre, especialmente motivo Otro; contenido potencialmente sensible.",
+      "fecha_cierre": "Fecha funcional de cierre; delimita el periodo de reportería de cierres.",
+      "responsable_usuario": "responsable usuario registrado para caso_cierre.",
+      "registrado_en": "registrado en registrado para caso_cierre.",
+      "historial_id": "Referencia a SIA_CENCINAI.dbo.caso_estado_historial.historial_id; respetar todos los pares de la restricción si es compuesta.",
+      "historial_estado": "Referencia a SIA_CENCINAI.dbo.caso_estado_historial.estado; respetar todos los pares de la restricción si es compuesta.",
+      "destino_establecimiento_id": "destino establecimiento id registrado para caso_cierre.",
+      "destino_oficina_local_id": "destino oficina local id registrado para caso_cierre.",
+      "destino_region_id": "destino region id registrado para caso_cierre.",
+      "destino_nombre": "destino nombre registrado para caso_cierre."
+    },
+    "examples": [
+      "Distribución anual de motivos de cierre por fecha_cierre; palabras frecuentes en explicaciones de motivo OTRO."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_estado_historial": {
+    "description": "Cronología de estados y cambios del caso con fecha y responsable; no confundir con estado actual en caso_ai.",
+    "columns": {
+      "historial_id": "Componente de clave primaria de caso_estado_historial.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "estado": "Estado registrado en el contexto de esta entidad.",
+      "ocurrido_en": "Momento de registro del evento; en programación delimita la fecha de cancelación.",
+      "usuario": "usuario registrado para caso_estado_historial.",
+      "motivo_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "motivo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Evolución de estados de casos por fecha de cambio."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_lista_establecimiento": {
+    "description": "Vista de listado de casos por establecimiento y ámbito con prioridad y estado vigentes, fechas de apertura y cierre. No representa personas únicas ni una serie histórica de estados.",
+    "columns": {
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "estado": "Estado vigente ACTIVO o CERRADO.",
+      "prioridad_codigo": "Prioridad A.I. resultante de RN-009: ALTO, MODERADO o BAJO; no seleccionada manualmente.",
+      "fecha_apertura": "fecha apertura registrado para caso_lista_establecimiento.",
+      "fecha_cierre": "Fecha funcional de cierre; delimita el periodo de reportería de cierres."
+    },
+    "examples": [
+      "Casos activos por establecimiento y prioridad actual."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_plan": {
+    "description": "Versiones del plan de abordaje de un caso. El vigente se identifica por es_vigente y el enlace plan_vigente_id desde caso_ai; versiones anteriores conservan evolución. Frecuencia expresa periodicidad planificada, no atención efectuada.",
+    "columns": {
+      "plan_id": "Componente de clave primaria de caso_plan.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "numero_version": "numero version registrado para caso_plan.",
+      "es_vigente": "Indica versión funcional vigente dentro de su contexto.",
+      "frecuencia_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "frecuencia_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "responsable_usuario": "responsable usuario registrado para caso_plan.",
+      "fecha_plan": "fecha plan registrado para caso_plan.",
+      "registrado_en": "registrado en registrado para caso_plan.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Planes vigentes y número de versiones históricas por caso."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_plan_disciplina": {
+    "description": "Disciplinas previstas en una versión concreta del plan; no acredita realización de una atención.",
+    "columns": {
+      "plan_id": "Componente de clave primaria de caso_plan_disciplina.",
+      "disciplina_item_id": "Componente de clave primaria de caso_plan_disciplina.",
+      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Disciplinas de planes vigentes."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_plan_estrategia": {
+    "description": "Estrategias de abordaje de una versión concreta del plan, incluida especificación de otra estrategia.",
+    "columns": {
+      "plan_id": "Componente de clave primaria de caso_plan_estrategia.",
+      "estrategia_item_id": "Componente de clave primaria de caso_plan_estrategia.",
+      "estrategia_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "estrategia_otra_texto": "estrategia otra texto registrado para caso_plan_estrategia."
+    },
+    "examples": [
+      "Estrategias previstas en los planes vigentes por frecuencia."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.caso_plan_proposito": {
+    "description": "Propósitos ordenados del plan por versión; texto profesional, no indicador de cumplimiento.",
+    "columns": {
+      "proposito_id": "Componente de clave primaria de caso_plan_proposito.",
+      "plan_id": "Referencia a SIA_CENCINAI.dbo.caso_plan.plan_id; respetar todos los pares de la restricción si es compuesta.",
+      "orden": "orden registrado para caso_plan_proposito.",
+      "texto": "texto registrado para caso_plan_proposito."
+    },
+    "examples": [
+      "Cantidad de propósitos por versión de plan."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_codigo_region_referencia": {
+    "description": "Tabla auxiliar de códigos regionales para consecutivos de referencia; no es directorio territorial general.",
+    "columns": {
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "codigo": "codigo registrado para cat_codigo_region_referencia."
+    },
+    "examples": [],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/references/"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Auxiliar de consecutivos, no fuente territorial ni hecho analítico."
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_categoria": {
+    "description": "Categorías de una versión del instrumento de valoración, eje y ámbito, obligatoriedad y orden.",
+    "columns": {
+      "categoria_id": "Componente de clave primaria de cat_instrumento_categoria.",
+      "instrumento_version_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_version.instrumento_version_id; respetar todos los pares de la restricción si es compuesta.",
+      "eje": "eje registrado para cat_instrumento_categoria.",
+      "ambito": "ambito registrado para cat_instrumento_categoria.",
+      "es_requerida": "es requerida registrado para cat_instrumento_categoria.",
+      "orden": "orden registrado para cat_instrumento_categoria."
+    },
+    "examples": [
+      "Categorías obligatorias del instrumento vigente."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_factor": {
+    "description": "Factores asociados a categorías del instrumento; especifica si admite texto abierto y vigencia del ítem. No es selección de factores de una persona.",
+    "columns": {
+      "factor_id": "Componente de clave primaria de cat_instrumento_factor.",
+      "categoria_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_categoria.categoria_id; respetar todos los pares de la restricción si es compuesta.",
+      "codigo": "codigo registrado para cat_instrumento_factor.",
+      "etiqueta": "etiqueta registrado para cat_instrumento_factor.",
+      "es_abierto": "es abierto registrado para cat_instrumento_factor.",
+      "orden": "orden registrado para cat_instrumento_factor.",
+      "activo": "activo registrado para cat_instrumento_factor."
+    },
+    "examples": [
+      "Factores disponibles por categoría de instrumento."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_version": {
+    "description": "Versiones del instrumento empleado en valoraciones; conservar versión histórica para interpretar factores o categorías registradas.",
+    "columns": {
+      "instrumento_version_id": "Componente de clave primaria de cat_instrumento_version.",
+      "numero_version": "numero version registrado para cat_instrumento_version.",
+      "vigente": "vigente registrado para cat_instrumento_version.",
+      "vigente_desde": "vigente desde registrado para cat_instrumento_version."
+    },
+    "examples": [
+      "Versiones vigentes e históricas del instrumento."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_item": {
+    "description": "Elementos de catálogos institucionales versionados, con código, etiqueta y estado activo. Identidad y código de catálogo forman referencias compuestas en múltiples entidades; conservar ambos pares al unir. No limitar automáticamente a los activos para interpretar historia.",
+    "columns": {
+      "cat_item_id": "Componente de clave primaria de cat_item.",
+      "cat_version_id": "Referencia a SIA_CENCINAI.dbo.cat_version.cat_version_id; respetar todos los pares de la restricción si es compuesta.",
+      "codigo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_version.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "codigo": "codigo registrado para cat_item.",
+      "etiqueta": "etiqueta registrado para cat_item.",
+      "orden": "orden registrado para cat_item.",
+      "requiere_texto": "requiere texto registrado para cat_item.",
+      "ambito": "ambito registrado para cat_item.",
+      "activo": "activo registrado para cat_item."
+    },
+    "examples": [
+      "Etiquetas de motivos, disciplinas, estrategias y frecuencias registradas."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_matriz_prioridad": {
+    "description": "Matriz versionada RN-009: riesgo ALTO y protección BAJA o MODERADA da ALTO; ALTO y ALTA da MODERADO; MODERADO y BAJA da ALTO; MODERADO y MODERADA o ALTA da MODERADO; BAJO y BAJA da MODERADO; BAJO y MODERADA o ALTA da BAJO. No inferir prioridad de cantidad de factores ni elegirla manualmente.",
+    "columns": {
+      "matriz_version_id": "Componente de clave primaria de cat_matriz_prioridad.",
+      "codigo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_version.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "riesgo_codigo": "Nivel de riesgo definido profesionalmente: ALTO, MODERADO o BAJO.",
+      "proteccion_codigo": "Nivel de protección definido profesionalmente: ALTA, MODERADA o BAJA.",
+      "prioridad_codigo": "Prioridad A.I. resultante de RN-009: ALTO, MODERADO o BAJO; no seleccionada manualmente."
+    },
+    "examples": [
+      "Ver combinaciones de riesgo, protección y prioridad según versión de matriz."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "apps/api/src/modules/proceso-interdisciplinario/reglas-prioridad.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.cat_version": {
+    "description": "Versiones de catálogos, vigencia y fecha desde la que aplican. Los catálogos se mantienen de modo controlado sin sobrescribir el significado histórico.",
+    "columns": {
+      "cat_version_id": "Componente de clave primaria de cat_version.",
+      "codigo_catalogo": "Código del catálogo de codigo; conservarlo junto al identificador del ítem.",
+      "numero_version": "numero version registrado para cat_version.",
+      "vigente": "vigente registrado para cat_version.",
+      "vigente_desde": "vigente desde registrado para cat_version."
+    },
+    "examples": [
+      "Versiones históricas de catálogos por código."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.doc_coordinacion": {
+    "description": "Registro y trazabilidad de coordinaciones interinstitucionales de un caso: gestiones, referencias y contra-referencias, institución, profesional, fecha, motivo, estado y observaciones. Admite catálogo o texto libre. No realiza envíos ni integración externa.",
+    "columns": {
+      "coordinacion_id": "Componente de clave primaria de doc_coordinacion.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "institucion_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "institucion_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "institucion_texto": "institucion texto registrado para doc_coordinacion.",
+      "profesional_responsable": "profesional responsable registrado para doc_coordinacion.",
+      "digitador_usuario": "digitador usuario registrado para doc_coordinacion.",
+      "motivo": "motivo registrado para doc_coordinacion.",
+      "fecha_coordinacion": "fecha coordinacion registrado para doc_coordinacion.",
+      "estado_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "estado_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "estado_texto": "estado texto registrado para doc_coordinacion.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente.",
+      "modalidad_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "modalidad_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "observaciones": "observaciones registrado para doc_coordinacion."
+    },
+    "examples": [
+      "Coordinaciones por institución, fecha y estado."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.doc_coordinacion_evento": {
+    "description": "Histórico de cambios de estado de una coordinación interinstitucional, con momento y usuario; no equivale al estado vigente.",
+    "columns": {
+      "evento_id": "Componente de clave primaria de doc_coordinacion_evento.",
+      "coordinacion_id": "Referencia a SIA_CENCINAI.dbo.doc_coordinacion.coordinacion_id; respetar todos los pares de la restricción si es compuesta.",
+      "estado_texto": "estado texto registrado para doc_coordinacion_evento.",
+      "estado_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "estado_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "usuario": "usuario registrado para doc_coordinacion_evento.",
+      "ocurrido_en": "Momento de registro del evento; en programación delimita la fecha de cancelación."
+    },
+    "examples": [
+      "Cambios de estado de las coordinaciones a lo largo del tiempo."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.doc_documento": {
+    "description": "Metadatos de documentos asociados al expediente. Almacenamiento y hash SHA-256 controlan duplicados de contenido; no implica una atención efectiva.",
+    "columns": {
+      "documento_id": "Componente de clave primaria de doc_documento.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "tipo_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "tipo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "tipo_texto": "tipo texto registrado para doc_documento.",
+      "fecha_documento": "fecha documento registrado para doc_documento.",
+      "responsable_usuario": "responsable usuario registrado para doc_documento.",
+      "nombre_original": "nombre original registrado para doc_documento.",
+      "clave_almacen": "clave almacen registrado para doc_documento.",
+      "tamano_bytes": "tamano bytes registrado para doc_documento.",
+      "creado_en": "creado en registrado para doc_documento.",
+      "hash_sha256": "Huella de contenido del documento para detectar duplicados.",
+      "tipo_contenido": "tipo contenido registrado para doc_documento."
+    },
+    "examples": [
+      "Cantidad de documentos asociados a casos por tipo y fecha de documento."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.doc_reporte_caso": {
+    "description": "Registro histórico de reportes de expediente; instantánea para reproducibilidad. HU-030 retirada por redundancia, se conserva persistencia histórica; generar reporte no cierra caso. No reconstruir instantáneas ausentes desde datos actuales.",
+    "columns": {
+      "reporte_id": "Componente de clave primaria de doc_reporte_caso.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "tipo_proposito": "tipo proposito registrado para doc_reporte_caso.",
+      "fecha_reporte": "fecha reporte registrado para doc_reporte_caso.",
+      "responsable_usuario": "responsable usuario registrado para doc_reporte_caso.",
+      "motivo": "motivo registrado para doc_reporte_caso.",
+      "creado_en": "creado en registrado para doc_reporte_caso.",
+      "instantanea_json": "Instantánea histórica del expediente para reproducir el reporte; ausencia no autoriza reconstruirlo desde el estado actual."
+    },
+    "examples": [],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/ciclo-caso/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Persistencia histórica documental de HU-030 retirada, no fuente de reportería operativa vigente."
+  },
+  "SIA_CENCINAI.dbo.inf_agregado": {
+    "description": "Valores agregados de una visualización guardada de informe; representa un corte pasado, no hechos asistenciales ni población actual.",
+    "columns": {
+      "agregado_id": "Componente de clave primaria de inf_agregado.",
+      "visualizacion_id": "Referencia a SIA_CENCINAI.dbo.inf_visualizacion.visualizacion_id; respetar todos los pares de la restricción si es compuesta.",
+      "orden": "orden registrado para inf_agregado.",
+      "etiqueta": "etiqueta registrado para inf_agregado.",
+      "valor_numerico": "valor numerico registrado para inf_agregado.",
+      "valor_texto": "valor texto registrado para inf_agregado."
+    },
+    "examples": [
+      "Valores de indicadores en informes guardados."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/reporteria/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.inf_informe": {
+    "description": "Metadatos de informes analíticos guardados de cuatro ámbitos; conserva criterios, corte y fecha de generación. No confundir con datos operativos vigentes.",
+    "columns": {
+      "informe_id": "Componente de clave primaria de inf_informe.",
+      "titulo": "titulo registrado para inf_informe.",
+      "responsable_usuario": "responsable usuario registrado para inf_informe.",
+      "rol_codigo": "rol codigo registrado para inf_informe.",
+      "ambito_nivel": "ambito nivel registrado para inf_informe.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "periodo_anio": "periodo anio registrado para inf_informe.",
+      "filtros_resumen": "filtros resumen registrado para inf_informe.",
+      "corte_en": "Momento del corte analítico guardado, distinto de la fecha de generación.",
+      "generado_en": "generado en registrado para inf_informe.",
+      "clave_archivo": "clave archivo registrado para inf_informe."
+    },
+    "examples": [
+      "Informes guardados por ámbito, año o fecha de corte."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/reporteria/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.inf_visualizacion": {
+    "description": "Visualizaciones incluidas en informe analítico guardado: código, orden, filtros, análisis y gráfico. Es un corte histórico, no datos de operaciones.",
+    "columns": {
+      "visualizacion_id": "Componente de clave primaria de inf_visualizacion.",
+      "informe_id": "Referencia a SIA_CENCINAI.dbo.inf_informe.informe_id; respetar todos los pares de la restricción si es compuesta.",
+      "codigo_visualizacion": "codigo visualizacion registrado para inf_visualizacion.",
+      "orden": "orden registrado para inf_visualizacion.",
+      "titulo": "titulo registrado para inf_visualizacion.",
+      "filtros": "filtros registrado para inf_visualizacion.",
+      "analisis": "analisis registrado para inf_visualizacion.",
+      "imagen_png": "Imagen binaria de visualización guardada, no una observación analítica consultable como métrica."
+    },
+    "examples": [
+      "Visualizaciones incluidas en informes por código."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/reporteria/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.prog_actividad": {
+    "description": "Actividad prevista en agenda, no atención efectiva por sí misma. PROGRAMADA y REPROGRAMADA son pendientes; REALIZADA y CANCELADA terminales. fecha_prevista es original y fecha_vigente la actual. Reprogramar requiere motivo y nueva fecha, no cancela ni realiza.",
+    "columns": {
+      "actividad_id": "Componente de clave primaria de prog_actividad.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "tipo_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "tipo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "titulo": "titulo registrado para prog_actividad.",
+      "fecha_prevista": "Fecha originalmente prevista para la actividad; no cambia por reprogramación.",
+      "fecha_vigente": "Fecha actual de agenda luego de cambios o reprogramación.",
+      "estado": "PROGRAMADA, REPROGRAMADA, REALIZADA o CANCELADA.",
+      "motivo_vigente": "motivo vigente registrado para prog_actividad.",
+      "observaciones": "observaciones registrado para prog_actividad.",
+      "creada_en": "creada en registrado para prog_actividad.",
+      "creada_por": "creada por registrado para prog_actividad.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Actividades pendientes por fecha vigente; distribución por estado sin contar como atenciones efectivas."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/programacion/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.prog_cambio": {
+    "description": "Historial de transiciones de programación, fecha anterior/nueva y motivo. RN-015: reprogramación conserva trazabilidad; motivos de cancelación del periodo se cuentan por fecha del evento de cancelación, no fecha vigente de actividad.",
+    "columns": {
+      "cambio_id": "Componente de clave primaria de prog_cambio.",
+      "actividad_id": "Referencia a SIA_CENCINAI.dbo.prog_actividad.actividad_id; respetar todos los pares de la restricción si es compuesta.",
+      "numero": "numero registrado para prog_cambio.",
+      "estado_anterior": "Estado inmediatamente anterior al cambio.",
+      "estado_nuevo": "Estado resultante del evento de cambio; CANCELADA corresponde a cancelación.",
+      "fecha_anterior": "fecha anterior registrado para prog_cambio.",
+      "fecha_nueva": "fecha nueva registrado para prog_cambio.",
+      "motivo": "motivo registrado para prog_cambio.",
+      "usuario": "usuario registrado para prog_cambio.",
+      "ocurrido_en": "Momento de registro del evento; en programación delimita la fecha de cancelación."
+    },
+    "examples": [
+      "Principales motivos de cancelación por fecha ocurrido_en y estado_nuevo CANCELADA."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/programacion/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.prog_persona": {
+    "description": "Personas y casos asociados a programación. Una vinculación prevista no acredita asistencia o atención efectivamente realizada.",
+    "columns": {
+      "actividad_id": "Componente de clave primaria de prog_persona.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona."
+    },
+    "examples": [
+      "Personas distintas programadas por actividad, sin interpretar como atendidas."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/programacion/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ref_contexto": {
+    "description": "Instantánea contextual al registrar una referencia: edad informada, persona encargada, contacto, servicios y territorio descriptivo. No es el dato institucional actual de SIDINACC; conservar el contexto histórico.",
+    "columns": {
+      "referencia_id": "Componente de clave primaria de ref_contexto.",
+      "encargado_nombre": "encargado nombre registrado para ref_contexto.",
+      "relacion_encargado": "relacion encargado registrado para ref_contexto.",
+      "contacto": "contacto registrado para ref_contexto.",
+      "direccion": "direccion registrado para ref_contexto.",
+      "servicios_texto": "servicios texto registrado para ref_contexto.",
+      "region_nombre": "region nombre registrado para ref_contexto.",
+      "oficina_local_nombre": "oficina local nombre registrado para ref_contexto.",
+      "establecimiento_nombre": "establecimiento nombre registrado para ref_contexto.",
+      "edad_anios": "Edad informada en el contexto de la referencia; no equivale a edad cumplida actual de reportería.",
+      "fecha_nacimiento_informada": "Fecha de nacimiento informada en el contexto histórico de la referencia; no sustituye el dato institucional vigente."
+    },
+    "examples": [
+      "Edad informada en referencias históricas, diferenciada de edad actual al consultar."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/references/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ref_impresion": {
+    "description": "Registro técnico de impresión de una referencia con usuario y fecha; imprimir no crea otra referencia.",
+    "columns": {
+      "impresion_id": "Componente de clave primaria de ref_impresion.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "usuario": "usuario registrado para ref_impresion.",
+      "impresa_en": "impresa en registrado para ref_impresion."
+    },
+    "examples": [],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/references/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Traza de impresión; no constituye referencia formal nueva."
+  },
+  "SIA_CENCINAI.dbo.ref_motivo": {
+    "description": "Motivos asociados a referencia formal con posible especificación; puede haber múltiples motivos por referencia. El análisis anual usa fecha_referencia de referencia y no fecha técnica.",
+    "columns": {
+      "motivo_id": "Componente de clave primaria de ref_motivo.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "cat_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "motivo_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "especificacion": "especificacion registrado para ref_motivo."
+    },
+    "examples": [
+      "Principales menciones de motivos de referencia en el año."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/references/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ref_posible": {
+    "description": "Alerta o sugerencia de posible referencia detectada, independiente de referencia formal y caso. PENDIENTE señala sugerencia pendiente; un caso activo impide nueva sugerencia, pero antecedentes cerrados no bloquean permanentemente. Prevención de evento repetido, sugerencia equivalente pendiente y referencia PENDIENTE_REVISION de la misma persona y establecimiento. Fuentes y equivalencias productivas pendientes UTIC.",
+    "columns": {
+      "posible_id": "Componente de clave primaria de ref_posible.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "criterio_codigo": "criterio codigo registrado para ref_posible.",
+      "fecha_deteccion": "fecha deteccion registrado para ref_posible.",
+      "id_externo": "id externo registrado para ref_posible.",
+      "sistema_origen": "sistema origen registrado para ref_posible.",
+      "estado": "Estado de la sugerencia, PENDIENTE para revisión; no es estado del caso.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Posibles referencias pendientes por establecimiento o criterio detectado, sin sumarlas a referencias formales."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/posibles-referencias/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ref_referencia": {
+    "description": "Referencia formal a Atención Interdisciplinaria, distinta de sugerencia y caso. Estados PENDIENTE_REVISION, ADMITIDA_AI y NO_REQUIERE_AI. Una resolución profesional determina ingreso; no asumir que cada referencia implica caso. Fecha funcional fecha_referencia, distinta de creación y envío. Consecutivo registrado manualmente.",
+    "columns": {
+      "referencia_id": "Componente de clave primaria de ref_referencia.",
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "estado": "PENDIENTE_REVISION, ADMITIDA_AI o NO_REQUIERE_AI.",
+      "fecha_referencia": "Fecha funcional de la referencia; delimita el periodo de motivos y referencias.",
+      "via_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "via_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "origen_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "origen_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+      "responsable_usuario": "responsable usuario registrado para ref_referencia.",
+      "acciones_previas": "acciones previas registrado para ref_referencia.",
+      "resultados_previos": "resultados previos registrado para ref_referencia.",
+      "informacion_complementaria": "informacion complementaria registrado para ref_referencia.",
+      "origen_captura": "origen captura registrado para ref_referencia.",
+      "plantilla_version": "plantilla version registrado para ref_referencia.",
+      "consecutivo": "consecutivo registrado para ref_referencia.",
+      "establecimiento_id": "Identificador de establecimiento del ámbito operativo registrado.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "region_id": "Identificador de región del ámbito operativo registrado.",
+      "enviada_en": "enviada en registrado para ref_referencia.",
+      "enviada_por": "enviada por registrado para ref_referencia.",
+      "creada_en": "creada en registrado para ref_referencia.",
+      "creada_por": "creada por registrado para ref_referencia.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Referencias formales por estado, establecimiento y fecha funcional."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/references/",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.schema_migracion": {
+    "description": "Control técnico del esquema y migraciones aplicadas.",
+    "columns": {
+      "schema_migracion_id": "Componente de clave primaria de schema_migracion.",
+      "codigo": "codigo registrado para schema_migracion.",
+      "orden": "orden registrado para schema_migracion.",
+      "estado": "Estado registrado en el contexto de esta entidad.",
+      "aplicada_en": "aplicada en registrado para schema_migracion."
+    },
+    "examples": [],
+    "evidence": [
+      "services/agente-sql-cencinai/artifacts/multibase/catalog_raw.json"
+    ],
+    "recovery_active": false,
+    "exclusion_reason": "Control técnico de versiones de esquema."
+  },
+  "SIA_CENCINAI.dbo.ses_disciplina": {
+    "description": "Disciplinas participantes de una sesión interdisciplinaria; no equivale a disciplina de atención individual ni plan.",
+    "columns": {
+      "sesion_id": "Componente de clave primaria de ses_disciplina.",
+      "disciplina_item_id": "Componente de clave primaria de ses_disciplina.",
+      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Sesiones por disciplina participante."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_resolucion": {
+    "description": "Decisión profesional sobre referencia y valoración, con justificación y fecha; no sustituye juicio profesional ni abre automáticamente caso por mera existencia de referencia.",
+    "columns": {
+      "resolucion_id": "Componente de clave primaria de ses_resolucion.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "sesion_id": "Referencia a SIA_CENCINAI.dbo.ses_sesion.sesion_id; respetar todos los pares de la restricción si es compuesta.",
+      "valoracion_id": "Referencia a SIA_CENCINAI.dbo.ses_valoracion.valoracion_id; respetar todos los pares de la restricción si es compuesta.",
+      "decision": "decision registrado para ses_resolucion.",
+      "justificacion": "justificacion registrado para ses_resolucion.",
+      "responsable_usuario": "responsable usuario registrado para ses_resolucion.",
+      "fecha_decision": "fecha decision registrado para ses_resolucion.",
+      "registrada_en": "registrada en registrado para ses_resolucion."
+    },
+    "examples": [
+      "Resoluciones por decisión profesional y fecha."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_sesion": {
+    "description": "Sesión interdisciplinaria de oficina local, con fecha, horario y lugar; puede tratar varias situaciones y no equivale a una atención efectiva de cada persona.",
+    "columns": {
+      "sesion_id": "Componente de clave primaria de ses_sesion.",
+      "oficina_local_id": "Identificador de oficina local del ámbito operativo registrado.",
+      "fecha": "fecha registrado para ses_sesion.",
+      "hora_inicio": "hora inicio registrado para ses_sesion.",
+      "hora_fin": "hora fin registrado para ses_sesion.",
+      "lugar": "lugar registrado para ses_sesion.",
+      "creada_en": "creada en registrado para ses_sesion.",
+      "creada_por": "creada por registrado para ses_sesion.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Sesiones interdisciplinarias por oficina y fecha."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_situacion": {
+    "description": "Situación abordada en sesión vinculada a referencia o caso; permite valoración inicial y revaloración de caso activo sin nueva apertura.",
+    "columns": {
+      "situacion_id": "Componente de clave primaria de ses_situacion.",
+      "sesion_id": "Referencia a SIA_CENCINAI.dbo.ses_sesion.sesion_id; respetar todos los pares de la restricción si es compuesta.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona."
+    },
+    "examples": [
+      "Situaciones tratadas por sesión; revaloraciones asociadas a caso."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion": {
+    "description": "Valoración profesional versionada asociada a situación, referencia y/o caso. Riesgo y protección los define el equipo; prioridad calculada exclusivamente por RN-009. Conservar matriz e instrumento y prioridades históricas; para prioridad vigente usar caso_ai.valoracion_vigente_id. Confirmada no se sobrescribe; nuevas valoraciones conservan evolución.",
+    "columns": {
+      "valoracion_id": "Componente de clave primaria de ses_valoracion.",
+      "situacion_id": "Referencia a SIA_CENCINAI.dbo.ses_situacion.situacion_id; respetar todos los pares de la restricción si es compuesta.",
+      "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
+      "referencia_id": "Referencia a SIA_CENCINAI.dbo.ref_referencia.referencia_id; respetar todos los pares de la restricción si es compuesta.",
+      "instrumento_version_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_version.instrumento_version_id; respetar todos los pares de la restricción si es compuesta.",
+      "numero": "numero registrado para ses_valoracion.",
+      "es_vigente": "Indica versión funcional vigente dentro de su contexto.",
+      "matriz_version_id": "Referencia a SIA_CENCINAI.dbo.cat_matriz_prioridad.matriz_version_id; respetar todos los pares de la restricción si es compuesta.",
+      "riesgo_codigo": "Nivel de riesgo definido profesionalmente: ALTO, MODERADO o BAJO.",
+      "proteccion_codigo": "Nivel de protección definido profesionalmente: ALTA, MODERADA o BAJA.",
+      "prioridad_codigo": "Prioridad A.I. resultante de RN-009: ALTO, MODERADO o BAJO; no seleccionada manualmente.",
+      "responsable_usuario": "responsable usuario registrado para ses_valoracion.",
+      "fecha_valoracion": "fecha valoracion registrado para ses_valoracion.",
+      "confirmada_en": "confirmada en registrado para ses_valoracion.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Distribución de prioridad vigente; evolución histórica de prioridades por número de valoración y fecha."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/",
+      "apps/api/src/modules/proceso-interdisciplinario/reglas-prioridad.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion_categoria": {
+    "description": "Respuesta a categoría del instrumento en una valoración concreta, preserva versión y categoría. No confundir con catálogo de categorías disponibles.",
+    "columns": {
+      "valoracion_id": "Componente de clave primaria de ses_valoracion_categoria.",
+      "categoria_id": "Componente de clave primaria de ses_valoracion_categoria.",
+      "respuesta": "respuesta registrado para ses_valoracion_categoria.",
+      "instrumento_version_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_categoria.instrumento_version_id; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Respuestas registradas por categoría de valoración."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion_factor": {
+    "description": "Factores seleccionados en valoración profesional con especificación de factor abierto; no calcular prioridad por conteo de factores.",
+    "columns": {
+      "valoracion_factor_id": "Componente de clave primaria de ses_valoracion_factor.",
+      "valoracion_id": "Referencia a SIA_CENCINAI.dbo.ses_valoracion_categoria.valoracion_id; respetar todos los pares de la restricción si es compuesta.",
+      "categoria_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_factor.categoria_id; respetar todos los pares de la restricción si es compuesta.",
+      "factor_id": "Referencia a SIA_CENCINAI.dbo.cat_instrumento_factor.factor_id; respetar todos los pares de la restricción si es compuesta.",
+      "especificacion": "especificacion registrado para ses_valoracion_factor.",
+      "respuesta_enlace": "Referencia a SIA_CENCINAI.dbo.ses_valoracion_categoria.respuesta; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Frecuencia de factores seleccionados por categoría, diferenciando versiones."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/proceso-interdisciplinario/"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.vinculo_persona": {
+    "description": "Vínculo operativo a identificador institucional de persona PER_idPersona de SIDINACC, no maestro demográfico. Una persona puede tener varias referencias y casos históricos. Obtener sexo, edad actual y demás datos institucionales desde el maestro, no desde el vínculo.",
+    "columns": {
+      "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
+      "primera_operacion_en": "Momento de primera operación SIA de la persona vinculada.",
+      "fila_version": "Versión técnica de fila para control de concurrencia; no es una versión funcional del expediente."
+    },
+    "examples": [
+      "Personas únicas vinculadas a operaciones SIA, distintas de cantidad de casos."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/institutional/"
+    ],
+    "recovery_active": true
+  }
+}

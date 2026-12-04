@@ -1,0 +1,5215 @@
+{
+  "status": "STATIC_DDL_EXPECTED_NOT_LIVE",
+  "sources": [
+    "database/sia-cencinai/migrations/*.sql",
+    "database/sidinacc-local/010_schema_core.sql"
+  ],
+  "tables": {
+    "SIA_CENCINAI.dbo.schema_migracion": {
+      "database": "SIA_CENCINAI",
+      "source": "001_database_prerequisites.sql",
+      "columns": {
+        "schema_migracion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "001_database_prerequisites.sql"
+        },
+        "codigo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "001_database_prerequisites.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "001_database_prerequisites.sql"
+        },
+        "estado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "001_database_prerequisites.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "aplicada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "001_database_prerequisites.sql"
+        }
+      },
+      "primary_key": [
+        "schema_migracion_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": [
+        [
+          "codigo"
+        ],
+        [
+          "orden"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.vinculo_persona": {
+      "database": "SIA_CENCINAI",
+      "source": "010_core_schema.sql",
+      "columns": {
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_core_schema.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "primera_operacion_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_core_schema.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "010_core_schema.sql"
+        }
+      },
+      "primary_key": [
+        "per_id_persona"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.cat_version": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "cat_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "codigo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "numero_version": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "vigente": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "vigente_desde": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        }
+      },
+      "primary_key": [
+        "cat_version_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": [
+        [
+          "codigo_catalogo",
+          "numero_version"
+        ],
+        [
+          "cat_version_id",
+          "codigo_catalogo"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_item": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "cat_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "cat_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "codigo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "codigo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "etiqueta": {
+          "type": "nvarchar(300)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "requiere_texto": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "ambito": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "activo": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        }
+      },
+      "primary_key": [
+        "cat_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_cat_item_version",
+          "columns": [
+            "cat_version_id",
+            "codigo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_version",
+          "target_columns": [
+            "cat_version_id",
+            "codigo_catalogo"
+          ],
+          "source": "020_catalogs_and_configuration.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "cat_version_id",
+          "codigo"
+        ],
+        [
+          "cat_item_id",
+          "codigo_catalogo"
+        ],
+        [
+          "cat_item_id",
+          "codigo_catalogo",
+          "codigo",
+          "requiere_texto"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_matriz_prioridad": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "matriz_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "codigo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "riesgo_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "proteccion_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "prioridad_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "matriz_version_id",
+        "riesgo_codigo",
+        "proteccion_codigo"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_cat_matriz_prioridad_version",
+          "columns": [
+            "matriz_version_id",
+            "codigo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_version",
+          "target_columns": [
+            "cat_version_id",
+            "codigo_catalogo"
+          ],
+          "source": "020_catalogs_and_configuration.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "matriz_version_id",
+          "riesgo_codigo",
+          "proteccion_codigo",
+          "prioridad_codigo"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_instrumento_version": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "instrumento_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "numero_version": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "vigente": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "vigente_desde": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        }
+      },
+      "primary_key": [
+        "instrumento_version_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": [
+        [
+          "numero_version"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_instrumento_categoria": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "categoria_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "instrumento_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "eje": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ambito": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "es_requerida": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        }
+      },
+      "primary_key": [
+        "categoria_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_cat_instrumento_categoria_version",
+          "columns": [
+            "instrumento_version_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_instrumento_version",
+          "target_columns": [
+            "instrumento_version_id"
+          ],
+          "source": "020_catalogs_and_configuration.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "instrumento_version_id",
+          "eje",
+          "ambito"
+        ],
+        [
+          "categoria_id",
+          "instrumento_version_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_instrumento_factor": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "factor_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "categoria_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "codigo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "etiqueta": {
+          "type": "nvarchar(300)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "es_abierto": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "activo": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        }
+      },
+      "primary_key": [
+        "factor_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_cat_instrumento_factor_categoria",
+          "columns": [
+            "categoria_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_instrumento_categoria",
+          "target_columns": [
+            "categoria_id"
+          ],
+          "source": "020_catalogs_and_configuration.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "categoria_id",
+          "codigo"
+        ],
+        [
+          "factor_id",
+          "categoria_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.cat_codigo_region_referencia": {
+      "database": "SIA_CENCINAI",
+      "source": "020_catalogs_and_configuration.sql",
+      "columns": {
+        "region_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql"
+        },
+        "codigo": {
+          "type": "nvarchar(2)",
+          "nullable": false,
+          "identity": false,
+          "source": "020_catalogs_and_configuration.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "region_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": [
+        [
+          "codigo"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ref_referencia": {
+      "database": "SIA_CENCINAI",
+      "source": "030_references.sql",
+      "columns": {
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "030_references.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estado": {
+          "type": "nvarchar(30)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_referencia": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "via_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "via_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "origen_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "origen_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "acciones_previas": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "resultados_previos": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "informacion_complementaria": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "origen_captura": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "plantilla_version": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "consecutivo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "region_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "enviada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "enviada_por": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "creada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "creada_por": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        }
+      },
+      "primary_key": [
+        "referencia_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ref_referencia_vinculo",
+          "columns": [
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.vinculo_persona",
+          "target_columns": [
+            "per_id_persona"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ref_referencia_via",
+          "columns": [
+            "via_item_id",
+            "via_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ref_referencia_origen",
+          "columns": [
+            "origen_item_id",
+            "origen_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ref_contexto": {
+      "database": "SIA_CENCINAI",
+      "source": "030_references.sql",
+      "columns": {
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "encargado_nombre": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "relacion_encargado": {
+          "type": "nvarchar(80)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "contacto": {
+          "type": "nvarchar(80)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "direccion": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "servicios_texto": {
+          "type": "nvarchar(500)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "region_nombre": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "oficina_local_nombre": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "establecimiento_nombre": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "edad_anios": {
+          "type": "smallint",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "fecha_nacimiento_informada": {
+          "type": "date",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql"
+        }
+      },
+      "primary_key": [
+        "referencia_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ref_contexto_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ref_motivo": {
+      "database": "SIA_CENCINAI",
+      "source": "030_references.sql",
+      "columns": {
+        "motivo_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "030_references.sql"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "cat_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "motivo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "especificacion": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "motivo_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ref_motivo_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ref_motivo_item",
+          "columns": [
+            "cat_item_id",
+            "motivo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "referencia_id",
+          "cat_item_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ref_impresion": {
+      "database": "SIA_CENCINAI",
+      "source": "030_references.sql",
+      "columns": {
+        "impresion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "030_references.sql"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "impresa_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        }
+      },
+      "primary_key": [
+        "impresion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ref_impresion_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ref_posible": {
+      "database": "SIA_CENCINAI",
+      "source": "030_references.sql",
+      "columns": {
+        "posible_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "030_references.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "region_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "criterio_codigo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_deteccion": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "id_externo": {
+          "type": "nvarchar(80)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "sistema_origen": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estado": {
+          "type": "nvarchar(30)",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "030_references.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "030_references.sql"
+        }
+      },
+      "primary_key": [
+        "posible_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ref_posible_vinculo",
+          "columns": [
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.vinculo_persona",
+          "target_columns": [
+            "per_id_persona"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ref_posible_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "030_references.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ses_sesion": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "sesion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "fecha": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "hora_inicio": {
+          "type": "time(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "hora_fin": {
+          "type": "time(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "lugar": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "creada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "creada_por": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        }
+      },
+      "primary_key": [
+        "sesion_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ses_disciplina": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "sesion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "disciplina_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "disciplina_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "sesion_id",
+        "disciplina_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_disciplina_sesion",
+          "columns": [
+            "sesion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_sesion",
+          "target_columns": [
+            "sesion_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_disciplina_item",
+          "columns": [
+            "disciplina_item_id",
+            "disciplina_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ses_situacion": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "situacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "sesion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        }
+      },
+      "primary_key": [
+        "situacion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_situacion_sesion",
+          "columns": [
+            "sesion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_sesion",
+          "target_columns": [
+            "sesion_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_situacion_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_ses_situacion_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "090_constraints_and_indexes.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ses_valoracion": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "valoracion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "situacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "instrumento_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "numero": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "es_vigente": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "matriz_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "riesgo_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "proteccion_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "prioridad_codigo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_valoracion": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "confirmada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        }
+      },
+      "primary_key": [
+        "valoracion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_valoracion_situacion",
+          "columns": [
+            "situacion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_situacion",
+          "target_columns": [
+            "situacion_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_instrumento",
+          "columns": [
+            "instrumento_version_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_instrumento_version",
+          "target_columns": [
+            "instrumento_version_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_matriz",
+          "columns": [
+            "matriz_version_id",
+            "riesgo_codigo",
+            "proteccion_codigo",
+            "prioridad_codigo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_matriz_prioridad",
+          "target_columns": [
+            "matriz_version_id",
+            "riesgo_codigo",
+            "proteccion_codigo",
+            "prioridad_codigo"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "090_constraints_and_indexes.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "valoracion_id",
+          "instrumento_version_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ses_valoracion_categoria": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "valoracion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "categoria_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "respuesta": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "instrumento_version_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        }
+      },
+      "primary_key": [
+        "valoracion_id",
+        "categoria_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_valoracion_categoria_valoracion",
+          "columns": [
+            "valoracion_id",
+            "instrumento_version_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_valoracion",
+          "target_columns": [
+            "valoracion_id",
+            "instrumento_version_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_categoria_categoria",
+          "columns": [
+            "categoria_id",
+            "instrumento_version_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_instrumento_categoria",
+          "target_columns": [
+            "categoria_id",
+            "instrumento_version_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "valoracion_id",
+          "categoria_id",
+          "respuesta"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ses_valoracion_factor": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "valoracion_factor_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "valoracion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "categoria_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "factor_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "especificacion": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "respuesta_enlace": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "valoracion_factor_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_valoracion_factor_respuesta",
+          "columns": [
+            "valoracion_id",
+            "categoria_id",
+            "respuesta_enlace"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_valoracion_categoria",
+          "target_columns": [
+            "valoracion_id",
+            "categoria_id",
+            "respuesta"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_valoracion_factor_factor",
+          "columns": [
+            "factor_id",
+            "categoria_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_instrumento_factor",
+          "target_columns": [
+            "factor_id",
+            "categoria_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "valoracion_id",
+          "factor_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ses_resolucion": {
+      "database": "SIA_CENCINAI",
+      "source": "040_sessions_and_assessments.sql",
+      "columns": {
+        "resolucion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "sesion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "valoracion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "decision": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "justificacion": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_decision": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        },
+        "registrada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "040_sessions_and_assessments.sql"
+        }
+      },
+      "primary_key": [
+        "resolucion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ses_resolucion_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_resolucion_sesion",
+          "columns": [
+            "sesion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_sesion",
+          "target_columns": [
+            "sesion_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ses_resolucion_valoracion",
+          "columns": [
+            "valoracion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_valoracion",
+          "target_columns": [
+            "valoracion_id"
+          ],
+          "source": "040_sessions_and_assessments.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "referencia_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.caso_ai": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "050_cases_and_plans.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "referencia_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "estado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_apertura": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "abierto_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "abierto_por": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "region_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "consecutivo_origen": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "valoracion_vigente_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "plan_vigente_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "cierre_caso_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        }
+      },
+      "primary_key": [
+        "caso_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_ai_vinculo",
+          "columns": [
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.vinculo_persona",
+          "target_columns": [
+            "per_id_persona"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_ai_referencia",
+          "columns": [
+            "referencia_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ref_referencia",
+          "target_columns": [
+            "referencia_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_ai_valoracion_vigente",
+          "columns": [
+            "valoracion_vigente_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ses_valoracion",
+          "target_columns": [
+            "valoracion_id"
+          ],
+          "source": "090_constraints_and_indexes.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_ai_plan_vigente",
+          "columns": [
+            "caso_id",
+            "plan_vigente_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_plan",
+          "target_columns": [
+            "caso_id",
+            "plan_id"
+          ],
+          "source": "090_constraints_and_indexes.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_caso_ai_cierre",
+          "columns": [
+            "cierre_caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_cierre",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "090_constraints_and_indexes.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "referencia_id"
+        ],
+        [
+          "caso_id",
+          "per_id_persona"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.caso_estado_historial": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "historial_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "050_cases_and_plans.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "estado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ocurrido_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "motivo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "historial_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_estado_historial_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_estado_historial_motivo",
+          "columns": [
+            "motivo_item_id",
+            "motivo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "caso_id",
+          "historial_id",
+          "estado"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.caso_cierre": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "motivo_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "motivo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo_codigo": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo_requiere_texto": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "explicacion": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_cierre": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "registrado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "historial_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "historial_estado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "destino_establecimiento_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "destino_oficina_local_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "destino_region_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "destino_nombre": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "caso_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_cierre_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_cierre_motivo",
+          "columns": [
+            "motivo_item_id",
+            "motivo_catalogo",
+            "motivo_codigo",
+            "motivo_requiere_texto"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo",
+            "codigo",
+            "requiere_texto"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_cierre_historial",
+          "columns": [
+            "caso_id",
+            "historial_id",
+            "historial_estado"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_estado_historial",
+          "target_columns": [
+            "caso_id",
+            "historial_id",
+            "estado"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..1",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.caso_plan": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "plan_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "050_cases_and_plans.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "numero_version": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "es_vigente": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "frecuencia_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "frecuencia_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_plan": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "registrado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        }
+      },
+      "primary_key": [
+        "plan_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_plan_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_plan_frecuencia",
+          "columns": [
+            "frecuencia_item_id",
+            "frecuencia_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "caso_id",
+          "numero_version"
+        ],
+        [
+          "caso_id",
+          "plan_id"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.caso_plan_proposito": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "proposito_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "050_cases_and_plans.sql"
+        },
+        "plan_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "texto": {
+          "type": "nvarchar(1000)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "proposito_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_plan_proposito_plan",
+          "columns": [
+            "plan_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_plan",
+          "target_columns": [
+            "plan_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "plan_id",
+          "orden"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.caso_plan_estrategia": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "plan_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "estrategia_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "estrategia_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estrategia_otra_texto": {
+          "type": "nvarchar(300)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "plan_id",
+        "estrategia_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_plan_estrategia_plan",
+          "columns": [
+            "plan_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_plan",
+          "target_columns": [
+            "plan_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_plan_estrategia_item",
+          "columns": [
+            "estrategia_item_id",
+            "estrategia_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.caso_plan_disciplina": {
+      "database": "SIA_CENCINAI",
+      "source": "050_cases_and_plans.sql",
+      "columns": {
+        "plan_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "disciplina_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql"
+        },
+        "disciplina_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "050_cases_and_plans.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "plan_id",
+        "disciplina_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_caso_plan_disciplina_plan",
+          "columns": [
+            "plan_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_plan",
+          "target_columns": [
+            "plan_id"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_caso_plan_disciplina_item",
+          "columns": [
+            "disciplina_item_id",
+            "disciplina_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "050_cases_and_plans.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ate_individual": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "atencion_individual_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_atencion": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "disciplina_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "disciplina_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estrategia_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "estrategia_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "acciones": {
+          "type": "nvarchar(2000)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "recomendaciones": {
+          "type": "nvarchar(2000)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "profesional_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "proxima_accion": {
+          "type": "nvarchar(500)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_proxima": {
+          "type": "date",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "digitador_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "digitada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "estrategia_otra_texto": {
+          "type": "nvarchar(300)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "atencion_individual_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ate_individual_caso",
+          "columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ate_individual_disciplina",
+          "columns": [
+            "disciplina_item_id",
+            "disciplina_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ate_individual_estrategia",
+          "columns": [
+            "estrategia_item_id",
+            "estrategia_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ate_grupal": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "atencion_grupal_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "fecha_atencion": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "tipo_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "tipo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "tema": {
+          "type": "nvarchar(500)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "lugar": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "acciones": {
+          "type": "nvarchar(2000)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "recomendaciones": {
+          "type": "nvarchar(2000)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "digitador_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "digitada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        }
+      },
+      "primary_key": [
+        "atencion_grupal_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ate_grupal_tipo",
+          "columns": [
+            "tipo_item_id",
+            "tipo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ate_grupal_disciplina": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "atencion_grupal_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "disciplina_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "disciplina_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "atencion_grupal_id",
+        "disciplina_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ate_grupal_disciplina_grupal",
+          "columns": [
+            "atencion_grupal_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ate_grupal",
+          "target_columns": [
+            "atencion_grupal_id"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ate_grupal_disciplina_item",
+          "columns": [
+            "disciplina_item_id",
+            "disciplina_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.ate_grupal_profesional": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "profesional_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "atencion_grupal_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "profesional_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "profesional_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ate_grupal_profesional_grupal",
+          "columns": [
+            "atencion_grupal_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ate_grupal",
+          "target_columns": [
+            "atencion_grupal_id"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "atencion_grupal_id",
+          "profesional_usuario"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.ate_grupal_participante": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "participante_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "atencion_grupal_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "asistio": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        }
+      },
+      "primary_key": [
+        "participante_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_ate_grupal_participante_grupal",
+          "columns": [
+            "atencion_grupal_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.ate_grupal",
+          "target_columns": [
+            "atencion_grupal_id"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ate_grupal_participante_vinculo",
+          "columns": [
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.vinculo_persona",
+          "target_columns": [
+            "per_id_persona"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_ate_grupal_participante_caso",
+          "columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "atencion_grupal_id",
+          "per_id_persona"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.prog_actividad": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "actividad_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "region_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "tipo_item_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "tipo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "titulo": {
+          "type": "nvarchar(300)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_prevista": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "fecha_vigente": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "estado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo_vigente": {
+          "type": "nvarchar(500)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "observaciones": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "creada_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "creada_por": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        }
+      },
+      "primary_key": [
+        "actividad_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_prog_actividad_tipo",
+          "columns": [
+            "tipo_item_id",
+            "tipo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.prog_cambio": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "cambio_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "actividad_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "numero": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "estado_anterior": {
+          "type": "nvarchar(20)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estado_nuevo": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_anterior": {
+          "type": "date",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "fecha_nueva": {
+          "type": "date",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "motivo": {
+          "type": "nvarchar(500)",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ocurrido_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        }
+      },
+      "primary_key": [
+        "cambio_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_prog_cambio_actividad",
+          "columns": [
+            "actividad_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.prog_actividad",
+          "target_columns": [
+            "actividad_id"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "actividad_id",
+          "numero"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.prog_persona": {
+      "database": "SIA_CENCINAI",
+      "source": "060_attentions_and_scheduling.sql",
+      "columns": {
+        "actividad_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        },
+        "per_id_persona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "060_attentions_and_scheduling.sql"
+        }
+      },
+      "primary_key": [
+        "actividad_id",
+        "per_id_persona"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_prog_persona_actividad",
+          "columns": [
+            "actividad_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.prog_actividad",
+          "target_columns": [
+            "actividad_id"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_prog_persona_vinculo",
+          "columns": [
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.vinculo_persona",
+          "target_columns": [
+            "per_id_persona"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_prog_persona_caso",
+          "columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id",
+            "per_id_persona"
+          ],
+          "source": "060_attentions_and_scheduling.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.doc_documento": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "documento_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "tipo_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "tipo_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "tipo_texto": {
+          "type": "nvarchar(120)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_documento": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "nombre_original": {
+          "type": "nvarchar(260)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "clave_almacen": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "tamano_bytes": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "creado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "hash_sha256": {
+          "type": "char(64)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "tipo_contenido": {
+          "type": "nvarchar(100)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "documento_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_doc_documento_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_doc_documento_tipo",
+          "columns": [
+            "tipo_item_id",
+            "tipo_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.doc_coordinacion": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "coordinacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "institucion_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "institucion_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "institucion_texto": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "profesional_responsable": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "digitador_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_coordinacion": {
+          "type": "date",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "estado_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "estado_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estado_texto": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "modalidad_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql"
+        },
+        "modalidad_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "observaciones": {
+          "type": "nvarchar(2000)",
+          "nullable": true,
+          "identity": false,
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "coordinacion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_doc_coordinacion_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_doc_coordinacion_institucion",
+          "columns": [
+            "institucion_item_id",
+            "institucion_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_doc_coordinacion_estado",
+          "columns": [
+            "estado_item_id",
+            "estado_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_doc_coordinacion_modalidad",
+          "columns": [
+            "modalidad_item_id",
+            "modalidad_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "110_catalogos_y_expediente_operativo.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.doc_coordinacion_evento": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "evento_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "coordinacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "estado_texto": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "estado_item_id": {
+          "type": "bigint",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "estado_catalogo": {
+          "type": "nvarchar(40)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ocurrido_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        }
+      },
+      "primary_key": [
+        "evento_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_doc_coordinacion_evento_coordinacion",
+          "columns": [
+            "coordinacion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.doc_coordinacion",
+          "target_columns": [
+            "coordinacion_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_doc_coordinacion_evento_estado",
+          "columns": [
+            "estado_item_id",
+            "estado_catalogo"
+          ],
+          "target": "SIA_CENCINAI.dbo.cat_item",
+          "target_columns": [
+            "cat_item_id",
+            "codigo_catalogo"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.doc_reporte_caso": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "reporte_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "caso_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "tipo_proposito": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "fecha_reporte": {
+          "type": "date",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "motivo": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "creado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "instantanea_json": {
+          "type": "nvarchar(max)",
+          "nullable": true,
+          "identity": false,
+          "source": "112_reporte_caso_instantanea.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "reporte_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_doc_reporte_caso_caso",
+          "columns": [
+            "caso_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.caso_ai",
+          "target_columns": [
+            "caso_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.inf_informe": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "informe_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "titulo": {
+          "type": "nvarchar(300)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "responsable_usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "rol_codigo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ambito_nivel": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "region_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "periodo_anio": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "filtros_resumen": {
+          "type": "nvarchar(2000)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "corte_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "generado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "clave_archivo": {
+          "type": "nvarchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "informe_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.inf_visualizacion": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "visualizacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "informe_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "codigo_visualizacion": {
+          "type": "tinyint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "titulo": {
+          "type": "nvarchar(400)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "filtros": {
+          "type": "nvarchar(1000)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "analisis": {
+          "type": "nvarchar(4000)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "imagen_png": {
+          "type": "varbinary(max)",
+          "nullable": true,
+          "identity": false,
+          "source": "113_informe_imagen_visualizacion.sql"
+        }
+      },
+      "primary_key": [
+        "visualizacion_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_inf_visualizacion_informe",
+          "columns": [
+            "informe_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.inf_informe",
+          "target_columns": [
+            "informe_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "informe_id",
+          "codigo_visualizacion"
+        ],
+        [
+          "informe_id",
+          "orden"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.inf_agregado": {
+      "database": "SIA_CENCINAI",
+      "source": "070_documents_and_reporting.sql",
+      "columns": {
+        "agregado_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "visualizacion_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "orden": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "etiqueta": {
+          "type": "nvarchar(300)",
+          "nullable": false,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "valor_numerico": {
+          "type": "decimal(18,4)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql"
+        },
+        "valor_texto": {
+          "type": "nvarchar(500)",
+          "nullable": true,
+          "identity": false,
+          "source": "070_documents_and_reporting.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "agregado_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_inf_agregado_visualizacion",
+          "columns": [
+            "visualizacion_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.inf_visualizacion",
+          "target_columns": [
+            "visualizacion_id"
+          ],
+          "source": "070_documents_and_reporting.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "visualizacion_id",
+          "orden"
+        ]
+      ]
+    },
+    "SIA_CENCINAI.dbo.bor_captura": {
+      "database": "SIA_CENCINAI",
+      "source": "080_audit_and_security.sql",
+      "columns": {
+        "borrador_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "080_audit_and_security.sql"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ambito_nivel": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "oficina_local_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "establecimiento_id": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "flujo": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "clave_negocio": {
+          "type": "nvarchar(80)",
+          "nullable": true,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "contenido": {
+          "type": "nvarchar(max)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "actualizado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "fila_version": {
+          "type": "rowversion",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        }
+      },
+      "primary_key": [
+        "borrador_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.aud_evento": {
+      "database": "SIA_CENCINAI",
+      "source": "080_audit_and_security.sql",
+      "columns": {
+        "evento_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "080_audit_and_security.sql"
+        },
+        "ocurrido_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "rol": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "accion": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "entidad": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "entidad_id": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "ambito": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "codigo_cambio": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "evento_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.aud_migracion_lote": {
+      "database": "SIA_CENCINAI",
+      "source": "080_audit_and_security.sql",
+      "columns": {
+        "lote_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "080_audit_and_security.sql"
+        },
+        "fuente": {
+          "type": "nvarchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "usuario": {
+          "type": "nvarchar(128)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "iniciado_en": {
+          "type": "datetime2(0)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "cerrado_en": {
+          "type": "datetime2(0)",
+          "nullable": true,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "filas_aceptadas": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "filas_rechazadas": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        }
+      },
+      "primary_key": [
+        "lote_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIA_CENCINAI.dbo.aud_migracion_error": {
+      "database": "SIA_CENCINAI",
+      "source": "080_audit_and_security.sql",
+      "columns": {
+        "error_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": true,
+          "source": "080_audit_and_security.sql"
+        },
+        "lote_id": {
+          "type": "bigint",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql"
+        },
+        "clave_externa": {
+          "type": "nvarchar(80)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        },
+        "codigo_error": {
+          "type": "nvarchar(40)",
+          "nullable": false,
+          "identity": false,
+          "source": "080_audit_and_security.sql",
+          "ddl_default_collation": "Latin1_General_100_CI_AS"
+        }
+      },
+      "primary_key": [
+        "error_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_aud_migracion_error_lote",
+          "columns": [
+            "lote_id"
+          ],
+          "target": "SIA_CENCINAI.dbo.aud_migracion_lote",
+          "target_columns": [
+            "lote_id"
+          ],
+          "source": "080_audit_and_security.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_CAT_REGION": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "CAT_idRegion": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "REG_nombre": {
+          "type": "varchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "REG_descripcion": {
+          "type": "varchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "CAT_idRegion"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_CAT_OFICINA_LOCAL": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "CAT_idOficinaLocal": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "CAT_idRegion": {
+          "type": "tinyint",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "OFL_nombre": {
+          "type": "varchar(200)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "OFL_descripcion": {
+          "type": "varchar(200)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "CAT_idOficinaLocal"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "EST_idEstablecimiento": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EST_descripcion": {
+          "type": "varchar(250)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "CAT_idOficinaLocal": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EST_inActivo": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "EST_idEstablecimiento"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.RCS_PERIODO": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_descripcion": {
+          "type": "varchar(100)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "RCS_periodoAnterior": {
+          "type": "numeric(18,0)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "RCS_idPeriodo"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "CAT_idSexo": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "SNB_codigo": {
+          "type": "tinyint",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "SNB_descripcion": {
+          "type": "varchar(100)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "CAT_idSexo"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_FAMILIA": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "FAM_idFamilia": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "FAM_idFamilia"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_FAMILIA_DETALLE": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "FAD_idFamiliaDetalle": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "FAM_idFamilia": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "FAD_direccion": {
+          "type": "varchar(100)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "FAD_telefonoUno": {
+          "type": "numeric(18,0)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "FAD_telefonoDos": {
+          "type": "numeric(18,0)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "FAD_inActiva": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EST_idEstablecimientoActual": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "FAD_idFamiliaDetalle"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_FAD_FAMILIA",
+          "columns": [
+            "FAM_idFamilia"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_FAMILIA",
+          "target_columns": [
+            "FAM_idFamilia"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_FAD_ESTABLECIMIENTO",
+          "columns": [
+            "EST_idEstablecimientoActual"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO",
+          "target_columns": [
+            "EST_idEstablecimiento"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_LOCAL_FAD_PERIODO",
+          "columns": [
+            "RCS_idPeriodo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_PERIODO",
+          "target_columns": [
+            "RCS_idPeriodo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_PERSONA": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "PER_idPersona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "PER_beneficiario": {
+          "type": "varchar(2)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "PER_apellidoUno": {
+          "type": "varchar(50)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "PER_apellidoDos": {
+          "type": "varchar(50)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "PER_nombre": {
+          "type": "varchar(50)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "PER_fechaNacimiento": {
+          "type": "datetime",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "FAM_idFamilia": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "CAT_idSexo": {
+          "type": "int",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_idPersona": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "PER_idPersona"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_PERSONA_FAMILIA",
+          "columns": [
+            "FAM_idFamilia"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_FAMILIA",
+          "target_columns": [
+            "FAM_idFamilia"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_LOCAL_PERSONA_SEXO",
+          "columns": [
+            "CAT_idSexo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO",
+          "target_columns": [
+            "CAT_idSexo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        }
+      ],
+      "unique_constraints": [
+        [
+          "RCS_idPersona"
+        ]
+      ]
+    },
+    "SIDINACC_LOCAL.dbo.CAF_PERSONA_DETALLE": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "RCS_RCS_idRegistro": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "PER_idPersona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "EST_idEstablecimientoActual": {
+          "type": "numeric(18,0)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "RCS_RCS_idRegistro"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_PD_PERSONA",
+          "columns": [
+            "PER_idPersona"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_PD_PERIODO",
+          "columns": [
+            "RCS_idPeriodo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_PERIODO",
+          "target_columns": [
+            "RCS_idPeriodo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_SERVICIO": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "SER_idServicio": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "SER_descripcion": {
+          "type": "nvarchar(100)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        }
+      },
+      "primary_key": [
+        "SER_idServicio"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_CAT_TIPO_CLIENTE": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "CAT_idTipoCliente": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "SNB_codigo": {
+          "type": "tinyint",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "SNB_descripcion": {
+          "type": "varchar(100)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "CAT_idTipoCliente"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_SERVICIO_CLIENTE": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "SEC_idRegistro": {
+          "type": "int",
+          "nullable": false,
+          "identity": true,
+          "source": "010_schema_core.sql"
+        },
+        "SER_idServicio": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "PER_idPersona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "CAT_idTipoCliente": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "SEC_mes": {
+          "type": "tinyint",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "tinyint",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "SEC_idRegistro"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_SC_SERVICIO",
+          "columns": [
+            "SER_idServicio"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_SERVICIO",
+          "target_columns": [
+            "SER_idServicio"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_SC_PERSONA",
+          "columns": [
+            "PER_idPersona"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_SC_TIPO",
+          "columns": [
+            "CAT_idTipoCliente"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_CAT_TIPO_CLIENTE",
+          "target_columns": [
+            "CAT_idTipoCliente"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_SC_PERIODO",
+          "columns": [
+            "RCS_idPeriodo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_PERIODO",
+          "target_columns": [
+            "RCS_idPeriodo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_MENOR": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "MEN_idRegistroMenor": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "PER_idPersona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "MEN_idMadre": {
+          "type": "nvarchar(20)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "MEN_idPadre": {
+          "type": "nvarchar(20)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "MEN_idEncargado": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "MEN_idRegistroMenor"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_MENOR_PERSONA",
+          "columns": [
+            "PER_idPersona"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_MENOR_MADRE",
+          "columns": [
+            "MEN_idMadre"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_LOCAL_MENOR_PADRE",
+          "columns": [
+            "MEN_idPadre"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "0..1"
+        },
+        {
+          "name": "FK_LOCAL_MENOR_ENCARGADO",
+          "columns": [
+            "MEN_idEncargado"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_MENOR_PERIODO",
+          "columns": [
+            "RCS_idPeriodo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_PERIODO",
+          "target_columns": [
+            "RCS_idPeriodo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_EVALUACION_MENOR": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "EVM_idEvaluacionMenor": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "PER_idPersona": {
+          "type": "nvarchar(20)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "EVM_fechaEvaluacion": {
+          "type": "datetime",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "RCS_idPeriodo": {
+          "type": "numeric(18,0)",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EVM_estadoNutricionalPe": {
+          "type": "tinyint",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EVM_estadoNutricionalPt": {
+          "type": "tinyint",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EVM_estadoNutricionalTe": {
+          "type": "tinyint",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "EVM_estadoNutricionalImc": {
+          "type": "tinyint",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "EVM_idEvaluacionMenor"
+      ],
+      "foreign_keys": [
+        {
+          "name": "FK_LOCAL_EVM_PERSONA",
+          "columns": [
+            "PER_idPersona"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+          "target_columns": [
+            "PER_idPersona"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        },
+        {
+          "name": "FK_LOCAL_EVM_PERIODO",
+          "columns": [
+            "RCS_idPeriodo"
+          ],
+          "target": "SIDINACC_LOCAL.dbo.RCS_PERIODO",
+          "target_columns": [
+            "RCS_idPeriodo"
+          ],
+          "source": "010_schema_core.sql",
+          "source_rows_per_target": "0..N",
+          "target_rows_per_source": "1"
+        }
+      ],
+      "unique_constraints": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_INDICADOR_ANTROPOMETRICO": {
+      "database": "SIDINACC_LOCAL",
+      "source": "010_schema_core.sql",
+      "columns": {
+        "ANT_id": {
+          "type": "int",
+          "nullable": false,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        },
+        "ANT_area": {
+          "type": "char(3)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "ANT_clasificacion": {
+          "type": "nvarchar(50)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "ANT_nomenclatura": {
+          "type": "nchar(6)",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql",
+          "ddl_default_collation": "INHERITED_UNSPECIFIED"
+        },
+        "BIT_eliminado": {
+          "type": "bit",
+          "nullable": true,
+          "identity": false,
+          "source": "010_schema_core.sql"
+        }
+      },
+      "primary_key": [
+        "ANT_id"
+      ],
+      "foreign_keys": [],
+      "unique_constraints": []
+    }
+  },
+  "views": {
+    "SIA_CENCINAI.dbo.caso_lista_establecimiento": {
+      "source": "090_constraints_and_indexes.sql",
+      "columns": [
+        "caso_id",
+        "per_id_persona",
+        "establecimiento_id",
+        "oficina_local_id",
+        "region_id",
+        "estado",
+        "prioridad_codigo",
+        "fecha_apertura",
+        "fecha_cierre"
+      ],
+      "depends_on": [
+        "SIA_CENCINAI.dbo.caso_ai",
+        "SIA_CENCINAI.dbo.ses_valoracion",
+        "SIA_CENCINAI.dbo.caso_cierre"
+      ],
+      "note": "Vista SCHEMABINDING, INNER JOIN valoración vigente y LEFT JOIN cierre."
+    }
+  },
+  "historical_comparison": {
+    "SIDINACC_LOCAL.dbo.CAF_FAMILIA_DETALLE": {
+      "new_only": [
+        "FAD_direccion",
+        "FAD_telefonoDos",
+        "FAD_telefonoUno"
+      ],
+      "historical_only": [],
+      "type_or_null_changes": []
+    },
+    "SIDINACC_LOCAL.dbo.CAF_MENOR": {
+      "status": "not_in_historical_catalog",
+      "columns": [
+        "MEN_idRegistroMenor",
+        "PER_idPersona",
+        "MEN_idMadre",
+        "MEN_idPadre",
+        "MEN_idEncargado",
+        "RCS_idPeriodo",
+        "BIT_eliminado"
+      ]
+    },
+    "SIDINACC_LOCAL.dbo.CAF_EVALUACION_MENOR": {
+      "status": "not_in_historical_catalog",
+      "columns": [
+        "EVM_idEvaluacionMenor",
+        "PER_idPersona",
+        "EVM_fechaEvaluacion",
+        "RCS_idPeriodo",
+        "EVM_estadoNutricionalPe",
+        "EVM_estadoNutricionalPt",
+        "EVM_estadoNutricionalTe",
+        "EVM_estadoNutricionalImc",
+        "BIT_eliminado"
+      ]
+    },
+    "SIDINACC_LOCAL.dbo.CAF_INDICADOR_ANTROPOMETRICO": {
+      "status": "not_in_historical_catalog",
+      "columns": [
+        "ANT_id",
+        "ANT_area",
+        "ANT_clasificacion",
+        "ANT_nomenclatura",
+        "BIT_eliminado"
+      ]
+    }
+  },
+  "cross_database_logical_relationships": [
+    {
+      "source": "SIA_CENCINAI.dbo.vinculo_persona",
+      "source_columns": [
+        "per_id_persona"
+      ],
+      "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+      "target_columns": [
+        "PER_idPersona"
+      ],
+      "relationship_status": "HISTORICALLY_VERIFIED_BY_USER_2026-12-03_LIVE_PENDING",
+      "source_rows_per_target": "0..1",
+      "target_rows_per_source": "0..1",
+      "join_condition": "p.PER_idPersona COLLATE Latin1_General_100_CI_AS = v.per_id_persona",
+      "physical_fk": false
+    },
+    {
+      "source": "SIA_CENCINAI.dbo.caso_ai",
+      "source_columns": [
+        "per_id_persona"
+      ],
+      "target": "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+      "target_columns": [
+        "PER_idPersona"
+      ],
+      "relationship_status": "HISTORICALLY_VERIFIED_BY_USER_2026-12-03_LIVE_PENDING",
+      "source_rows_per_target": "0..N; active <=1",
+      "target_rows_per_source": "0..1",
+      "join_condition": "p.PER_idPersona COLLATE Latin1_General_100_CI_AS = c.per_id_persona",
+      "physical_fk": false
+    },
+    {
+      "source": "SIA_CENCINAI.dbo.caso_ai",
+      "source_columns": [
+        "establecimiento_id"
+      ],
+      "target": "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO",
+      "target_columns": [
+        "EST_idEstablecimiento"
+      ],
+      "relationship_status": "USER_REPORT_PRIOR_VERIFICATION_LIVE_COUNTS_PENDING",
+      "source_rows_per_target": "0..N",
+      "target_rows_per_source": "0..1",
+      "join_condition": "e.EST_idEstablecimiento = c.establecimiento_id",
+      "physical_fk": false
+    }
+  ]
+}
