@@ -25,3 +25,10 @@ def resolve_graph_path() -> Path:
 
 def resolve_pipeline_state_path(filename: str = "pipeline_state.json") -> Path:
     return resolve_artifact_path(filename)
+
+
+def resolve_multibase_artifact_path(filename: str) -> Path:
+    """Separate provisional artifacts from the historical approved files."""
+    if Path(filename).name != filename:
+        raise ValueError("An artifact filename is required")
+    return ensure_dir(ARTIFACTS_DIR / "multibase") / filename
