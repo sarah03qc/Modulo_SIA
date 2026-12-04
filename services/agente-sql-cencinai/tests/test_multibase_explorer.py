@@ -371,7 +371,7 @@ def fake_agent(monkeypatch, explorer, replies, max_iterations=8):
     from src import agent_explorador_langchain as implementation
 
     class Model:
-        def bind_tools(self, tools):
+        def bind_tools(self, tools, **kwargs):
             return self
 
     calls = []
@@ -402,39 +402,43 @@ def tool_reply(name, args, call_id="call"):
 def test_agent_always_starts_with_global_search_then_delivers_only_selected_sources(
         monkeypatch, explorer, selected):
     agent, calls = fake_agent(monkeypatch, explorer, [
-        tool_reply("deliver_final_tables", {"tables": selected, "reasoning": "prueba"}),
+        tool_reply("select_context", {"status": "ready", "tables": selected, "reasoning": "prueba"}),
     ])
-    assert set(agent.tools_by_name) == {"search_tables", "table_neighbors", "find_join_path",
-                                       "deliver_final_tables"}
+    assert set(agent.tools_by_name) == {"select_context"}
     result = agent.retrieve("Consulta sintética")
     assert result["status"] == "ready"
     assert result["tables"] == selected
     assert result["sources"] == sorted({x.split(".")[0] for x in selected})
     assert result["trace"][0]["tool"] == "search_tables"
     assert result["trace"][0]["input"] == {"query": "Consulta sintética"}
+    assert result["trace"][1]["tool"] == "prepare_context"
     assert len(calls) == 1
-    assert result["tool_calls"] == 2
+    assert result["tool_calls"] == result["llm_calls"] == 1
     assert result["usage"] == {"input_tokens": 2, "output_tokens": 1}
-    assert "Resultado de search_tables global" in calls[0][-1].content
+    assert "Contexto candidato recuperado localmente" in calls[0][-1].content
 
 
 def test_agent_selects_only_recovered_path_and_preserves_intermediate_context(monkeypatch, explorer):
-    from src.services.explorer_tools import find_join_path
+    from src import agent_explorador_langchain as implementation
+    from src.services.explorer_tools import _multibase_hit, _stable_id
 
     region = SID + "CAF_CAT_REGION"
-    path = find_join_path(explorer, CASE, region)["paths"][0]["nodes"]
+    monkeypatch.setattr(implementation, "search_tables_impl",
+                        lambda ex, q, *a: [_multibase_hit(ex, CASE, 0.9), _multibase_hit(ex, region, 0.8)])
+    prepared = implementation.prepare_multibase_context(
+        explorer, [_multibase_hit(explorer, CASE, 0.9), _multibase_hit(explorer, region, 0.8)])
+    path = prepared["paths"][0]["nodes"]
     agent, calls = fake_agent(monkeypatch, explorer, [
-        tool_reply("find_join_path", {"source": CASE, "target": region}, "path"),
-        tool_reply("deliver_final_tables", {"tables": [CASE, region], "reasoning": "prueba",
-                                            "join_paths": [path]}, "final"),
+        tool_reply("select_context", {"status": "ready", "tables": [CASE, region], "reasoning": "prueba",
+                                      "path_ids": [_stable_id("path_", path)]}, "final"),
     ])
     result = agent.retrieve("Consulta sintética combinada")
     assert result["status"] == "ready"
     assert set(result["tables"]) == set(path)
     assert result["join_paths"][0]["nodes"] == path
-    assert [x["tool"] for x in result["trace"]] == ["search_tables", "find_join_path"]
-    assert result["tool_calls"] == 3
-    assert len(calls) == 2
+    assert [x["tool"] for x in result["trace"]] == ["search_tables", "prepare_context"]
+    assert result["tool_calls"] == 1
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize("payload", [
@@ -443,7 +447,7 @@ def test_agent_selects_only_recovered_path_and_preserves_intermediate_context(mo
     {"tables": [CASE, SID + "CAF_CAT_REGION"], "reasoning": "sin ruta"},
 ])
 def test_agent_finalization_rejects_invalid_model_selected_entities(monkeypatch, explorer, payload):
-    agent, _ = fake_agent(monkeypatch, explorer, [tool_reply("deliver_final_tables", payload)])
+    agent, _ = fake_agent(monkeypatch, explorer, [tool_reply("select_context", {"status": "ready", **payload})])
     result = agent.retrieve("Consulta sintética")
     assert result["status"] == "failed"
     assert not result["tables"] and not result["sources"]
@@ -475,9 +479,10 @@ def test_agent_does_not_mask_provider_transport_failure(monkeypatch, explorer):
 def test_agent_empty_or_nonfinal_turns_fail_after_iteration_budget(monkeypatch, explorer):
     from langchain_core.messages import AIMessage
 
-    agent, _ = fake_agent(monkeypatch, explorer, [AIMessage(content="texto sin herramienta")],
-                          max_iterations=1)
+    agent, calls = fake_agent(monkeypatch, explorer, [AIMessage(content="texto sin herramienta"),
+                                                      AIMessage(content="otra vez texto")])
     result = agent.retrieve("Consulta sintética")
+    assert len(calls) == agent.max_llm_calls == 2
     assert result["status"] == "failed"
     assert result["message"]
     assert not result["tables"] and not result["schema_context"]
@@ -485,8 +490,8 @@ def test_agent_empty_or_nonfinal_turns_fail_after_iteration_budget(monkeypatch, 
 
 def test_agent_clarification_does_not_generate_schema_context(monkeypatch, explorer):
     agent, _ = fake_agent(monkeypatch, explorer, [
-        tool_reply("deliver_final_tables", {"tables": [], "reasoning": "Ambigüedad",
-                                            "status": "clarification", "message": "¿Periodo?"}),
+        tool_reply("select_context", {"tables": [], "reasoning": "Ambigüedad",
+                                      "status": "clarification", "message": "¿Periodo?"}),
     ])
     result = agent.retrieve("Consulta sintética ambigua")
     assert result["status"] == "clarification"

@@ -15,7 +15,7 @@ CASES = [
     ("SIA-2", "¿Cuántos registros de participación grupal tienen asistencia efectiva registrada?", [S+"ate_grupal_participante"], []),
     ("SID-1", "¿Cuántas personas institucionales distintas tienen una fecha de nacimiento registrada?", [D+"CAF_PERSONA"], []),
     ("SID-2", "¿Cuántos registros de detalle familiar hay por código de período registrado?", [D+"CAF_FAMILIA_DETALLE"], []),
-    ("MB-1", "¿Cuántos casos SIA existen por código de sexo institucional de la persona, no por snapshot?", [S+"caso_ai", D+"CAF_PERSONA"], [(S+"caso_ai", D+"CAF_PERSONA")]),
+    ("MB-1", "¿Cuántos casos SIA existen por identificador de sexo registrado en la persona institucional, no por snapshot?", [S+"caso_ai", D+"CAF_PERSONA"], [(S+"caso_ai", D+"CAF_PERSONA")]),
     ("MB-2", "¿Cuántos casos SIA hay por nombre de región institucional según el establecimiento registrado del caso, no según domicilio familiar ni snapshot?", [S+"caso_ai", D+"RCS_ESTABLECIMIENTO", D+"CAF_CAT_OFICINA_LOCAL", D+"CAF_CAT_REGION"], [(S+"caso_ai", D+"RCS_ESTABLECIMIENTO"), (D+"RCS_ESTABLECIMIENTO", D+"CAF_CAT_OFICINA_LOCAL"), (D+"CAF_CAT_OFICINA_LOCAL", D+"CAF_CAT_REGION")]),
     ("MB-3", "¿Cuántos casos SIA hay por descripción del establecimiento del catálogo SIDINACC, usando el establecimiento registrado del caso?", [S+"caso_ai", D+"RCS_ESTABLECIMIENTO"], [(S+"caso_ai", D+"RCS_ESTABLECIMIENTO")]),
     ("AMB", "¿Cuántas personas activas hay actualmente?", [], []),
@@ -75,9 +75,13 @@ def main(argv=None):
                   "passed": passed, "elapsed_seconds": round(perf_counter()-start, 3),
                   "result": result}
         save(record)
+        diagnostics = result.get("diagnostics") or {}
         print(json.dumps({**{k: record[k] for k in ("id", "passed", "elapsed_seconds", "cumulative_seconds", "cumulative_usage")},
                           "status": result["status"], "sources": result["sources"],
-                          "tables": result["tables"], "usage": result["usage"]}, ensure_ascii=True), flush=True)
+                          "tables": result["tables"], "usage": result["usage"],
+                          **{k: diagnostics.get(k) for k in ("llm_calls", "wait_seconds", "llm_seconds",
+                                                             "local_seconds", "refinement_used")}},
+                         ensure_ascii=True), flush=True)
     return 0 if passed_all else 2
 
 

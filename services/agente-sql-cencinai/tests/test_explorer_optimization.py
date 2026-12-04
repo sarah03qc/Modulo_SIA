@@ -38,7 +38,7 @@ def mocked_agent(monkeypatch, explorer, replies, budget=6000):
     from src import agent_explorador_langchain as implementation
 
     class Model:
-        def bind_tools(self, tools):
+        def bind_tools(self, tools, **kwargs):
             return self
 
     calls = []
@@ -133,33 +133,31 @@ def test_path_projection_keeps_route_candidates_and_join_conditions(explorer):
 
 def test_agent_preserves_full_local_trace_and_schema_while_sending_compact_results(monkeypatch,
                                                                                 explorer):
-    from src.services.explorer_tools import table_neighbors, finalize_multibase
+    from src.services.explorer_tools import finalize_multibase
 
-    payload = {"tables": [CASE, PERSON], "reasoning": "Consulta sintética"}
-    agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("table_neighbors", {"table": CASE}, "neighbors"),
-        make_reply("deliver_final_tables", payload, "final"),
-    ], budget=15000)
+    payload = {"status": "ready", "tables": [CASE, PERSON], "reasoning": "Consulta sintética"}
+    agent, calls = mocked_agent(monkeypatch, explorer, [make_reply("select_context", payload, "final")],
+                                budget=15000)
     result = agent.retrieve("Casos por sexo institucional")
     assert result["status"] == "ready"
     trace = result["trace"]
-    assert trace[1]["result"] == table_neighbors(explorer, CASE)
-    for key, value in finalize_multibase(explorer, payload, trace).items():
+    assert [step["tool"] for step in trace] == ["search_tables", "prepare_context"]
+    prepared = trace[1]["result"]
+    for key, value in finalize_multibase(explorer, agent._final_args(payload, trace), trace).items():
         assert result[key] == value
     assert result["schema_context"][CASE]["columns"] == explorer.graph.nodes[CASE]["columns"]
     assert result["schema_context"][PERSON]["columns"] == explorer.graph.nodes[PERSON]["columns"]
-    assert len(calls) == 2
-    assert len(calls[-1][-1].content) < size(trace[1]["result"])
-    assert "Latin1_General_100_CI_AS" in calls[-1][-1].content
+    assert len(calls) == 1
+    sent = calls[0][-1].content
+    assert len(sent) < size(trace[0]["result"]) + size(prepared)
+    assert "Latin1_General_100_CI_AS" in sent
     diagnostics = result["diagnostics"]
-    assert len(diagnostics["calls"]) == 2
-    assert len(diagnostics["tool_responses"]) == 2
-    assert diagnostics["usage"] == {"input_tokens": 200, "output_tokens": 10}
-    for call in diagnostics["calls"]:
-        assert call["estimated_input_tokens"] > 0
-        assert call["request_bytes_estimated"] > 0
-        assert call["status"] == "ok"
-    assert all(r["sent_bytes"] < r["original_bytes"] for r in diagnostics["tool_responses"])
+    assert diagnostics["llm_calls"] == 1 and len(diagnostics["calls"]) == 1
+    assert diagnostics["usage"] == {"input_tokens": 100, "output_tokens": 5}
+    call = diagnostics["calls"][0]
+    assert call["estimated_input_tokens"] > 0 and call["request_bytes_estimated"] > 0
+    assert call["status"] == "ok" and call["purpose"] == "selection"
+    assert diagnostics["contexts"][0]["sent_bytes"] < size(trace[0]["result"])
 
 
 def test_pre_call_budget_blocks_before_any_provider_invocation(monkeypatch, explorer):
@@ -175,35 +173,50 @@ def test_pre_call_budget_blocks_before_any_provider_invocation(monkeypatch, expl
 
 def test_initial_compact_search_fits_default_budget_for_synthetic_query(monkeypatch, explorer):
     agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("deliver_final_tables", {"tables": [CASE], "reasoning": "prueba"}, "final"),
+        make_reply("select_context", {"status": "ready", "tables": [CASE], "reasoning": "prueba"}, "final"),
     ])
     result = agent.retrieve("Casos por estado")
     assert result["status"] == "ready" and len(calls) == 1
     diagnostics = result["diagnostics"]
     assert diagnostics["calls"][0]["estimated_input_tokens"] <= diagnostics["budget_estimated_input_tokens"]
-    assert diagnostics["tool_responses"][0]["sent_bytes"] < diagnostics["tool_responses"][0]["original_bytes"]
+    assert diagnostics["contexts"][0]["sent_bytes"] < size(result["trace"][0]["result"])
 
 
 def test_targeted_mb1_neighbor_and_stable_relation_id_fit_default_budget(monkeypatch, explorer):
-    from src.services.explorer_tools import compact_tool_result, table_neighbors
+    """Live 4.2 MB-1: a relation_id cited towards an undeclared catalog must not add that catalog."""
+    from src.services.explorer_tools import _relation_id, _edge_relations
 
-    full = table_neighbors(explorer, CASE)
-    compact = compact_tool_result(explorer, "table_neighbors", full, "Casos por sexo institucional")
-    relation = next(r for r in compact["relationships"] if r["from_table"] == CASE
-                    and r["to_table"] == PERSON)
+    relation = next(r for r in _edge_relations(explorer.graph, CASE, PERSON)
+                    if r["from_table"] == CASE and r["to_table"] == PERSON)
+    to_catalog = _edge_relations(explorer.graph, PERSON, SID + "CAF_CAT_SEXO")[0]
+    patch_search(monkeypatch, explorer, {"q": [CASE, PERSON, SID + "CAF_CAT_SEXO"]})
     agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("table_neighbors", {"table": CASE, "target": PERSON}, "narrow"),
-        make_reply("deliver_final_tables", {"tables": [CASE, PERSON], "reasoning": "prueba",
-                                            "relation_ids": [relation["relationship_id"]]}, "final"),
+        make_reply("select_context", {"status": "ready", "tables": [CASE, PERSON], "reasoning": "prueba",
+                                      "relation_ids": [_relation_id(relation), _relation_id(to_catalog)]}, "final"),
     ])
-    result = agent.retrieve("Casos por sexo institucional")
+    result = agent.retrieve("q")
     assert result["status"] == "ready", result["message"]
-    assert len(calls) == 2
-    assert result["trace"][1]["result"]["neighbors"] == [PERSON]
-    assert len(result["trace"][1]["result"]["relationships"]) == 1
-    assert result["relationships"] == result["trace"][1]["result"]["relationships"]
+    assert len(calls) == 1
+    assert result["tables"] == [CASE, PERSON], "tables is authoritative; undeclared leaf pruned"
+    assert [_relation_id(r) for r in result["relationships"]] == [_relation_id(relation)]
     assert result["relationships"][0]["collation"]["name"] == "Latin1_General_100_CI_AS"
+    assert result["diagnostics"]["calls"][0]["selection"]["relation_ids"] == [
+        _relation_id(relation), _relation_id(to_catalog)], "raw model selection kept for audit"
     assert all(c["estimated_input_tokens"] <= 6000 for c in result["diagnostics"]["calls"])
+
+
+def test_relation_to_undeclared_entity_between_declared_ones_is_kept_as_intermediate(monkeypatch, explorer):
+    from src.services.explorer_tools import _relation_id, _edge_relations
+
+    patch_search(monkeypatch, explorer, {"q": [CASE, ESTABLISHMENT, OFFICE, REGION]})
+    ids = [_relation_id(next(iter(_edge_relations(explorer.graph, a, b))))
+           for a, b in ((CASE, ESTABLISHMENT), (ESTABLISHMENT, OFFICE), (OFFICE, REGION))]
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE, REGION], "reasoning": "x", "relation_ids": ids}, "f")])
+    result = agent.retrieve("q")
+    assert result["status"] == "ready", result["message"]
+    assert result["tables"] == [CASE, REGION, ESTABLISHMENT, OFFICE]
+    assert sorted(_relation_id(r) for r in result["relationships"]) == sorted(ids)
 
 
 def test_path_id_selection_reconstructs_full_local_route_and_rejects_unrecovered_ids(explorer):
@@ -239,26 +252,6 @@ def test_relation_id_requires_recovered_and_in_scope_relation(explorer):
                             ({**args, "tables": [CASE]}, [{"tool": "table_neighbors", "result": full}])):
         result = finalize_multibase(explorer, bad_args, trace)
         assert result["status"] == "failed" and not result["tables"]
-
-
-def test_repeat_tool_response_uses_short_reference_without_losing_local_trace(monkeypatch, explorer):
-    agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("table_neighbors", {"table": CASE}, "n1"),
-        make_reply("table_neighbors", {"table": CASE}, "n2"),
-        make_reply("deliver_final_tables", {"tables": [CASE], "reasoning": "prueba"}, "final"),
-    ], budget=15000)
-    result = agent.retrieve("Casos por estado")
-    assert result["status"] == "ready"
-    assert result["trace"][1]["result"] == result["trace"][2]["result"]
-    assert len(calls) == 3
-    first, repeated = calls[1][-1].content, calls[2][-1].content
-    assert len(repeated) < len(first)
-    assert any(term in repeated.lower() for term in ("refer", "repet", "previo", "already provided"))
-    responses = result["diagnostics"]["tool_responses"]
-    assert responses[0]["duplicate"] is False
-    assert responses[1]["duplicate"] is False
-    assert responses[2]["duplicate"] is True
-    assert responses[2]["sent_bytes"] < responses[1]["sent_bytes"]
 
 
 def test_http_413_keeps_transport_failure_and_sanitized_diagnostics(monkeypatch, explorer):
@@ -351,46 +344,298 @@ def test_tpm_pacing_waits_locally_instead_of_sending_a_request_that_would_hit_42
     assert agent._pace(10 ** 6) == 0
 
 
-def test_mb1_redundant_join_path_after_direct_neighbor_stays_within_default_budget(monkeypatch, explorer):
-    """Observed live MB-1: neighbors(target) -> find_join_path -> budget_blocked (6113 > 6000)."""
-    from src.services.explorer_tools import compact_tool_result, find_join_path, table_neighbors
+# ---------------------------------------------------------------------------
+# Paso 4.2: local deterministic preparation + one structured LLM selection.
+# ---------------------------------------------------------------------------
+ESTABLISHMENT, OFFICE, SEX = SID + "RCS_ESTABLECIMIENTO", SID + "CAF_CAT_OFICINA_LOCAL", SID + "CAF_CAT_SEXO"
 
-    relation = next(r for r in compact_tool_result(explorer, "table_neighbors", table_neighbors(explorer, CASE), "")
-                    ["relationships"] if r["from_table"] == CASE and r["to_table"] == PERSON)
-    agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("table_neighbors", {"table": CASE, "target": PERSON}, "narrow"),
-        make_reply("find_join_path", {"source": CASE, "target": PERSON}, "path"),
-        make_reply("deliver_final_tables", {"tables": [CASE, PERSON], "reasoning": "prueba",
-                                            "relation_ids": [relation["relationship_id"]]}, "final"),
-    ])
-    question = "¿Cuántos casos SIA existen por código de sexo institucional de la persona, no por snapshot?"
-    result = agent.retrieve(question)
+
+def hits(explorer, *tables):
+    from src.services.explorer_tools import _multibase_hit
+
+    return [_multibase_hit(explorer, t, 0.9 - i * 0.05) for i, t in enumerate(tables)]
+
+
+def patch_search(monkeypatch, explorer, mapping):
+    """Deterministic search results per query (first entry is the default)."""
+    from src import agent_explorador_langchain as implementation
+
+    default = next(iter(mapping.values()))
+    queries = []
+
+    def search(ex, query, top_n=6, database=None):
+        queries.append((query, top_n, database))
+        return hits(explorer, *mapping.get(query, default))[:top_n]
+
+    monkeypatch.setattr(implementation, "search_tables_impl", search)
+    return queries
+
+
+def test_prepare_recovers_verified_direct_relationships_among_candidates(explorer):
+    from src.services.explorer_tools import prepare_multibase_context, _edge_relations
+
+    context = prepare_multibase_context(explorer, hits(explorer, CASE, PERSON, SEX))
+    pairs = {(r["from_table"], r["to_table"]) for r in context["relationships"]}
+    assert (CASE, PERSON) in pairs and (PERSON, SEX) in pairs
+    expected = _edge_relations(explorer.graph, CASE, PERSON)
+    assert all(r in context["relationships"] for r in expected)
+    assert all(r.get("enabled", True) and r.get("status") != "pending_review" for r in context["relationships"])
+    assert context["paths"] == [] and context["intermediates"] == [], "already connected: no extra paths"
+    collation = next(r for r in context["relationships"] if r["from_table"] == CASE and r["to_table"] == PERSON)
+    assert collation["collation"]["name"] == "Latin1_General_100_CI_AS"
+
+
+def test_prepare_adds_bounded_paths_with_low_similarity_intermediates(explorer):
+    from src.services.explorer_tools import prepare_multibase_context
+
+    context = prepare_multibase_context(explorer, hits(explorer, CASE, REGION))
+    assert context["relationships"] == []
+    assert 1 <= len(context["paths"]) <= 2
+    first = context["paths"][0]["nodes"]
+    assert first == [CASE, ESTABLISHMENT, OFFICE, REGION]
+    assert ESTABLISHMENT in context["intermediates"] and OFFICE in context["intermediates"]
+    for path in context["paths"]:
+        assert path["nodes"][0] in (CASE, REGION) and path["nodes"][-1] in (CASE, REGION)
+        assert all(s["relationships"] for s in path["segments"])
+
+
+def test_compact_selection_context_lists_each_entity_relationship_once(explorer):
+    from src.services.explorer_tools import compact_selection_context, prepare_multibase_context
+
+    context = prepare_multibase_context(explorer, hits(explorer, CASE, REGION, PERSON))
+    compact = compact_selection_context(explorer, context, "Casos por región del establecimiento")
+    tables = [e["table"] for e in compact["entities"]]
+    assert len(tables) == len(set(tables))
+    roles = {e["table"]: e["role"] for e in compact["entities"]}
+    assert roles[CASE] == roles[REGION] == "candidate"
+    assert roles[ESTABLISHMENT] == roles[OFFICE] == "intermediate"
+    assert "score" not in next(e for e in compact["entities"] if e["table"] == OFFICE)
+    referenced = {i for p in compact["paths"] for segment in p["relationship_ids"] for i in segment}
+    assert referenced <= set(compact["relationships"])
+    encoded = json.dumps(compact, ensure_ascii=False)
+    for relation_id in compact["relationships"]:
+        assert encoded.count(f'"{relation_id}":') == 1, "relationship details appear only once"
+    assert all("evidence" not in r and "column_pairs" not in r for r in compact["relationships"].values())
+
+
+def test_single_structured_call_selects_path_and_incorporates_intermediates(monkeypatch, explorer):
+    from src.services.explorer_tools import _stable_id
+
+    patch_search(monkeypatch, explorer, {"q": [CASE, REGION]})
+    route = [CASE, ESTABLISHMENT, OFFICE, REGION]
+    agent, calls = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE, REGION], "reasoning": "vía establecimiento",
+        "path_ids": [_stable_id("path_", route)]}, "final")])
+    result = agent.retrieve("q")
     assert result["status"] == "ready", result["message"]
-    assert result["trace"][2]["result"] == find_join_path(explorer, CASE, PERSON), "full local trace kept"
-    sent = json.loads(calls[-1][-1].content)
-    assert sent["direct_relation_ids"] == [relation["relationship_id"]]
-    assert all(set(p) == {"path_id", "nodes"} for p in sent["paths"])
-    assert all(c["estimated_input_tokens"] <= 6000 for c in result["diagnostics"]["calls"])
-    assert any(r["from_table"] == CASE and r["to_table"] == PERSON for r in result["relationships"])
+    assert len(calls) == 1 and result["llm_calls"] == 1
+    assert result["tables"] == [CASE, REGION, ESTABLISHMENT, OFFICE]
+    assert result["join_paths"][0]["nodes"] == route
+    assert result["sources"] == ["SIA_CENCINAI", "SIDINACC_LOCAL"]
+    edges = {(r["from_table"], r["to_table"]) for r in result["relationships"]}
+    assert {(CASE, ESTABLISHMENT), (ESTABLISHMENT, OFFICE), (OFFICE, REGION)} <= edges
 
 
-def test_refinement_search_sends_only_identity_for_tables_already_sent(monkeypatch, explorer):
-    """Observed live MB-2/MB-3/NO: repeated refinement hits pushed the context over budget."""
-    from src.services.explorer_tools import search_tables
+def test_single_domain_selection_returns_only_that_source(monkeypatch, explorer):
+    patch_search(monkeypatch, explorer, {"q": [CASE, PERSON]})
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE], "reasoning": "solo SIA"}, "final")])
+    result = agent.retrieve("q")
+    assert result["status"] == "ready" and result["tables"] == [CASE]
+    assert result["sources"] == ["SIA_CENCINAI"]
 
+
+def test_relationship_recovered_by_neighbors_is_as_valid_as_a_find_join_path_route(explorer):
+    """A route built from table_neighbors-recovered relations is not rejected for its tool."""
+    from src.services.explorer_tools import finalize_multibase, table_neighbors
+
+    route = [CASE, PERSON, SEX]
+    trace = [{"tool": "table_neighbors", "result": table_neighbors(explorer, CASE)},
+             {"tool": "table_neighbors", "result": table_neighbors(explorer, PERSON)}]
+    result = finalize_multibase(explorer, {"tables": [CASE, SEX], "reasoning": "prueba",
+                                           "join_paths": [route]}, trace)
+    assert result["status"] == "ready", result["message"]
+    assert result["join_paths"][0]["nodes"] == route
+    assert set(result["tables"]) == set(route)
+    # Without the second neighbor lookup the PERSON-SEX relation was never recovered.
+    partial = finalize_multibase(explorer, {"tables": [CASE, SEX], "reasoning": "prueba",
+                                            "join_paths": [route]}, trace[:1])
+    assert partial["status"] == "failed" and not partial["tables"]
+    # Nonexistent edges are never accepted, even when both entities were recovered.
+    invented = finalize_multibase(explorer, {"tables": [CASE, SEX], "reasoning": "prueba",
+                                             "join_paths": [[CASE, SEX]]}, trace)
+    assert invented["status"] == "failed"
+
+
+def test_disabled_or_pending_relationships_are_never_recoverable(explorer):
+    from src.services.explorer_tools import _path_from_recovered, _relation_id, prepare_multibase_context
+
+    graph = deepcopy(explorer.graph)
+    for relation in graph[CASE][PERSON]["relationships"]:
+        relation["enabled"] = False
+    disabled = SimpleNamespace(multibase=True, graph=graph, _combined_scores=explorer._combined_scores)
+    context = prepare_multibase_context(disabled, hits(disabled, CASE, PERSON))
+    assert not any(r["from_table"] == CASE and r["to_table"] == PERSON for r in context["relationships"])
+    every_id = {_relation_id(r) for r in explorer.graph[CASE][PERSON]["relationships"]}
+    assert _path_from_recovered(graph, [CASE, PERSON], every_id) is None
+
+
+def test_refinement_is_a_single_extra_call_with_merged_candidates(monkeypatch, explorer):
+    from src.services.explorer_tools import _relation_id, _edge_relations
+
+    queries = patch_search(monkeypatch, explorer, {"q": [CASE, PERSON], "establecimiento": [ESTABLISHMENT]})
+    relation = next(r for r in _edge_relations(explorer.graph, CASE, ESTABLISHMENT) if r["from_table"] == CASE)
     agent, calls = mocked_agent(monkeypatch, explorer, [
-        make_reply("search_tables", {"query": "región nombre"}, "refine"),
-        make_reply("deliver_final_tables", {"tables": [], "reasoning": "", "status": "clarification",
-                                            "message": "Aclarar"}, "final"),
+        make_reply("select_context", {"status": "refine", "reasoning": "falta establecimiento",
+                                      "refinement_queries": ["establecimiento"], "keep_tables": [CASE]}, "r"),
+        make_reply("select_context", {"status": "ready", "tables": [CASE, ESTABLISHMENT], "reasoning": "ok",
+                                      "relation_ids": [_relation_id(relation)]}, "final"),
     ])
-    result = agent.retrieve("Casos por región institucional")
-    assert result["trace"][1]["result"] == search_tables(explorer, "región nombre"), "full local trace kept"
-    sent = json.loads(calls[-1][-1].content)
-    first = {item["table"] for item in result["trace"][0]["result"]}
-    for item in sent:
-        if item["table"] in first:
-            assert item == {"table": item["table"], "database": item["database"],
-                            "score": item["score"], "already_sent": True}
-        else:
-            assert "columns" in item
-    assert any(item.get("already_sent") for item in sent)
+    result = agent.retrieve("q")
+    assert result["status"] == "ready", result["message"]
+    assert len(calls) == 2 and result["llm_calls"] == 2
+    assert result["diagnostics"]["refinement_used"] is True
+    assert [c["purpose"] for c in result["diagnostics"]["calls"]] == ["selection", "refinement"]
+    assert queries == [("q", 6, None), ("establecimiento", 4, None)]
+    prepared = [s for s in result["trace"] if s["tool"] == "prepare_context"]
+    # keep_tables orders and abbreviates; it never discards an earlier anchor.
+    assert prepared[1]["input"]["candidates"] == [CASE, ESTABLISHMENT, PERSON]
+    second_context = json.loads(calls[1][-1].content.split("(JSON): ", 1)[1].split("\n\n", 1)[0])
+    roles = {e["table"]: e["role"] for e in second_context["entities"]}
+    assert roles[CASE] == roles[ESTABLISHMENT] == "candidate"
+    assert roles[PERSON] == "previous_candidate"
+    assert "no uses refine" in calls[1][-1].content
+
+
+def test_insufficient_retrieval_after_refinement_is_not_converted_to_unsupported(monkeypatch, explorer):
+    patch_search(monkeypatch, explorer, {"q": [CASE]})
+    refine = {"status": "refine", "reasoning": "falta", "refinement_queries": ["presupuesto"]}
+    agent, calls = mocked_agent(monkeypatch, explorer, [make_reply("select_context", refine, "a"),
+                                                        make_reply("select_context", refine, "b")])
+    result = agent.retrieve("q")
+    assert len(calls) == 2, "never more than one refinement call"
+    assert result["status"] == "failed" and result["status"] != "unsupported"
+    assert "refinement" in result["message"].lower()
+
+
+def test_nonready_selection_is_normalized_without_entities(monkeypatch, explorer):
+    patch_search(monkeypatch, explorer, {"q": [CASE, PERSON]})
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "clarification", "tables": [PERSON], "relation_ids": ["rel_x"],
+        "reasoning": "¿Qué significa activa?"}, "final")])
+    result = agent.retrieve("q")
+    assert result["status"] == "clarification"
+    assert result["message"] == "¿Qué significa activa?"
+    assert not result["tables"] and not result["schema_context"]
+
+
+def test_relation_ids_with_path_ids_keep_alternatives_of_unchosen_segments(monkeypatch, explorer):
+    from src.services.explorer_tools import _relation_id, _stable_id, _edge_relations
+
+    patch_search(monkeypatch, explorer, {"q": [CASE, REGION]})
+    route = [CASE, ESTABLISHMENT, OFFICE, REGION]
+    first = next(r for r in _edge_relations(explorer.graph, CASE, ESTABLISHMENT) if r["from_table"] == CASE)
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE, REGION], "reasoning": "prueba",
+        "path_ids": [_stable_id("path_", route)], "relation_ids": [_relation_id(first)]}, "final")])
+    result = agent.retrieve("q")
+    assert result["status"] == "ready", result["message"]
+    assert all(segment["relationships"] for segment in result["join_paths"][0]["segments"])
+
+
+def test_budget_trims_low_priority_paths_and_only_offered_paths_are_recovered(monkeypatch, explorer):
+    from src.services.explorer_tools import _stable_id
+
+    patch_search(monkeypatch, explorer, {"q": [CASE, REGION]})
+    probe, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "clarification", "reasoning": "x", "message": "x"}, "p")], budget=100000)
+    full = probe.retrieve("q")
+    assert full["diagnostics"]["contexts"][0]["paths_sent"] == full["diagnostics"]["contexts"][0]["paths_found"] == 2
+    smaller = full["diagnostics"]["calls"][0]["estimated_input_tokens"] - 1
+    route = [CASE, ESTABLISHMENT, OFFICE, REGION]
+    second = full["trace"][1]["result"]["paths"][1]["nodes"]
+    agent, calls = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE, REGION], "reasoning": "x",
+        "path_ids": [_stable_id("path_", second)]}, "f")], budget=smaller)
+    result = agent.retrieve("q")
+    assert len(calls) == 1
+    context = result["diagnostics"]["contexts"][0]
+    assert context["paths_sent"] < context["paths_found"]
+    assert result["trace"][1]["result"]["paths"][0]["nodes"] == route
+    assert result["status"] == "failed", "a path that was trimmed and never offered is not recovered"
+
+
+def test_diagnostics_separate_llm_calls_tokens_processing_and_quota_wait(monkeypatch, explorer):
+    patch_search(monkeypatch, explorer, {"q": [CASE]})
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "ready", "tables": [CASE], "reasoning": "x"}, "f")])
+    clock = {"now": 1000.0}
+    agent._clock = lambda: clock["now"]
+    agent._sleep = lambda seconds: clock.__setitem__("now", clock["now"] + seconds)
+    agent.tpm_limit = 8000
+    agent._tpm_window.append((995.0, 7990))
+    result = agent.retrieve("q")
+    diagnostics = result["diagnostics"]
+    assert diagnostics["llm_calls"] == 1
+    assert diagnostics["usage"] == {"input_tokens": 100, "output_tokens": 5}
+    assert diagnostics["wait_seconds"] == pytest.approx(55.5)
+    assert diagnostics["calls"][0]["wait_seconds"] == pytest.approx(55.5)
+    for key in ("llm_seconds", "local_seconds", "elapsed_seconds"):
+        assert diagnostics[key] >= 0
+
+
+def test_prompt_distinguishes_catalog_code_from_description():
+    from src.agent_explorador_langchain import MULTIBASE_PROMPT
+
+    prompt = " ".join(MULTIBASE_PROMPT.lower().split())
+    assert "código frente a descripción de catálogo" in prompt
+    assert "no agregues la tabla de catálogo" in prompt
+    assert "descripción, nombre o etiqueta" in prompt
+    assert "un contexto inicial incompleto no es motivo de unsupported" in prompt
+
+
+def test_selection_schema_requires_only_status_and_refinement_guidance_is_generic():
+    """Live 4.2 run: Groq rejected a refinement-turn selection that omitted reasoning (HTTP 400)."""
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+    from src.agent_explorador_langchain import MULTIBASE_PROMPT, build_tools
+
+    schema = convert_to_openai_tool(build_tools(SimpleNamespace(multibase=True))[0])["function"]["parameters"]
+    assert schema["required"] == ["status"]
+    assert schema["properties"]["status"]["enum"] == ["ready", "clarification", "unsupported", "refine"]
+    prompt = " ".join(MULTIBASE_PROMPT.lower().split())
+    assert "nunca sql ni nombres de tablas supuestos" in prompt
+    assert "refinement_database solo si la pregunta nombra explícitamente esa base" in prompt
+
+
+def test_selection_without_reasoning_still_finalizes(monkeypatch, explorer):
+    patch_search(monkeypatch, explorer, {"q": [CASE]})
+    agent, _ = mocked_agent(monkeypatch, explorer, [make_reply("select_context", {
+        "status": "unsupported", "message": "No existe presupuesto en el catálogo."}, "f")])
+    result = agent.retrieve("q")
+    assert result["status"] == "unsupported" and result["message"]
+
+
+
+def test_refinement_keeps_anchor_omitted_from_keep_tables_and_connects_new_hits(monkeypatch, explorer):
+    """Live 4.2 MB-2: keep_tables omitted the case table, so the route to the new hits was lost."""
+    from src import agent_explorador_langchain as implementation
+    from src.services.explorer_tools import _stable_id
+
+    patch_search(monkeypatch, explorer, {"q": [SIA + "vinculo_persona", CASE], "región": [OFFICE, REGION]})
+    # The route the refined context must offer (orientation follows candidate priority).
+    expected = implementation.prepare_multibase_context(explorer, hits(explorer, SIA + "vinculo_persona",
+                                                                       OFFICE, REGION, CASE))
+    route = next(p["nodes"] for p in expected["paths"] if set(p["nodes"]) == {CASE, ESTABLISHMENT, OFFICE})
+    agent, calls = mocked_agent(monkeypatch, explorer, [
+        make_reply("select_context", {"status": "refine", "refinement_queries": ["región"],
+                                      "keep_tables": [SIA + "vinculo_persona"]}, "r"),
+        make_reply("select_context", {"status": "ready", "tables": [CASE, REGION], "reasoning": "x",
+                                      "path_ids": [_stable_id("path_", route)]}, "f"),
+    ])
+    result = agent.retrieve("q")
+    assert result["trace"][-1]["input"]["candidates"][-1] == CASE, "omitted anchor kept as previous candidate"
+    assert route in [p["nodes"] for p in result["trace"][-1]["result"]["paths"]]
+    assert result["status"] == "ready", result["message"]
+    assert set(result["tables"]) == {CASE, REGION, OFFICE, ESTABLISHMENT}
+    edges = {(r["from_table"], r["to_table"]) for r in result["relationships"]}
+    assert {(CASE, ESTABLISHMENT), (ESTABLISHMENT, OFFICE), (OFFICE, REGION)} <= edges

@@ -177,6 +177,19 @@ def compact_tool_result(explorer, name, result, query=""):
     return deepcopy(result)
 
 
+def _multibase_hit(explorer, table, score):
+    node = explorer.graph.nodes[table]
+    return {
+        "table": table, "database": node["database"],
+        "score": None if score is None else round(float(score), 3),
+        "description": node["description"],
+        "columns": [{k: col.get(k) for k in ("name", "type", "is_pk", "description")}
+                    for col in node["columns"]],
+        "semantic_rules": node.get("semantic_rules", ""),
+        "review_notes": node.get("review_notes", []),
+    }
+
+
 def search_tables(explorer, query: str, top_n: int = 6, database: str | None = None) -> list:
     """Return the highest-scoring schema tables for a natural-language query."""
     scores = explorer._combined_scores(query)
@@ -187,15 +200,7 @@ def search_tables(explorer, query: str, top_n: int = 6, database: str | None = N
         scores = {t: s for t, s in scores.items() if explorer.graph.nodes[t]["database"] == database}
     ranked = sorted(scores.items(), key=lambda item: -item[1])[:max(1, min(int(top_n), 6))]
     if multibase:
-        return [{
-            "table": table, "database": explorer.graph.nodes[table]["database"],
-            "score": round(float(score), 3),
-            "description": explorer.graph.nodes[table]["description"],
-            "columns": [{k: col.get(k) for k in ("name", "type", "is_pk", "description")}
-                        for col in explorer.graph.nodes[table]["columns"]],
-            "semantic_rules": explorer.graph.nodes[table].get("semantic_rules", ""),
-            "review_notes": explorer.graph.nodes[table].get("review_notes", []),
-        } for table, score in ranked]
+        return [_multibase_hit(explorer, table, score) for table, score in ranked]
     return [
         {
             "table": table,
@@ -255,6 +260,41 @@ def find_join_path(explorer, source: str, target: str) -> dict:
     return {"paths": paths, "warning": "Candidates only; shortest does not imply functional correctness."}
 
 
+_RELATION_SOURCES = ("table_neighbors", "prepare_context")
+_PATH_SOURCES = ("find_join_path", "prepare_context")
+
+
+def _recovered_relation_ids(trace):
+    """Stable IDs of canonical relationships actually recovered in this run,
+    whichever local tool recovered them."""
+    seen = set()
+    for call in trace:
+        result = call.get("result")
+        if not isinstance(result, dict):
+            continue
+        if call["tool"] in _RELATION_SOURCES:
+            seen.update(_relation_id(r) for r in result.get("relationships", []))
+        if call["tool"] in _PATH_SOURCES:
+            for path in result.get("paths", []):
+                for segment in path["segments"]:
+                    seen.update(_relation_id(r) for r in segment["relationships"])
+    return seen
+
+
+def _path_from_recovered(graph, nodes, seen_relations):
+    """Rebuild a simple path only from enabled, verified and recovered relations."""
+    if (not isinstance(nodes, list) or len(nodes) < 2 or len(nodes) > 6
+            or len(set(nodes)) != len(nodes) or any(n not in graph for n in nodes)):
+        return None
+    segments = []
+    for a, b in zip(nodes, nodes[1:]):
+        relations = [r for r in _edge_relations(graph, a, b) if _relation_id(r) in seen_relations]
+        if not relations:
+            return None
+        segments.append({"from_node": a, "to_node": b, "relationships": relations})
+    return {"nodes": list(nodes), "segments": segments}
+
+
 def finalize_multibase(explorer, args, trace):
     """The only finalization gate, also used for recovered Groq tool outputs."""
     result = dict(tables=[], reasoning="", status="failed", sources=[], schema_context={},
@@ -292,8 +332,10 @@ def finalize_multibase(explorer, args, trace):
         if selection is not None and (not isinstance(selection, list)
                                       or any(not isinstance(identifier, str) for identifier in selection)):
             return fail("Invalid relationship/path ID selection")
-    discovered = {tuple(p["nodes"]): p for call in trace if call["tool"] == "find_join_path"
+    discovered = {tuple(p["nodes"]): p for call in trace if call["tool"] in _PATH_SOURCES
+                  and isinstance(call.get("result"), dict)
                   for p in call["result"].get("paths", [])}
+    seen_relations = _recovered_relation_ids(trace)
     paths_by_id = {_stable_id("path_", list(nodes)): p for nodes, p in discovered.items()}
     if path_ids is not None:
         if any(identifier not in paths_by_id for identifier in path_ids):
@@ -308,6 +350,8 @@ def finalize_multibase(explorer, args, trace):
         if not isinstance(nodes, list) or any(not isinstance(n, str) for n in nodes):
             return fail("Invalid path")
         path = discovered.get(tuple(nodes))
+        if path is None:
+            path = _path_from_recovered(explorer.graph, nodes, seen_relations)
         if path is None or nodes[0] not in initial or nodes[-1] not in initial:
             return fail("Path not recovered or endpoints not selected")
         if path not in paths:
@@ -325,14 +369,6 @@ def finalize_multibase(explorer, args, trace):
         # Only stable IDs derived from previously retrieved canonical
         # relationships are selectable. Compact projections are never the
         # source for full constraint/condition data.
-        seen_relations = set()
-        for call in trace:
-            if call["tool"] == "table_neighbors":
-                seen_relations.update(_relation_id(r) for r in call["result"].get("relationships", []))
-            elif call["tool"] == "find_join_path":
-                for path in call["result"].get("paths", []):
-                    for segment in path["segments"]:
-                        seen_relations.update(_relation_id(r) for r in segment["relationships"])
         selected_ids = set(relation_ids)
         eligible_ids = {_relation_id(r) for r in relations}
         if not selected_ids <= seen_relations or not selected_ids <= eligible_ids:
@@ -364,3 +400,108 @@ def finalize_multibase(explorer, args, trace):
         return fail("Required schema context exceeds 32000 characters; narrow the question")
     return dict(result, tables=tables, status="ready", sources=sorted({graph.nodes[t]["database"] for t in tables}),
                 **context)
+
+
+_PATHS_PER_COMPONENT_PAIR = 2
+_SELECTION_MAX_PATHS = 6
+
+
+def prepare_multibase_context(explorer, hits):
+    """Local retrieval before the single selection call.
+
+    Candidates come from the existing vector search. Python adds the verified
+    direct relationships among candidates and, only for candidate groups that
+    are not yet connected, the shortest simple paths from find_join_path.
+    Intermediate entities enter through those paths regardless of similarity.
+    """
+    graph = explorer.graph
+    candidates = [h for h in hits if h["table"] in graph]
+    tables = list(dict.fromkeys(h["table"] for h in candidates))
+    rank = {table: i for i, table in enumerate(tables)}
+    direct, seen = [], set()
+    for i, a in enumerate(tables):
+        for b in tables[i + 1:]:
+            for relation in _edge_relations(graph, a, b):
+                identifier = _relation_id(relation)
+                if identifier not in seen:
+                    seen.add(identifier)
+                    direct.append(relation)
+    linked = nx.Graph()
+    linked.add_nodes_from(tables)
+    linked.add_edges_from((r["from_table"], r["to_table"]) for r in direct)
+    components = sorted((set(c) for c in nx.connected_components(linked)),
+                        key=lambda c: min(rank[t] for t in c))
+    paths, seen_paths = [], set()
+    for i, left in enumerate(components):
+        for right in components[i + 1:]:
+            found = []
+            for a in sorted(left, key=rank.get):
+                for b in sorted(right, key=rank.get):
+                    for path in find_join_path(explorer, a, b)["paths"]:
+                        nodes = tuple(path["nodes"])
+                        # A shorter path from another member of either group exists.
+                        if any(n in left or n in right for n in nodes[1:-1]):
+                            continue
+                        if nodes in seen_paths or tuple(reversed(nodes)) in seen_paths:
+                            continue
+                        found.append((len(nodes), rank[a] + rank[b], path))
+            found.sort(key=lambda item: item[:2])
+            for _, _, path in found[:_PATHS_PER_COMPONENT_PAIR]:
+                seen_paths.add(tuple(path["nodes"]))
+                paths.append((len(path["nodes"]), rank[path["nodes"][0]] + rank[path["nodes"][-1]], path))
+    paths.sort(key=lambda item: item[:2])
+    paths = [path for _, _, path in paths[:_SELECTION_MAX_PATHS]]
+    intermediates = list(dict.fromkeys(n for p in paths for n in p["nodes"] if n not in rank))
+    return {"candidates": candidates, "tables": tables, "relationships": direct,
+            "paths": paths, "intermediates": intermediates}
+
+
+def _slim_relationship(relation):
+    result = {key: deepcopy(relation[key]) for key in
+              ("from_table", "to_table", "kind", "status", "cardinality", "join_condition")
+              if relation.get(key) is not None}
+    collation = relation.get("collation")
+    if collation:
+        result["collation"] = collation.get("name") if isinstance(collation, dict) else collation
+    if relation.get("additional_join_conditions"):
+        result["additional_join_conditions"] = deepcopy(relation["additional_join_conditions"])
+    if relation.get("note"):
+        result["note"] = _brief(relation["note"], 120)
+    return result
+
+
+def compact_selection_context(explorer, context, question, max_paths=None):
+    """Provider projection: each entity, relationship and path appears once."""
+    paths = context["paths"] if max_paths is None else context["paths"][:max_paths]
+    intermediates = list(dict.fromkeys(n for p in paths for n in p["nodes"]
+                                       if n not in context["tables"]))
+    hits = list(context["candidates"]) + [_multibase_hit(explorer, t, None) for t in intermediates]
+    entities = compact_tool_result(explorer, "search_tables", hits, question)
+    brief = set(context.get("brief_tables", ()))
+    for entity in entities:
+        if entity["table"] in intermediates:
+            entity["role"] = "intermediate"
+            entity.pop("score", None)
+            entity["description"] = _brief(entity.get("description", ""), 160)
+        elif entity["table"] in brief:
+            # Earlier candidates the model did not ask to keep: still connectable, shorter.
+            entity["role"] = "previous_candidate"
+            entity["description"] = _brief(entity.get("description", ""), 160)
+        else:
+            entity["role"] = "candidate"
+    relationships = {}
+    for relation in context["relationships"]:
+        relationships[_relation_id(relation)] = _slim_relationship(relation)
+    compact_paths = []
+    for path in paths:
+        segments = []
+        for segment in path["segments"]:
+            ids = []
+            for relation in segment["relationships"]:
+                identifier = _relation_id(relation)
+                relationships.setdefault(identifier, _slim_relationship(relation))
+                ids.append(identifier)
+            segments.append(ids)
+        compact_paths.append({"path_id": _stable_id("path_", path["nodes"]),
+                              "nodes": deepcopy(path["nodes"]), "relationship_ids": segments})
+    return {"entities": entities, "relationships": relationships, "paths": compact_paths}

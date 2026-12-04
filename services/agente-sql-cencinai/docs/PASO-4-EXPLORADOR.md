@@ -158,3 +158,127 @@ innecesariamente, la batería se detuvo aquí.
   (FutureWarning en src/explorador.py:167; no corregido, fuera de alcance).
 - Scripts auxiliares de ejecución en results/ (ignorado por git): run_paso4.cmd y
   run_tests.cmd, con registros paso4_*.log.
+
+## Paso 4.2 — Simplificación del explorador multibase (2026-12-04)
+
+Base: commit 660136e. Sin commits. Mismo modelo (openai/gpt-oss-120b), proveedor (Groq
+on_demand, 8000 TPM), catálogo, grafo y embeddings. Explorador histórico, generador,
+validador, ejecutor, pipeline y Streamlit sin cambios (solo el script de evaluación usa
+el modo multibase). Solo preguntas sintéticas.
+
+### Flujo implementado
+
+1. Preparación local determinística (`explorer_tools.prepare_multibase_context`):
+   búsqueda vectorial global existente (6 candidatas) → relaciones directas verificadas
+   entre candidatas (`_edge_relations`: excluye deshabilitadas y pending_review) → solo
+   para grupos de candidatas aún no conectados, hasta 2 caminos por par de grupos con
+   `find_join_path` (máx. 6 en total, más cortos primero). Las intermedias entran por
+   esos caminos aunque su similitud sea baja (p. ej. RCS_ESTABLECIMIENTO en MB-3).
+2. Proyección compacta (`compact_selection_context`): cada entidad, relación y camino una
+   sola vez; IDs estables `rel_`/`path_`; relaciones sin evidencia ni pares duplicados;
+   intermedias y candidatas previas con descripción breve.
+3. Una llamada principal a Groq con salida estructurada forzada (`select_context`,
+   `tool_choice="required"`): status ready/clarification/unsupported/refine, tables,
+   relation_ids, path_ids, reasoning, message. Sin SQL ni condiciones JOIN del modelo.
+4. Como máximo una llamada adicional (`max_llm_calls = 2`): refinamiento con 1-3
+   consultas en lenguaje natural (top 4 cada una, máx. 10 candidatas) o recuperación de
+   un error de formato. Un segundo refine termina en `failed`, nunca en `unsupported`.
+5. Finalización determinística (`finalize_multibase`, validaciones conservadas). La
+   salida estructurada se traduce así (`AgentExplorerLC._final_args`):
+   - `tables` es la autoridad sobre qué entidades se necesitan.
+   - relation_ids/path_ids solo conectan: una entidad no declarada se conserva únicamente
+     si queda entre entidades declaradas (poda de hojas sobre el subgrafo recuperado).
+   - un par sin relación elegida conserva todas sus alternativas recuperadas.
+   - IDs desconocidos o no ofrecidos pasan a la compuerta, que los rechaza.
+6. Presupuesto: si la solicitud estimada supera `GROQ_EXPLORER_CONTEXT_BUDGET_TOKENS`
+   (6000), se descartan primero los caminos de menor prioridad; solo cuentan como
+   recuperados los caminos efectivamente ofrecidos. Pacing TPM conservado.
+
+Cambios en `finalize_multibase`: una relación recuperada por `table_neighbors`,
+`find_join_path` o la preparación local es igualmente válida; una secuencia de nodos se
+reconstruye desde relaciones recuperadas, habilitadas y existentes (`_path_from_recovered`).
+
+Diagnóstico por consulta: `llm_calls`, `usage`, `llm_seconds`, `local_seconds`,
+`wait_seconds` (cuota), `elapsed_seconds`, `refinement_used`, `contexts` (candidatas,
+relaciones, caminos encontrados/enviados, bytes) y la selección cruda del modelo por
+llamada (`calls[].selection`), para auditoría.
+
+### Ajustes tras evaluación real (genéricos, sin excepciones por pregunta)
+
+| Hallazgo | Causa | Corrección |
+|---|---|---|
+| HTTP 400 en la 2.ª llamada (MB-2, NO) | `reasoning` obligatorio en el esquema; el modelo lo omitió | `reasoning` opcional; solo `status` obligatorio |
+| Refinamiento con SQL y base equivocada (MB-2) | Instrucción ambigua | Consultas en lenguaje natural; `refinement_database` solo si la pregunta nombra la base |
+| Ruta perdida tras refinar (MB-2) | `keep_tables` reemplazaba candidatas y el modelo omitió caso_ai | El refinamiento agrega; `keep_tables` solo ordena y abrevia |
+| Camino terminado en intermedia rechazado | Extremos del path_id no declarados | Un path_id seleccionado aporta sus extremos |
+| Catálogo agregado al citar su relación (MB-1) | La regla "relación ⇒ extremos" daba autoridad a las relaciones | `tables` es la autoridad; poda de hojas no declaradas |
+
+Cambio en la evaluación: MB-1 decía "código de sexo institucional", pero en el esquema el
+código es `CAF_CAT_SEXO.SNB_codigo` ("código numérico corto asociado al sexo"), mientras
+CAF_PERSONA solo tiene el identificador `CAT_idSexo`. El modelo incluía el catálogo con
+razón. Se precisó la redacción ("identificador de sexo registrado en la persona
+institucional") para que coincida con lo que la expectativa mide (JOIN entre bases con
+COLLATE). Las tablas y relaciones esperadas no cambiaron.
+
+### Verificación
+
+Pruebas (`tests/test_multibase_explorer.py tests/test_explorer_optimization.py`, .venv
+de Windows): 79 → 81 → 82 → 83/83 aprobadas. Las pruebas del ciclo iterativo eliminado se
+reescribieron para el nuevo flujo; nuevas pruebas cubren relaciones directas, caminos con
+intermedias, compactación sin duplicados, selección de fuentes, finalización estructurada,
+equivalencia table_neighbors/find_join_path, relaciones deshabilitadas, refinamiento único,
+no conversión a unsupported, normalización no-ready, recorte por presupuesto, diagnósticos
+separados, esquema y prompt (código frente a descripción).
+`tests/test_semantic_policy.py::test_inferred_links_are_not_physical_foreign_keys` falla
+también en HEAD (`Explorer` sin atributo `multibase`); preexistente y fuera de alcance.
+
+Evaluación real (`--ids MB-1 MB-2 MB-3 NO`), corridas del Paso 4.2:
+
+| Corrida (UTC) | MB-1 | MB-2 | MB-3 | NO | Llamadas | Tokens in/out |
+|---|---|---|---|---|---|---|
+| 16:57 | ✗ catálogo | ✗ 400 esquema | ✅ | ✗ 400 esquema | 6 | 16 534 / 2 029 |
+| 17:06 | ✗ catálogo | ✗ ruta perdida | ✅ | ✅ unsupported | 6 | 26 308 / 2 725 |
+| 17:26 | ✗ catálogo | ✅ | ✅ | ✅ unsupported | 6 | 28 468 / 3 235 |
+| 17:49 | ✗ catálogo | ✅ | ✅ | ✅ unsupported | 5 | 24 115 / 2 792 |
+
+Última corrida, por consulta (tiempo = procesamiento local + LLM + espera de cuota):
+
+| ID | Resultado | Llamadas | Tokens in/out | Local s | LLM s | Espera cuota s |
+|---|---|---|---|---|---|---|
+| MB-1 | ✗ ready con CAF_CAT_SEXO extra | 1 | 5175/507 | 0,23 | 2,43 | 0 |
+| MB-2 | ✅ caso_ai → RCS_ESTABLECIMIENTO → OFICINA_LOCAL → REGION (con refinamiento) | 2 | 9838/1616 | 0,36 | 5,52 | 120,5 |
+| MB-3 | ✅ caso_ai + RCS_ESTABLECIMIENTO (intermedia sin refinamiento) | 1 | 3842/372 | 0,24 | 1,52 | 60,0 |
+| NO | ✅ unsupported | 1 | 5260/297 | 0,23 | 1,52 | 60,1 |
+
+Comparación con el Paso 4.1 (ciclo de hasta 8 llamadas), mismas cuatro consultas:
+4.1 aprobó 1/4 con 8 llamadas efectivas + 3 bloqueos de presupuesto (≈19,7k tokens de
+entrada, truncados por los bloqueos); 4.2 aprueba 3/4 con 5 llamadas (24,1k entrada,
+2,8k salida), sin bloqueos de presupuesto ni HTTP 429. Procesamiento real por consulta:
+0,2-0,4 s local y 1,5-5,5 s de LLM; el resto del tiempo es espera de cuota TPM.
+
+La batería completa de nueve preguntas no se ejecutó: requiere que las cuatro aprueben.
+
+### Estado actual y decisiones pendientes
+
+MB-1 sigue fallando por la elección del modelo, no por la preparación ni la finalización.
+La selección cruda de la última corrida declara explícitamente
+`tables = [caso_ai, CAF_PERSONA, CAF_CAT_SEXO]`, aunque su propio razonamiento agrupa por
+`CAF_PERSONA.CAT_idSexo` y dice no requerir tablas adicionales. Como `tables` es la
+autoridad, Python la conserva. Influye que CAF_CAT_SEXO es candidata de la búsqueda
+vectorial y que tres de los seis caminos ofrecidos terminan en ella.
+
+Opciones genéricas para decidir (no implementadas):
+1. Justificación estructurada por entidad (`columns_used` por tabla) para que Python
+   descarte entidades que solo aportan claves de JOIN. Más tokens de salida y otra
+   superficie de validación.
+2. Mantener la selección del modelo y documentar MB-1 como variación semántica aceptable.
+3. Ajustar las instrucciones del prompt, con riesgo de sobreajuste a esta pregunta.
+
+Otras limitaciones:
+- Con 8000 TPM, casi toda consulta tras la primera espera ~60 s; MB-2 necesita
+  refinamiento porque la búsqueda vectorial inicial no recupera establecimiento ni región.
+- El estimador sigue siendo heurístico (bytes/4).
+- Entorno de desarrollo auxiliar: Python 3.12 en la VM Linux con las mismas versiones de
+  networkx/numpy/langchain que el .venv; la verificación oficial se hizo con el .venv de
+  Windows. Scripts y registros auxiliares en results/ (ignorado por git):
+  run_paso42.cmd y paso42_*.log.

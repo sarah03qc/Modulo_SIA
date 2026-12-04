@@ -15,11 +15,14 @@ Configuration:
 """
 import json
 import os
+
+import networkx as nx
 import sys
 import re
 from collections import deque
 from time import perf_counter, monotonic, sleep
 from pathlib import Path
+from typing import Literal
 
 if __package__ in (None, ""):
     project_root = Path(__file__).resolve().parent.parent
@@ -32,8 +35,8 @@ from src.services.agent_services import invoke_with_backoff, _try_salvage_from_e
 from src.services.explorer_tools import search_tables as search_tables_impl
 from src.services.explorer_tools import table_neighbors as table_neighbors_impl
 from src.semantic_policy import RULES
-from src.services.explorer_tools import find_join_path as find_join_path_impl, finalize_multibase, compact_tool_result
-from src.services.explorer_tools import _relation_id
+from src.services.explorer_tools import finalize_multibase, prepare_multibase_context, compact_selection_context
+from src.services.explorer_tools import _relation_id, _stable_id
 
 
 
@@ -42,36 +45,16 @@ def build_tools(explorer):
 
     if getattr(explorer, "multibase", False):
         @tool
-        def search_tables(query: str, top_n: int = 6, database: str | None = None) -> list:
-            """Search both domains globally (default), or refine one explicitly named database."""
-            return search_tables_impl(explorer, query, top_n, database)
+        def select_context(status: Literal["ready", "clarification", "unsupported", "refine"], reasoning: str = "",
+                           tables: list[str] | None = None, relation_ids: list[str] | None = None,
+                           path_ids: list[str] | None = None, message: str = "",
+                           refinement_queries: list[str] | None = None, keep_tables: list[str] | None = None,
+                           refinement_database: Literal["SIA_CENCINAI", "SIDINACC_LOCAL"] | None = None) -> str:
+            """Única entrega estructurada. tables: entidades calificadas del contexto; relation_ids/path_ids: solo ids del contexto.
+            No-ready: tables, relation_ids y path_ids vacíos y message breve. refine solo cuando se ofrezca."""
+            return "Selection received; deterministic finalization follows."
 
-        @tool
-        def table_neighbors(table: str, target: str | None = None) -> dict:
-            """Discover incoming/outgoing joins; specify target when a candidate entity is known."""
-            result = table_neighbors_impl(explorer, table)
-            if target is not None and "error" not in result:
-                result["neighbors"] = [n for n in result["neighbors"] if n == target]
-                result["relationships"] = [r for r in result["relationships"]
-                                           if target in (r["from_table"], r["to_table"])
-                                           and (target != table or r["from_table"] == r["to_table"])]
-            return result
-
-        @tool
-        def find_join_path(source: str, target: str) -> dict:
-            """Discover up to three simple candidate paths, at most five relationships each."""
-            return find_join_path_impl(explorer, source, target)
-
-        @tool
-        def deliver_final_tables(tables: list[str], reasoning: str, status: str = "ready",
-                                 message: str = "", join_paths: list[list[str]] | None = None,
-                                 relation_ids: list[str] | None = None, path_ids: list[str] | None = None) -> str:
-            """Finish once. Status ready/clarification/unsupported/failed; non-ready needs message and no tables.
-            For used paths supply returned path_ids or exact node sequences; use relation_ids to select discovered alternatives.
-            """
-            return "Final payload received; deterministic validation follows."
-
-        return [search_tables, table_neighbors, find_join_path, deliver_final_tables]
+        return [select_context]
     @tool
     def search_tables(query: str, top_n: int = 6) -> list:
         """Searches the schema for tables semantically related to the query."""
@@ -133,26 +116,45 @@ deliver_final_tables(
 """
 
 
-MULTIBASE_PROMPT = """Eres el explorador semántico de dos bases sintéticas.
+MULTIBASE_PROMPT = """Eres el selector semántico de contexto para dos bases sintéticas.
 SIA_CENCINAI contiene procesos operativos de Atención Interdisciplinaria.
 SIDINACC_LOCAL contiene información institucional, no expedientes operativos SIA.
-La búsqueda semántica inicial global ya fue ejecutada por el sistema; analiza sus resultados.
-Puedes refinar con search_tables(query, top_n, database); no restrinjas dominio sin fundamento. Las columnas omitidas de una vista compacta no significan ausencia del campo: refina la búsqueda si lo necesitas.
-Selecciona únicamente entidades indispensables. No uses ambas bases si una basta.
-Distingue información institucional actual y snapshots operativos.
-Consulta table_neighbors(table, target) para JOINs directos cuando conozcas ambos extremos; evita vecinos indiscriminados. Si no hay enlace directo, usa find_join_path. Los caminos son candidatos, no
-garantía de corrección semántica: verifica granularidad, cardinalidad, vigencia y reglas.
-Si usas un camino, selecciona sus path_ids o secuencia exacta de nodos en join_paths. Usa relation_ids para seleccionar relaciones descubiertas, cuando corresponda; Python ensamblará el contexto completo.
-No inventes tablas, columnas, relaciones, valores ni reglas. No generes SQL.
-No decidas prioridad profesional ni extrapoles reglas provisionales.
-Tu tarea NO es obtener valores de filas ni calcular resultados: los datos se consultarán
-en una fase posterior. Si existe esquema suficiente para formular la consulta, entrega
-ready aunque no puedas ejecutar el conteo ni acceder a las filas.
-unsupported significa exclusivamente que las entidades/campos necesarios no existen
-en el catálogo, no que no puedas ejecutar SQL. Solicita aclaración si hay ambigüedad material.
-Entrega exclusivamente mediante deliver_final_tables(tables, reasoning, status, message, join_paths).
-Estados: ready, clarification, unsupported, failed. Los estados no-ready requieren
-tables=[], join_paths=[] y un mensaje breve. Máximo ocho entidades con intermediarias.
+El sistema ya recuperó localmente: entidades candidatas de la búsqueda vectorial global
+(role=candidate), relaciones directas verificadas entre ellas y caminos candidatos con
+entidades intermedias (role=intermediate). Cada relación tiene relation_id; cada camino,
+path_id y relationship_ids por tramo. Las columnas mostradas son un resumen: las omitidas
+no significan ausencia del campo.
+Responde una sola vez con select_context.
+Selección:
+- Incluye únicamente las entidades indispensables. No uses ambas bases si una basta.
+- tables declara todas las entidades necesarias. relation_ids y path_ids solo las conectan:
+  Python descarta relaciones hacia entidades no declaradas que no estén entre ellas.
+- Conecta entidades con relation_ids o path_ids del contexto. Python construye los JOIN
+  desde el grafo local: no escribas condiciones JOIN ni SQL. Las intermedias de un path_id
+  se incorporan automáticamente.
+- Código frente a descripción de catálogo: si se pide un código o identificador y la entidad
+  principal ya contiene esa columna, no agregues la tabla de catálogo; agrégala solo si se
+  pide su descripción, nombre o etiqueta.
+- Distingue información institucional actual y snapshots operativos, y respeta la vía
+  solicitada (por ejemplo, establecimiento registrado frente a domicilio).
+- Los caminos son candidatos, no garantía de corrección semántica: verifica granularidad,
+  cardinalidad, vigencia y reglas.
+- No inventes tablas, columnas, relaciones, valores ni reglas. No decidas prioridad
+  profesional ni extrapoles reglas provisionales.
+Estados:
+- ready: tu tarea NO es obtener valores de filas ni calcular resultados: los datos se
+  consultarán en una fase posterior. Si existe esquema suficiente para formular la
+  consulta, entrega ready aunque no puedas ejecutar el conteo ni acceder a las filas.
+- clarification: ambigüedad material; message contiene la pregunta.
+- unsupported significa exclusivamente que las entidades/campos necesarios no existen
+  en el catálogo, no que no puedas ejecutar SQL. Un contexto inicial incompleto no es
+  motivo de unsupported: usa refine si está disponible.
+- refine: solo si se ofrece; pide entidades faltantes con refinement_queries breves.
+  Cada consulta describe en lenguaje natural un concepto faltante (por ejemplo, el nombre
+  del objeto de negocio), nunca SQL ni nombres de tablas supuestos. Usa refinement_database
+  solo si la pregunta nombra explícitamente esa base; si dudas, omítelo.
+Los estados no-ready requieren tables=[], relation_ids=[], path_ids=[] y un mensaje breve.
+Máximo ocho entidades con intermediarias.
 La semántica histórica a continuación SOLO corresponde a SIDINACC; no la apliques a
 estados operativos SIA documentados. Usa las reglas de cada entidad recuperada.
 """ + RULES
@@ -162,8 +164,15 @@ class AgentExplorerLC:
         self.explorer = explorer
         self.tools = build_tools(explorer)
         self.tools_by_name = {t.name: t for t in self.tools}
-        self.llm = build_llm(provider, model_name, **({"max_retries": 0} if getattr(explorer, "multibase", False) else {})).bind_tools(self.tools)
+        if getattr(explorer, "multibase", False):
+            # One forced structured tool call per request; no provider-side retries.
+            self.llm = build_llm(provider, model_name, max_retries=0).bind_tools(self.tools, tool_choice="required")
+        else:
+            self.llm = build_llm(provider, model_name).bind_tools(self.tools)
         self.max_iterations = max_iterations
+        # Multibase: main selection plus at most one refinement/recovery call.
+        self.max_llm_calls = 2
+        self.max_refined_candidates = 10
         self.context_budget_tokens = int(context_budget_tokens if context_budget_tokens is not None
                                          else os.getenv("GROQ_EXPLORER_CONTEXT_BUDGET_TOKENS", "6000"))
         if self.context_budget_tokens <= 0:
@@ -276,80 +285,81 @@ class AgentExplorerLC:
 
 
     def _retrieve_multibase(self, question):
-        trace = []
-        usage_total = {"input_tokens": 0, "output_tokens": 0}
-        calls = 0
+        """Deterministic local retrieval, one structured LLM selection, deterministic finalization.
+
+        At most self.max_llm_calls real provider calls: the main selection plus one
+        optional refinement (or one recovery from a malformed tool call).
+        """
         started = perf_counter()
-        diagnostics = {"calls": [], "tool_responses": [], "usage": usage_total,
+        usage_total = {"input_tokens": 0, "output_tokens": 0}
+        trace = []
+        diagnostics = {"llm_calls": 0, "calls": [], "contexts": [], "usage": usage_total,
                        "budget_estimated_input_tokens": self.context_budget_tokens,
                        "estimation_method": "ceil(UTF-8 bytes / 4); heuristic calibrated on live Groq usage (real/estimate 0.81-0.90), not provider tokenizer",
-                       "automatic_retries": 0, "wait_seconds": 0}
+                       "automatic_retries": 0, "refinement_used": False,
+                       "wait_seconds": 0.0, "llm_seconds": 0.0, "local_seconds": 0.0}
         self.last_diagnostics = diagnostics
 
+        def local(seconds):
+            diagnostics["local_seconds"] = round(diagnostics["local_seconds"] + seconds, 3)
+
         def finish(args):
+            mark = perf_counter()
+            result = finalize_multibase(self.explorer, args, trace)
+            local(perf_counter() - mark)
             diagnostics["elapsed_seconds"] = round(perf_counter() - started, 3)
-            return dict(finalize_multibase(self.explorer, args, trace),
-                        tool_calls=calls, usage=usage_total, trace=trace, diagnostics=diagnostics)
+            return dict(result, tool_calls=diagnostics["llm_calls"], llm_calls=diagnostics["llm_calls"],
+                        usage=usage_total, trace=trace, diagnostics=diagnostics)
 
-        def project(name, result, query, key, args=None):
-            compact = compact_tool_result(self.explorer, name, result, query)
-            if name == "search_tables" and isinstance(compact, list):
-                # Refinement searches: tables already sent keep only identity and score.
-                compact = [{"table": item["table"], "database": item["database"], "score": item["score"],
-                            "already_sent": True} if item["table"] in sent_tables else item
-                           for item in compact]
-                sent_tables.update(item["table"] for item in compact)
-            if name == "find_join_path" and isinstance(compact, dict) and "paths" in compact and args:
-                # A direct relationship between both endpoints was already sent by
-                # table_neighbors: send only its ids and the path skeletons. The full
-                # result stays in the local trace for deterministic finalization.
-                ends = {args.get("source"), args.get("target")}
-                direct = sorted({_relation_id(r) for step in trace if step["tool"] == "table_neighbors"
-                                 and isinstance(step["result"], dict)
-                                 for r in step["result"].get("relationships", [])
-                                 if {r["from_table"], r["to_table"]} == ends})
-                if direct:
-                    compact = {"direct_relation_ids": direct,
-                               "notice": "Direct relationship already returned by table_neighbors; reuse relation_ids. "
-                                         "Alternative paths listed by id only.",
-                               "paths": [{"path_id": p["path_id"], "nodes": p["nodes"]} for p in compact["paths"]]}
-            signature = (name, json.dumps(compact, ensure_ascii=False, sort_keys=True))
-            repeated = key in seen or signature in seen_payloads
-            seen_payloads.add(signature)
-            if repeated:
-                compact = {"notice": "Identical result already provided in this conversation; reuse it."}
-            seen.add(key)
-            wire = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
-            diagnostics["tool_responses"].append({
-                "tool": name, "original_bytes": len(json.dumps(result, ensure_ascii=False).encode("utf-8")),
-                "sent_bytes": len(wire.encode("utf-8")), "duplicate": repeated})
-            return wire
+        def prepare(hits):
+            mark = perf_counter()
+            context = prepare_multibase_context(self.explorer, hits)
+            local(perf_counter() - mark)
+            return context
 
-        seen = set()
-        seen_payloads = set()
-        sent_tables = set()
-        cached_results = {}
-        initial = search_tables_impl(self.explorer, question)
-        trace.append({"tool": "search_tables", "input": {"query": question}, "result": initial})
-        calls += 1
-        first_key = ("search_tables", json.dumps({"query": question, "top_n": 6, "database": None}, sort_keys=True))
-        cached_results[first_key] = initial
-        initial_wire = project("search_tables", initial, question, first_key)
-        messages = [SystemMessage(content=MULTIBASE_PROMPT),
-                    HumanMessage(content=question),
-                    HumanMessage(content="Resultado de search_tables global (metadata):\n" + initial_wire)]
-        for _ in range(self.max_iterations):
-            # Count the serialized messages and tool schemas, not the final local schema.
-            from langchain_core.utils.function_calling import convert_to_openai_tool
-            from langchain_core.messages import convert_to_openai_messages
-            payload = {"messages": convert_to_openai_messages(messages),
-                       "tools": [convert_to_openai_tool(t) for t in self.tools],
-                       "tool_names": [t.name for t in self.tools]}
-            size = len(json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8"))
-            estimated = (size + 3) // 4
-            record = {"request_bytes_estimated": size, "estimated_input_tokens": estimated,
-                      "message_count": len(messages), "tool_calls": calls,
-                      "retry_count": 0, "wait_seconds": 0}
+        mark = perf_counter()
+        hits = search_tables_impl(self.explorer, question)
+        trace.append({"tool": "search_tables", "input": {"query": question}, "result": hits})
+        local(perf_counter() - mark)
+        context = prepare(hits)
+        refinement_offered = True
+        note = ""
+        from langchain_core.utils.function_calling import convert_to_openai_tool
+        from langchain_core.messages import convert_to_openai_messages
+        tool_schemas = [convert_to_openai_tool(t) for t in self.tools]
+        recorded = False
+        while diagnostics["llm_calls"] < self.max_llm_calls:
+            # Fit the request to the configured budget by dropping lowest-priority
+            # candidate paths; never truncate entity or relationship metadata.
+            mark = perf_counter()
+            for max_paths in range(len(context["paths"]), -1, -1):
+                compact = compact_selection_context(self.explorer, context, question, max_paths)
+                wire = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+                messages = [SystemMessage(content=MULTIBASE_PROMPT),
+                            HumanMessage(content=self._selection_message(question, wire, refinement_offered, note))]
+                payload = {"messages": convert_to_openai_messages(messages), "tools": tool_schemas}
+                size = len(json.dumps(payload, ensure_ascii=False, default=str, separators=(",", ":")).encode("utf-8"))
+                estimated = (size + 3) // 4
+                if estimated <= self.context_budget_tokens:
+                    break
+            local(perf_counter() - mark)
+            if not recorded:
+                recorded = True
+                sent_paths = context["paths"][:max_paths]
+                # Only what was actually offered to the model counts as recovered.
+                trace.append({"tool": "prepare_context",
+                              "input": {"candidates": context["tables"]},
+                              "result": {"relationships": context["relationships"], "paths": sent_paths,
+                                         "intermediates": [e["table"] for e in compact["entities"]
+                                                           if e["role"] == "intermediate"]}})
+                diagnostics["contexts"].append({
+                    "candidates": len(context["tables"]), "relationships": len(context["relationships"]),
+                    "paths_found": len(context["paths"]), "paths_sent": len(sent_paths),
+                    "intermediates": len(trace[-1]["result"]["intermediates"]),
+                    "sent_bytes": len(wire.encode("utf-8"))})
+            record = {"purpose": "refinement" if diagnostics["refinement_used"] else "selection",
+                      "request_bytes_estimated": size, "estimated_input_tokens": estimated,
+                      "message_count": len(messages), "retry_count": 0, "wait_seconds": 0}
             diagnostics["calls"].append(record)
             if estimated > self.context_budget_tokens:
                 record["status"] = "budget_blocked"
@@ -359,9 +369,9 @@ class AgentExplorerLC:
             record["wait_seconds"] = waited
             diagnostics["wait_seconds"] = round(diagnostics["wait_seconds"] + waited, 3)
             call_start = perf_counter()
+            diagnostics["llm_calls"] += 1
             try:
-                # Do not auto-retry oversized/rate-limited requests. Retain legacy callable
-                # for non-multibase and deterministic test adapters.
+                # No automatic retry of oversized or rate-limited requests.
                 invoke = invoke_with_backoff
                 if hasattr(invoke, "retry_with"):
                     from tenacity import stop_after_attempt
@@ -382,47 +392,186 @@ class AgentExplorerLC:
                 detail = re.sub(r"(?i)(bearer\s+|api[_-]?key[=: ]+)[\w.-]+", "[REDACTED]", detail)
                 detail = re.sub(r"gsk_[\w-]+", "[REDACTED]", detail)
                 self._tpm_window.append((self._clock(), estimated))
+                elapsed = round(perf_counter() - call_start, 3)
+                diagnostics["llm_seconds"] = round(diagnostics["llm_seconds"] + elapsed, 3)
                 record.update(status="provider_error", http_status=status, provider_message=detail[:1200],
-                              elapsed_seconds=round(perf_counter()-call_start, 3))
-                diagnostics["elapsed_seconds"] = round(perf_counter()-started, 3)
+                              elapsed_seconds=elapsed)
+                diagnostics["elapsed_seconds"] = round(perf_counter() - started, 3)
                 if status == 400:
                     salvaged = _try_salvage_from_error(exc)
                     if salvaged:
-                        calls += 1
-                        return finish(salvaged)
-                    messages.append(HumanMessage(content="Usa solo las cuatro herramientas disponibles."))
+                        return finish(self._final_args(salvaged, trace))
+                    note = "Tu respuesta anterior fue rechazada: responde exclusivamente con la herramienta select_context."
                     continue
                 raise
+            elapsed = round(perf_counter() - call_start, 3)
+            diagnostics["llm_seconds"] = round(diagnostics["llm_seconds"] + elapsed, 3)
             usage = getattr(ai_msg, "usage_metadata", {}) or {}
-            record.update(status="ok", elapsed_seconds=round(perf_counter()-call_start, 3),
+            record.update(status="ok", elapsed_seconds=elapsed,
                           usage={key: usage.get(key, 0) or 0 for key in usage_total})
             for key in usage_total:
                 usage_total[key] += record["usage"][key]
             spent = sum(record["usage"].values())
             self._tpm_window.append((self._clock(), spent or estimated))
-            messages.append(ai_msg)
-            if not ai_msg.tool_calls:
-                messages.append(HumanMessage(content="Finaliza mediante deliver_final_tables."))
+            selection = next((tc["args"] for tc in (ai_msg.tool_calls or [])
+                              if tc["name"] == "select_context"), None)
+            record["selection"] = selection  # raw model output, for auditing
+            if not isinstance(selection, dict):
+                record["status"] = "no_selection"
+                note = "Responde exclusivamente con la herramienta select_context."
                 continue
-            for tc in ai_msg.tool_calls:
-                name, args = tc["name"], tc["args"]
-                calls += 1
-                if name == "deliver_final_tables":
-                    return finish(args)
-                key_args = ({"top_n": 6, "database": None, **args} if name == "search_tables" else args)
-                key = (name, json.dumps(key_args, sort_keys=True))
-                if key in cached_results:
-                    result = cached_results[key]
-                elif name not in self.tools_by_name:
-                    result = {"error": "Unknown tool"}
-                else:
-                    try:
-                        result = self.tools_by_name[name].invoke(args)
-                    except (ValueError, TypeError) as exc:
-                        result = {"error": str(exc)}
-                cached_results[key] = result
-                trace.append({"tool": name, "input": args, "result": result})
-                wire = project(name, result, args.get("query", question), key, args)
-                messages.append(ToolMessage(content=wire, tool_call_id=tc["id"]))
+            if selection.get("status") == "refine":
+                if not refinement_offered:
+                    return finish({"status": "failed", "tables": [], "reasoning": selection.get("reasoning", "") or "",
+                                   "message": "Insufficient retrieved context after the single refinement; "
+                                              "rephrase the question or name the required entities."})
+                mark = perf_counter()
+                refined = self._refine(selection, context, trace)
+                local(perf_counter() - mark)
+                if refined is None:
+                    return finish({"status": "failed", "tables": [], "reasoning": selection.get("reasoning", "") or "",
+                                   "message": "Refinement requested without a usable search query."})
+                context = prepare(refined[0])
+                context["brief_tables"] = refined[1]
+                recorded = False
+                refinement_offered = False
+                diagnostics["refinement_used"] = True
+                note = ""
+                continue
+            return finish(self._final_args(selection, trace))
         return finish({"status": "failed", "tables": [], "reasoning": "",
-                       "message": "Iteration limit reached without a valid final answer."})
+                       "message": "No valid structured selection within the LLM call limit."})
+
+    @staticmethod
+    def _selection_message(question, wire, refinement_offered, note):
+        parts = ["Pregunta: " + question,
+                 "Contexto candidato recuperado localmente (JSON): " + wire]
+        if refinement_offered:
+            parts.append("Si falta una entidad necesaria puedes usar status=refine una sola vez, con "
+                         "refinement_queries (1-3 conceptos en lenguaje natural, sin SQL) y keep_tables "
+                         "(candidatas a conservar).")
+        else:
+            parts.append("El refinamiento ya se utilizó: no uses refine; decide ready, clarification o unsupported.")
+        if note:
+            parts.append(note)
+        return "\n\n".join(parts)
+
+    def _refine(self, selection, context, trace):
+        """One local refinement that adds candidates and never discards retrieved anchors.
+
+        Priority order: candidates the model asked to keep, new search hits, then the
+        remaining earlier candidates (sent in brief form). keep_tables only orders and
+        abbreviates; a model omission can no longer remove an entity needed to connect
+        the new hits.
+        """
+        queries = [q.strip() for q in (selection.get("refinement_queries") or [])
+                   if isinstance(q, str) and q.strip()][:3]
+        if not queries:
+            return None
+        database = selection.get("refinement_database")
+        keep = selection.get("keep_tables")
+        current = {h["table"]: h for h in context["candidates"]}
+        kept = [t for t in dict.fromkeys(keep) if t in current] if isinstance(keep, list) else []
+        hits = [current[t] for t in kept]
+        for query in queries:
+            try:
+                found = search_tables_impl(self.explorer, query, 4, database)
+            except ValueError:
+                found = search_tables_impl(self.explorer, query, 4)
+            trace.append({"tool": "search_tables", "input": {"query": query, "top_n": 4, "database": database},
+                          "result": found})
+            hits.extend(h for h in found if h["table"] not in {x["table"] for x in hits})
+        previous = [h for t, h in current.items() if t not in {x["table"] for x in hits}]
+        hits = (hits + previous)[:self.max_refined_candidates]
+        brief = {h["table"] for h in previous} if kept else set()
+        return hits, brief
+
+    @staticmethod
+    def _final_args(selection, trace):
+        """Map the structured selection to the finalization contract.
+
+        tables is authoritative for the entities the question needs. Selected
+        relation_ids and path_ids only connect them: Python keeps an undeclared
+        entity solely when it lies between declared ones (leaf pruning on the
+        selected, recovered subgraph). Offered relationships among the kept
+        entities complete the connection; a pair keeps the model's chosen
+        relationship(s), otherwise all recovered alternatives. Unknown or
+        unoffered identifiers are passed through so the finalization gate rejects them.
+        """
+        status = selection.get("status", "ready")
+        reasoning = selection.get("reasoning") or ""
+        message = selection.get("message") or ""
+        if not isinstance(reasoning, str) or not isinstance(message, str):
+            return {"status": "failed", "tables": [], "reasoning": "", "message": "Invalid selection explanation"}
+        if status != "ready":
+            return {"status": status, "tables": [], "reasoning": reasoning,
+                    "message": message.strip() or reasoning.strip()}
+        tables = selection.get("tables") or []
+        relation_ids = selection.get("relation_ids") or []
+        path_ids = selection.get("path_ids") or []
+        if not all(isinstance(x, list) for x in (tables, relation_ids, path_ids)) or not all(
+                isinstance(i, str) for i in [*tables, *relation_ids, *path_ids]):
+            return {"status": "failed", "tables": [], "reasoning": reasoning, "message": "Invalid structured selection"}
+        offered_relations, offered_paths = {}, {}
+        for call in trace:
+            if call["tool"] == "prepare_context":
+                for relation in call["result"]["relationships"]:
+                    offered_relations[_relation_id(relation)] = relation
+                for path in call["result"]["paths"]:
+                    offered_paths[_stable_id("path_", path["nodes"])] = path
+                    for segment in path["segments"]:
+                        for relation in segment["relationships"]:
+                            offered_relations[_relation_id(relation)] = relation
+        declared = list(dict.fromkeys(tables))
+        unknown_relations = [i for i in relation_ids if i not in offered_relations]
+        unknown_paths = [i for i in path_ids if i not in offered_paths]
+        chosen = {i for i in relation_ids if i in offered_relations}
+        paths = [offered_paths[i] for i in dict.fromkeys(path_ids) if i in offered_paths]
+
+        def pair(relation):
+            return frozenset((relation["from_table"], relation["to_table"]))
+
+        selected = {}                      # node pair -> relationship ids
+        order = list(declared)
+        for identifier in sorted(chosen):
+            relation = offered_relations[identifier]
+            selected.setdefault(pair(relation), set()).add(identifier)
+            order += [relation["from_table"], relation["to_table"]]
+        for path in paths:
+            order += path["nodes"]
+            for segment in path["segments"]:
+                ids = {_relation_id(r) for r in segment["relationships"]}
+                key = frozenset((segment["from_node"], segment["to_node"]))
+                selected.setdefault(key, set()).update(ids & chosen or ids)
+        nodes = set(order)
+        completing = {}                    # offered pairs the model did not choose explicitly
+        for identifier, relation in offered_relations.items():
+            key = pair(relation)
+            if len(key) == 2 and key <= nodes and key not in selected:
+                completing.setdefault(key, set()).add(identifier)
+        edges = {**completing, **selected}
+        graph = nx.Graph()
+        graph.add_nodes_from(nodes)
+        graph.add_edges_from(tuple(key) for key in edges if len(key) == 2)
+        pruned = True
+        while pruned:
+            leaves = [n for n in graph if n not in declared and graph.degree(n) <= 1]
+            graph.remove_nodes_from(leaves)
+            pruned = bool(leaves)
+        kept = set(graph)
+        final_tables = list(dict.fromkeys(n for n in order if n in kept or n in declared))
+        join_paths = []
+        for path in paths:
+            positions = [i for i, n in enumerate(path["nodes"]) if n in kept]
+            if len(positions) >= 2 and positions == list(range(positions[0], positions[-1] + 1)):
+                join_paths.append(path["nodes"][positions[0]:positions[-1] + 1])
+        final_ids = None
+        if relation_ids:
+            final_ids = set()
+            for key, ids in edges.items():
+                if len(key) == 2 and key <= kept:
+                    final_ids |= ids
+            final_ids = sorted(final_ids) + unknown_relations
+        return {"status": "ready", "tables": final_tables, "reasoning": reasoning, "message": message,
+                "relation_ids": final_ids or None, "join_paths": join_paths,
+                "path_ids": unknown_paths or None}
