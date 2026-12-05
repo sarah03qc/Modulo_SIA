@@ -29,16 +29,26 @@ from src.project_paths import resolve_artifact_path, resolve_graph_path, resolve
 
 MULTIBASE_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 MULTIBASE_DIMENSION = 384
+# Paso 4.4: BM25 is the primary multibase candidate generator; the original vector
+# combination stays available as a configurable alternative.
+RETRIEVAL_STRATEGIES = ("lexical", "vector")
 
 
 class Explorer:
     def __init__(self, graph: nx.DiGraph | None = None, model_name: str = MULTIBASE_MODEL,
-                 *, multibase: bool = False, model=None):
+                 *, multibase: bool = False, model=None, retrieval_strategy: str | None = None):
         self.multibase = multibase
         if multibase:
             if graph is not None:
                 raise ValueError("Multibase mode requires the manifest-verified graph, not an injected graph")
+            strategy = retrieval_strategy or os.getenv("EXPLORER_RETRIEVAL_STRATEGY", "lexical")
+            if strategy not in RETRIEVAL_STRATEGIES:
+                raise ValueError(f"Unknown multibase retrieval strategy: {strategy}")
+            self.retrieval_strategy = strategy
             self._load_multibase(model_name, model)
+            # Lexical indices are built once, from the verified graph, at initialization.
+            from src.services.lexical_retrieval import LexicalIndex
+            self.lexical_index = LexicalIndex(self.graph)
             return
         if graph is None:
             raise ValueError("The historical Explorer requires a graph")
@@ -298,6 +308,18 @@ class Explorer:
         }
         if manifest.get("counts") != counts:
             raise ValueError("Multibase manifest count mismatch")
+
+    def retrieval_scores(self, question: str) -> dict:
+        """Multibase candidate scores under the configured strategy.
+
+        lexical: BM25 table scores; BM25 column scores are cached for column projection
+        and evidence. vector: the original max-of-three-signals combination.
+        """
+        if not self.multibase or self.retrieval_strategy == "vector":
+            return self._combined_scores(question)
+        self._last_column_query = question
+        self._last_column_scores = self.lexical_index.column_scores(question)
+        return self.lexical_index.table_scores(question)
 
     def _combined_scores(self, question: str) -> dict:
         q_emb = self.model.encode([question], normalize_embeddings=True)

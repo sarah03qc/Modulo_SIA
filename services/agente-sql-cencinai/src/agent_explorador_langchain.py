@@ -36,7 +36,17 @@ from src.services.explorer_tools import search_tables as search_tables_impl
 from src.services.explorer_tools import table_neighbors as table_neighbors_impl
 from src.semantic_policy import RULES
 from src.services.explorer_tools import finalize_multibase, prepare_multibase_context, compact_selection_context
-from src.services.explorer_tools import _relation_id, _stable_id
+from src.services.explorer_tools import _relation_id, _stable_id, assemble_selected_columns, validate_column_uses
+from pydantic import BaseModel, Field
+
+
+class ColumnUse(BaseModel):
+    """One catalog column the question needs; JOIN keys are added by Python."""
+    table: str = Field(description="Entidad calificada del contexto (base.esquema.tabla)")
+    column: str = Field(description="Nombre exacto de una columna listada para esa entidad")
+    role: Literal["requested", "filter_group", "count_unit"] = Field(
+        description="requested: dato solicitado; filter_group: filtro, agrupación o restricción; "
+                    "count_unit: identifica la unidad que se cuenta")
 
 
 
@@ -49,9 +59,11 @@ def build_tools(explorer):
                            tables: list[str] | None = None, relation_ids: list[str] | None = None,
                            path_ids: list[str] | None = None, message: str = "",
                            refinement_queries: list[str] | None = None, keep_tables: list[str] | None = None,
-                           refinement_database: Literal["SIA_CENCINAI", "SIDINACC_LOCAL"] | None = None) -> str:
+                           refinement_database: Literal["SIA_CENCINAI", "SIDINACC_LOCAL"] | None = None,
+                           columns_used: list[ColumnUse] | None = None) -> str:
             """Única entrega estructurada. tables: entidades calificadas del contexto; relation_ids/path_ids: solo ids del contexto.
-            No-ready: tables, relation_ids y path_ids vacíos y message breve. refine solo cuando se ofrezca."""
+            columns_used: columnas que la consulta necesita, por entidad y rol; no incluyas claves de JOIN.
+            No-ready: tables, relation_ids, path_ids y columns_used vacíos y message breve. refine solo cuando se ofrezca."""
             return "Selection received; deterministic finalization follows."
 
         return [select_context]
@@ -119,16 +131,22 @@ deliver_final_tables(
 MULTIBASE_PROMPT = """Eres el selector semántico de contexto para dos bases sintéticas.
 SIA_CENCINAI contiene procesos operativos de Atención Interdisciplinaria.
 SIDINACC_LOCAL contiene información institucional, no expedientes operativos SIA.
-El sistema ya recuperó localmente: entidades candidatas de la búsqueda vectorial global
+El sistema ya recuperó localmente: entidades candidatas de la búsqueda global
 (role=candidate), relaciones directas verificadas entre ellas y caminos candidatos con
 entidades intermedias (role=intermediate). Cada relación tiene relation_id; cada camino,
-path_id y relationship_ids por tramo. Las columnas mostradas son un resumen: las omitidas
-no significan ausencia del campo.
+path_id y relationship_ids por tramo. columns muestra las columnas más relevantes con su
+descripción y other_columns el nombre de todas las demás columnas de la entidad.
 Responde una sola vez con select_context.
 Selección:
 - Incluye únicamente las entidades indispensables. No uses ambas bases si una basta.
 - tables declara todas las entidades necesarias. relation_ids y path_ids solo las conectan:
   Python descarta relaciones hacia entidades no declaradas que no estén entre ellas.
+- columns_used: para cada entidad declarada, las columnas exactas que la consulta usa, con
+  rol requested (dato solicitado o proyectado), filter_group (filtro, agrupación o
+  restricción, incluida la existencia en otra entidad) o count_unit (identifica la unidad
+  que se cuenta). Usa solo nombres listados en columns u other_columns. No incluyas
+  claves de JOIN: Python las agrega desde las relaciones. Una entidad declarada sin
+  columnas y que no conecte otras entidades se descarta.
 - Conecta entidades con relation_ids o path_ids del contexto. Python construye los JOIN
   desde el grafo local: no escribas condiciones JOIN ni SQL. Las intermedias de un path_id
   se incorporan automáticamente.
@@ -153,7 +171,8 @@ Estados:
   Cada consulta describe en lenguaje natural un concepto faltante (por ejemplo, el nombre
   del objeto de negocio), nunca SQL ni nombres de tablas supuestos. Usa refinement_database
   solo si la pregunta nombra explícitamente esa base; si dudas, omítelo.
-Los estados no-ready requieren tables=[], relation_ids=[], path_ids=[] y un mensaje breve.
+Los estados no-ready requieren tables=[], relation_ids=[], path_ids=[], columns_used=[] y un
+mensaje breve.
 Máximo ocho entidades con intermediarias.
 La semántica histórica a continuación SOLO corresponde a SIDINACC; no la apliques a
 estados operativos SIA documentados. Usa las reglas de cada entidad recuperada.
@@ -306,6 +325,11 @@ class AgentExplorerLC:
         def finish(args):
             mark = perf_counter()
             result = finalize_multibase(self.explorer, args, trace)
+            ready = result["status"] == "ready"
+            # Complementary output for the future generator; the explorer contract is unchanged.
+            result["columns_used"] = assemble_selected_columns(result, args.get("column_uses", [])) if ready else {}
+            result["column_selection"] = {"invalid": args.get("column_invalid", []),
+                                          "dropped_entities": args.get("dropped_entities", [])}
             local(perf_counter() - mark)
             diagnostics["elapsed_seconds"] = round(perf_counter() - started, 3)
             return dict(result, tool_calls=diagnostics["llm_calls"], llm_calls=diagnostics["llm_calls"],
@@ -486,11 +510,14 @@ class AgentExplorerLC:
         brief = {h["table"] for h in previous} if kept else set()
         return hits, brief
 
-    @staticmethod
-    def _final_args(selection, trace):
+    def _final_args(self, selection, trace):
         """Map the structured selection to the finalization contract.
 
-        tables is authoritative for the entities the question needs. Selected
+        columns_used (validated against the catalog and the offered entities) decides
+        which declared entities contribute: an entity with at least one requested,
+        filter_group or count_unit column contributes; a declared entity without columns
+        is kept only if it lies between contributing entities. Without valid
+        columns_used, tables is authoritative (previous behaviour). Selected
         relation_ids and path_ids only connect them: Python keeps an undeclared
         entity solely when it lies between declared ones (leaf pruning on the
         selected, recovered subgraph). Offered relationships among the kept
@@ -522,7 +549,20 @@ class AgentExplorerLC:
                     for segment in path["segments"]:
                         for relation in segment["relationships"]:
                             offered_relations[_relation_id(relation)] = relation
-        declared = list(dict.fromkeys(tables))
+        offered_entities = set()
+        for call in trace:
+            if call["tool"] == "prepare_context":
+                offered_entities.update(call["input"]["candidates"])
+                offered_entities.update(call["result"].get("intermediates", []))
+        column_uses, column_invalid = validate_column_uses(
+            self.explorer.graph, selection.get("columns_used") if isinstance(selection.get("columns_used"), list)
+            else [], offered_entities)
+        listed = list(dict.fromkeys(tables))
+        if column_uses:
+            contributing = list(dict.fromkeys(use["table"] for use in column_uses))
+            declared = [t for t in listed if t in contributing] + [t for t in contributing if t not in listed]
+        else:
+            declared = listed
         unknown_relations = [i for i in relation_ids if i not in offered_relations]
         unknown_paths = [i for i in path_ids if i not in offered_paths]
         chosen = {i for i in relation_ids if i in offered_relations}
@@ -574,4 +614,6 @@ class AgentExplorerLC:
             final_ids = sorted(final_ids) + unknown_relations
         return {"status": "ready", "tables": final_tables, "reasoning": reasoning, "message": message,
                 "relation_ids": final_ids or None, "join_paths": join_paths,
-                "path_ids": unknown_paths or None}
+                "path_ids": unknown_paths or None, "column_uses": column_uses,
+                "column_invalid": column_invalid,
+                "dropped_entities": [t for t in listed if t not in final_tables]}

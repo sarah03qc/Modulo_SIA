@@ -190,17 +190,46 @@ def _multibase_hit(explorer, table, score):
     }
 
 
+_EVIDENCE_DEPTH = 15
+
+
+def column_evidence(explorer, query, depth=_EVIDENCE_DEPTH):
+    """{table: [columns]} for the best-ranked catalog columns of the last scored query.
+
+    Uses the column ranking cached by the configured retrieval strategy (BM25 columns
+    in lexical mode). Columns with a zero score are never evidence.
+    """
+    if getattr(explorer, "_last_column_query", None) != query:
+        return {}
+    return evidence_from_scores(getattr(explorer, "_last_column_scores", {}) or {}, depth)
+
+
+def evidence_from_scores(scores, depth=_EVIDENCE_DEPTH):
+    """{table: [columns]} from {(table, column): score}; ties broken by name."""
+    best = sorted(((s, t, c) for (t, c), s in scores.items() if s > 0), key=lambda x: (-x[0], x[1], x[2]))
+    evidence = {}
+    for _, table, column in best[:depth]:
+        evidence.setdefault(table, []).append(column)
+    return evidence
+
+
 def search_tables(explorer, query: str, top_n: int = 6, database: str | None = None) -> list:
     """Return the highest-scoring schema tables for a natural-language query."""
-    scores = explorer._combined_scores(query)
     multibase = getattr(explorer, "multibase", False)
+    scorer = getattr(explorer, "retrieval_scores", None) if multibase else None
+    scores = scorer(query) if callable(scorer) else explorer._combined_scores(query)
     if database is not None:
         if not multibase or database not in {"SIA_CENCINAI", "SIDINACC_LOCAL"}:
             raise ValueError("Unknown or unavailable database filter")
         scores = {t: s for t, s in scores.items() if explorer.graph.nodes[t]["database"] == database}
-    ranked = sorted(scores.items(), key=lambda item: -item[1])[:max(1, min(int(top_n), 6))]
     if multibase:
-        return [_multibase_hit(explorer, table, score) for table, score in ranked]
+        ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:max(1, min(int(top_n), 6))]
+        evidence = column_evidence(explorer, query)
+        hits = [_multibase_hit(explorer, table, score) for table, score in ranked]
+        for hit in hits:
+            hit["evidence_columns"] = evidence.get(hit["table"], [])
+        return hits
+    ranked = sorted(scores.items(), key=lambda item: -item[1])[:max(1, min(int(top_n), 6))]
     return [
         {
             "table": table,
@@ -239,6 +268,22 @@ def table_neighbors(explorer, table: str) -> dict:
     return {"neighbors": sorted(set(neighbors))[:12], "relationships": relations[:20], "truncated": len(neighbors)>12}
 
 
+_UNDIRECTED = {}
+
+
+def _undirected(graph):
+    """Undirected copy built in sorted order, so equal-length paths are enumerated in the
+    same order whatever PYTHONHASHSEED is (a to_undirected view merges neighbour sets)."""
+    cached = _UNDIRECTED.get(id(graph))
+    if cached is not None and cached[0] is graph and cached[1] == graph.number_of_edges():
+        return cached[2]
+    undirected = nx.Graph()
+    undirected.add_nodes_from(sorted(graph))
+    undirected.add_edges_from(sorted({tuple(sorted((a, b))) for a, b in graph.edges()}))
+    _UNDIRECTED[id(graph)] = (graph, graph.number_of_edges(), undirected)
+    return undirected
+
+
 def find_join_path(explorer, source: str, target: str) -> dict:
     """Three shortest simple candidates, maximum five hops; not a semantic recommendation."""
     graph = explorer.graph
@@ -248,7 +293,7 @@ def find_join_path(explorer, source: str, target: str) -> dict:
         return {"paths": [], "error": "Use neighbors for self-relations"}
     paths = []
     try:
-        for nodes in islice(nx.shortest_simple_paths(graph.to_undirected(as_view=True), source, target), 3):
+        for nodes in islice(nx.shortest_simple_paths(_undirected(graph), source, target), 3):
             if len(nodes) > 6:
                 break
             segments = [{"from_node": a, "to_node": b, "relationships": _edge_relations(graph, a, b)}
@@ -409,15 +454,24 @@ _SELECTION_MAX_PATHS = 6
 def prepare_multibase_context(explorer, hits):
     """Local retrieval before the single selection call.
 
-    Candidates come from the existing vector search. Python adds the verified
-    direct relationships among candidates and, only for candidate groups that
-    are not yet connected, the shortest simple paths from find_join_path.
-    Intermediate entities enter through those paths regardless of similarity.
+    Candidates come from the configured search. Python adds every verified direct
+    relationship among candidates (alternatives included) and, only between
+    candidate groups that are not yet connected, the shortest simple paths from
+    find_join_path. Intermediate entities enter through those paths regardless of
+    similarity. Ordering is total and hash-independent (length, candidate rank,
+    node names). "focus" lists the candidates with column evidence plus the two best
+    candidates; it is informational. Paso 4.4 measured focus-based filtering and
+    prioritization: both lost necessary intermediates (MB-5), so paths are still
+    built between every pair of unconnected candidate groups.
     """
     graph = explorer.graph
     candidates = [h for h in hits if h["table"] in graph]
     tables = list(dict.fromkeys(h["table"] for h in candidates))
     rank = {table: i for i, table in enumerate(tables)}
+    if any("evidence_columns" in h for h in candidates):
+        focus = {h["table"] for h in candidates if h.get("evidence_columns")} | set(tables[:2])
+    else:
+        focus = set(tables)
     direct, seen = [], set()
     for i, a in enumerate(tables):
         for b in tables[i + 1:]:
@@ -444,16 +498,17 @@ def prepare_multibase_context(explorer, hits):
                             continue
                         if nodes in seen_paths or tuple(reversed(nodes)) in seen_paths:
                             continue
-                        found.append((len(nodes), rank[a] + rank[b], path))
-            found.sort(key=lambda item: item[:2])
-            for _, _, path in found[:_PATHS_PER_COMPONENT_PAIR]:
-                seen_paths.add(tuple(path["nodes"]))
-                paths.append((len(path["nodes"]), rank[path["nodes"][0]] + rank[path["nodes"][-1]], path))
-    paths.sort(key=lambda item: item[:2])
-    paths = [path for _, _, path in paths[:_SELECTION_MAX_PATHS]]
+                        found.append((len(nodes), rank[a] + rank[b], nodes, path))
+            found.sort(key=lambda item: item[:3])
+            for length, score, nodes, path in found[:_PATHS_PER_COMPONENT_PAIR]:
+                seen_paths.add(nodes)
+                paths.append((length, score, nodes, path))
+    paths.sort(key=lambda item: item[:3])
+    paths = [path for *_, path in paths[:_SELECTION_MAX_PATHS]]
     intermediates = list(dict.fromkeys(n for p in paths for n in p["nodes"] if n not in rank))
     return {"candidates": candidates, "tables": tables, "relationships": direct,
-            "paths": paths, "intermediates": intermediates}
+            "paths": paths, "intermediates": intermediates,
+            "focus": [t for t in tables if t in focus]}
 
 
 def _slim_relationship(relation):
@@ -471,7 +526,11 @@ def _slim_relationship(relation):
 
 
 def compact_selection_context(explorer, context, question, max_paths=None):
-    """Provider projection: each entity, relationship and path appears once."""
+    """Provider projection: each entity, relationship and path appears once.
+
+    Each entity shows its most relevant columns with descriptions and the names of
+    all its other columns, so columns_used can only cite real catalog columns.
+    """
     paths = context["paths"] if max_paths is None else context["paths"][:max_paths]
     intermediates = list(dict.fromkeys(n for p in paths for n in p["nodes"]
                                        if n not in context["tables"]))
@@ -489,6 +548,10 @@ def compact_selection_context(explorer, context, question, max_paths=None):
             entity["description"] = _brief(entity.get("description", ""), 160)
         else:
             entity["role"] = "candidate"
+        shown = {column["name"] for column in entity["columns"]}
+        entity.pop("omitted_columns", None)
+        entity["other_columns"] = [c["name"] for c in explorer.graph.nodes[entity["table"]]["columns"]
+                                   if c["name"] not in shown]
     relationships = {}
     for relation in context["relationships"]:
         relationships[_relation_id(relation)] = _slim_relationship(relation)
@@ -505,3 +568,53 @@ def compact_selection_context(explorer, context, question, max_paths=None):
         compact_paths.append({"path_id": _stable_id("path_", path["nodes"]),
                               "nodes": deepcopy(path["nodes"]), "relationship_ids": segments})
     return {"entities": entities, "relationships": relationships, "paths": compact_paths}
+
+
+COLUMN_ROLES = ("requested", "filter_group", "count_unit")
+
+
+def validate_column_uses(graph, column_uses, allowed_tables):
+    """Split structured column selections into valid and invalid ones.
+
+    Valid = the column exists in the catalog, its table was offered in the local
+    context and the role is known. Returns (valid, invalid) lists of dicts.
+    """
+    valid, invalid = [], []
+    for use in column_uses or []:
+        if not isinstance(use, dict):
+            invalid.append({"value": use, "reason": "not an object"})
+            continue
+        table, column, role = use.get("table"), use.get("column"), use.get("role")
+        if table not in allowed_tables or table not in graph:
+            invalid.append({**use, "reason": "entity not retrieved"})
+        elif column not in {c["name"] for c in graph.nodes[table]["columns"]}:
+            invalid.append({**use, "reason": "column not in catalog"})
+        elif role not in COLUMN_ROLES:
+            invalid.append({**use, "reason": "unknown role"})
+        else:
+            valid.append({"table": table, "column": column, "role": role})
+    return valid, invalid
+
+
+def assemble_selected_columns(result, column_uses):
+    """Columns for the future generator: model-selected roles plus JOIN keys taken
+    deterministically from every relationship in the finalized context."""
+    tables = set(result.get("tables") or [])
+    columns = {}
+
+    def add(table, column, role):
+        entry = columns.setdefault(table, {})
+        roles = entry.setdefault(column, [])
+        if role not in roles:
+            roles.append(role)
+
+    for use in column_uses:
+        if use["table"] in tables:
+            add(use["table"], use["column"], use["role"])
+    for relation in result.get("relationships") or []:
+        for pair in relation.get("column_pairs") or []:
+            if relation["from_table"] in tables and relation["to_table"] in tables:
+                add(relation["from_table"], pair["from_column"], "join_key")
+                add(relation["to_table"], pair["to_column"], "join_key")
+    return {table: [{"column": column, "roles": roles} for column, roles in entry.items()]
+            for table, entry in columns.items()}

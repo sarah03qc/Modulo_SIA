@@ -52,12 +52,15 @@ def battery():
 
 # ---- battery -----------------------------------------------------------------
 def test_battery_has_required_distribution_and_development_flags(battery):
-    assert len(battery) == 24
-    assert Counter(i["domain"] for i in battery) == {
+    assert len(battery) == 32
+    base = [i for i in battery if i["phase"] == "4.3"]
+    everyday = [i for i in battery if i["phase"] == "4.4-everyday"]
+    assert Counter(i["domain"] for i in base) == {
         "SIA": 6, "SIDINACC": 6, "MULTIBASE": 8, "AMBIGUOUS": 2, "UNAVAILABLE": 2}
+    assert Counter(i["domain"] for i in everyday) == {"SIA": 2, "SIDINACC": 2, "MULTIBASE": 4}
     development = {i["id"] for i in battery if i["development"]}
     assert development == {"SIA-1", "SIA-2", "SID-1", "SID-2", "MB-1", "MB-2", "MB-3", "AMB", "NO"}
-    assert len({i["id"] for i in battery}) == 24
+    assert len({i["id"] for i in battery}) == 32
     assert all(isinstance(i["question"], str) and i["question"].strip() for i in battery)
 
 

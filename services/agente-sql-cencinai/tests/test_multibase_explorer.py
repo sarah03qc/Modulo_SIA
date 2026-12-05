@@ -51,6 +51,15 @@ def explorer(local_index):
 
 
 @pytest.fixture
+def vector_explorer(local_index):
+    """The original vector combination, kept as a configurable alternative."""
+    from src.explorador import Explorer
+
+    vector = local_index["table_embeddings"][local_index["table_names"].index(CASE)]
+    return Explorer(multibase=True, model=FixedQueryModel(vector), retrieval_strategy="vector")
+
+
+@pytest.fixture
 def copied_artifacts(tmp_path, monkeypatch):
     import src.explorador as implementation
 
@@ -190,9 +199,10 @@ def test_loader_rejects_structurally_invalid_index_even_with_updated_hash(
         Explorer(multibase=True, model=fake_query_model(local_index))
 
 
-def test_global_search_and_explicit_filters_are_qualified(explorer):
+def test_global_search_and_explicit_filters_are_qualified(vector_explorer):
     from src.services.explorer_tools import search_tables
 
+    explorer = vector_explorer
     hits = search_tables(explorer, "Consulta sintética")
     assert hits[0]["table"] == CASE
     assert len(hits) == 6
