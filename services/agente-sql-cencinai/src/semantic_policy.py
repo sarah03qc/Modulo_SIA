@@ -27,7 +27,11 @@ def clarification(question):
 
 
 def validate_semantics(sql, question, context):
-    tree = validate_query(sql, context)
+    check_semantics(validate_query(sql, context), question)
+
+
+def check_semantics(tree, question):
+    """Business-rule checks on an already validated tree (historical and multibase)."""
     flags = {'bit_eliminado', 'fad_inactiva', 'est_inactivo'}
     for clause in tree.walk():
         if isinstance(clause, exp.Coalesce):

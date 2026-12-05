@@ -35,6 +35,11 @@ RETRIEVAL_STRATEGIES = ("lexical", "vector")
 
 
 class Explorer:
+    # Historical default: methods of the original explorer read self.multibase, which only
+    # __init__ set since Paso 4; instances built without __init__ (as in historical tests)
+    # failed with AttributeError. Every normally constructed instance overrides it.
+    multibase = False
+
     def __init__(self, graph: nx.DiGraph | None = None, model_name: str = MULTIBASE_MODEL,
                  *, multibase: bool = False, model=None, retrieval_strategy: str | None = None):
         self.multibase = multibase

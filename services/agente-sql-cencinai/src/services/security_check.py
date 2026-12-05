@@ -8,7 +8,13 @@ from sqlglot.optimizer.scope import traverse_scope
 class SecurityError(ValueError):
     pass
 
-def validate_query(query, allowed_tables=None):
+def validate_query(query, allowed_tables=None, catalogs=None):
+    """Fail-closed validation of one read-only T-SQL SELECT.
+
+    Historical mode (catalogs=None): local schema.table names only, unchanged.
+    Multibase mode: every table must be database.schema.table with the database in the
+    fixed allowlist `catalogs`; every other restriction is identical.
+    """
     if not query or len(query) > 20000:
         raise SecurityError("Consulta vacía o demasiado larga.")
     try:
@@ -30,20 +36,27 @@ def validate_query(query, allowed_tables=None):
         if isinstance(node, exp.Dot):
             raise SecurityError("No se permiten funciones calificadas ni acceso externo.")
     allowed = {k.casefold() for k in allowed_tables} if allowed_tables is not None else None
+    allowed_catalogs = {c.casefold() for c in catalogs} if catalogs is not None else None
     for scope in traverse_scope(tree):
         for source in scope.sources.values():
             if not isinstance(source, exp.Table):
                 continue
-            if not isinstance(source.this, exp.Identifier) or source.catalog or not source.db:
-                raise SecurityError("Usa tablas locales con nombre schema.tabla.")
-            name = f'{source.db}.{source.name}'.casefold()
+            if allowed_catalogs is None:
+                if not isinstance(source.this, exp.Identifier) or source.catalog or not source.db:
+                    raise SecurityError("Usa tablas locales con nombre schema.tabla.")
+                name = f'{source.db}.{source.name}'.casefold()
+            else:
+                if (not isinstance(source.this, exp.Identifier) or not source.catalog or not source.db
+                        or source.catalog.casefold() not in allowed_catalogs):
+                    raise SecurityError("Usa tablas multibase autorizadas con nombre base.esquema.tabla.")
+                name = f'{source.catalog}.{source.db}.{source.name}'.casefold()
             if source.db.casefold() in {'sys','information_schema'} or (allowed is not None and name not in allowed):
                 raise SecurityError("La consulta utiliza tablas fuera del contexto autorizado.")
     return tree
 
-def evaluate_query(query, allowed_tables=None):
+def evaluate_query(query, allowed_tables=None, catalogs=None):
     try:
-        validate_query(query, allowed_tables)
+        validate_query(query, allowed_tables, catalogs)
         return True, ''
     except SecurityError as exc:
         return False, str(exc)
