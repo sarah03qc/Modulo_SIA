@@ -414,21 +414,27 @@ def structural_checks(sql, checks):
             filter_cols |= {_qualified(c, aliases) for c in target.find_all(exp.Column)}
     for column in checks.get("filter_columns", []):
         results[f"filter:{column.split('.')[-1]}"] = column.casefold() in filter_cols
-    literals = " ".join(str(l.this) for l in tree.find_all(exp.Literal))
+    # N'...' Unicode strings are exp.National in SQLGlot (Paso 5.2.1 fix).
+    literals = " ".join(str(l.this) for l in tree.find_all(exp.Literal, exp.National))
     for literal in checks.get("literals", []):
-        results[f"literal:{literal}"] = literal.casefold() in literals.casefold()
+        options = [literal] if isinstance(literal, str) else list(literal)      # list = any of them
+        results[f"literal:{'|'.join(options)}"] = any(o.casefold() in literals.casefold() for o in options)
     grouped = set()
     for group in tree.find_all(exp.Group):
         grouped |= {_qualified(c, aliases) for c in group.find_all(exp.Column)}
     for column in checks.get("group_by", []):
         results[f"group_by:{column.split('.')[-1]}"] = column.casefold() in grouped
     if checks.get("count_distinct"):
-        target = checks["count_distinct"].casefold()
+        # One column or a list of equivalent unit columns; allow_exists accepts an EXISTS
+        # restriction instead (no row multiplication to remove).
+        wanted = checks["count_distinct"]
+        targets = {t.casefold() for t in ([wanted] if isinstance(wanted, str) else wanted)}
         results["count_distinct"] = any(
-            isinstance(count.this, exp.Distinct) and any(_qualified(c, aliases) == target for c in count.find_all(exp.Column))
+            isinstance(count.this, exp.Distinct) and any(_qualified(c, aliases) in targets for c in count.find_all(exp.Column))
             for count in tree.find_all(exp.Count)) or any(
             isinstance(select, exp.Select) and select.args.get("distinct") and any(
-                _qualified(c, aliases) == target for c in select.find_all(exp.Column)) for select in tree.find_all(exp.Select))
+                _qualified(c, aliases) in targets for c in select.find_all(exp.Column)) for select in tree.find_all(exp.Select)) or (
+            bool(checks.get("allow_exists")) and tree.find(exp.Exists) is not None)
     if checks.get("collate"):
         results["collate"] = tree.find(exp.Collate) is not None
     if checks.get("order_desc"):
@@ -513,7 +519,8 @@ def run_references(graph, items):
                 result = _execute(sql, context, item["question"])
                 runs.append({"index": index, "status": "ok", **result})
             except Exception as exc:
-                runs.append({"index": index, "status": "failed", "error_type": type(exc).__name__, "error": str(exc)[:400]})
+                runs.append({"index": index, "status": "failed", "error_type": type(exc).__name__, "error": str(exc)[:400],
+                             "sql_error_number": getattr(exc, "sql_error_number", None)})
         out[item["id"]] = runs
     return out
 
@@ -576,7 +583,9 @@ def evaluate_one(graph, item, references, generator, recorder, pacer):
                     count_column = match["mapping"][references[match["reference"]]["columns"][-1]]
                     row["structural_checks"]["rows_descending"] = is_descending(result, count_column)
             except Exception as exc:
-                row.update(execution_error=f"{type(exc).__name__}: {str(exc)[:300]}")
+                row.update(execution_error=f"{type(exc).__name__}: {str(exc)[:300]}",
+                           sql_error_number=getattr(exc, "sql_error_number", None),
+                           sql_error_category=getattr(exc, "category", None))
     row["correct_automatic"] = bool(row["execution_accuracy"] and all(row["structural_checks"].values()))
     row["provisional_error_origin"] = provisional_origin(row)
     return row

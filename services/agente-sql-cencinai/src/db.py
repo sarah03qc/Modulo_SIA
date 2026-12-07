@@ -1,4 +1,5 @@
 """SQL Server access using the bundled FreeTDS driver; never logs connection strings."""
+import logging
 import os
 from contextlib import contextmanager
 from dotenv import load_dotenv
@@ -11,7 +12,44 @@ class ConfigurationError(RuntimeError):
     pass
 
 class DatabaseError(RuntimeError):
-    pass
+    """Controlled error: the message stays generic for the end user. sql_error_number and
+    category are kept for local diagnostics only (never the server message, which may name
+    objects or values, nor connection data)."""
+
+    def __init__(self, message, sql_error_number=None, category=None):
+        super().__init__(message)
+        self.sql_error_number = sql_error_number
+        self.category = category
+
+
+_LOG = logging.getLogger(__name__)
+
+# Fixed classification of common SQL Server / FreeTDS error numbers (diagnostics only).
+ERROR_CATEGORIES = {
+    102: "syntax", 105: "syntax", 156: "syntax", 170: "syntax", 4145: "syntax",
+    207: "invalid_column", 208: "invalid_object", 209: "ambiguous_column", 4104: "invalid_multipart_identifier",
+    229: "permission", 230: "permission", 262: "permission", 297: "permission", 300: "permission",
+    245: "conversion", 8114: "conversion", 8115: "overflow", 8134: "divide_by_zero",
+    468: "collation_conflict", 1222: "lock_timeout", 8120: "grouping", 130: "aggregate",
+    18456: "login", 20002: "connection", 20003: "timeout", 20009: "connection", 20047: "connection",
+}
+
+
+def sql_error_number(exc):
+    """First SQL Server/DB-Lib error number carried by a pymssql exception, if any."""
+    number = getattr(exc, "number", None)
+    if isinstance(number, int):
+        return number
+    stack = list(getattr(exc, "args", ()))
+    while stack:
+        item = stack.pop(0)
+        if isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            return item
+        if isinstance(item, (tuple, list)):
+            stack = list(item) + stack
+    return None
 
 def limits():
     return max(1, min(int(os.getenv("SQLSERVER_MAX_ROWS", "200")), 1000)), max(1, min(int(os.getenv("SQLSERVER_TIMEOUT", "10")), 60))
@@ -31,8 +69,12 @@ def connection():
             login_timeout=5, timeout=limits()[1], autocommit=False, charset="UTF-8",
             appname="CENCINAI readonly experiment", tds_version="7.4")
         yield conn
-    except pymssql.Error:
-        raise DatabaseError("No se pudo completar la operación en SQL Server. Comprueba conexión, permisos y timeout con el diagnóstico.") from None
+    except pymssql.Error as exc:
+        number = sql_error_number(exc)
+        category = ERROR_CATEGORIES.get(number, "other") if number is not None else "unknown"
+        _LOG.warning("SQL Server error number=%s category=%s", number, category)
+        raise DatabaseError("No se pudo completar la operación en SQL Server. Comprueba conexión, permisos y timeout con el diagnóstico.",
+                            sql_error_number=number, category=category) from None
     finally:
         if conn is not None:
             try:
