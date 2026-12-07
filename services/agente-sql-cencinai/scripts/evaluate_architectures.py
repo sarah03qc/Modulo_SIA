@@ -124,7 +124,7 @@ def classify(row):
 
 
 def evaluate_question(graph, architecture, provider, item, references, generator, recorder, pacer,
-                      execute=None, explorer_estimate=6000):
+                      execute=None, explorer_estimate=6000, request_limit=REQUEST_LIMIT):
     from src.services.multibase_validation import evaluate_multibase_query
     execute = execute or E._execute
     row = {"architecture": architecture, "id": item["id"], "set": item["set"], "domain": item["domain"],
@@ -156,8 +156,8 @@ def evaluate_question(graph, architecture, provider, item, references, generator
     size, messages = request_size(generator, item["question"], context)
     row["context_size"] = size
     row["prompt_contains_reference"] = any(ref in m.content for ref in item["references"] for m in messages)
-    if size["estimated_input_tokens_max"] > REQUEST_LIMIT:
-        row.update(status="budget_blocked", generator_error=f"Solicitud estimada {size['estimated_input_tokens_max']} > {REQUEST_LIMIT} tokens; no se envía.")
+    if size["estimated_input_tokens_max"] > request_limit:
+        row.update(status="budget_blocked", generator_error=f"Solicitud estimada {size['estimated_input_tokens_max']} > {request_limit} tokens; no se envía.")
         row["error_origin"] = classify(row)
         return row
     # generation (one call, no self-correction)
@@ -319,75 +319,224 @@ def estimate(graph, explorer, items, architectures):
     return report
 
 
-# ---- run ------------------------------------------------------------------------------------
-def refresh_time_dependent(graph, items, references):
-    """Re-execute (read-only) the frozen reference SQL of date-dependent questions."""
-    fresh = E.run_references(graph, [i for i in items if time_dependent(i)])
+# ---- Paso 5.3.2: benchmark run (quota profiles, common time reference, resume) ---------------
+KINDS = (("EV-", "cotidiana"), ("GR-", "granularidad"))
+
+
+def question_kind(item):
+    """Question type for the report: everyday language, granularity control or catalog wording."""
+    return next((kind for prefix, kind in KINDS if item["id"].startswith(prefix)), "catalogo")
+
+
+def time_reference(graph, items, references, state, today, run_references=None):
+    """Common temporal reference: date-dependent references (GETDATE) are re-executed once per
+    calendar date (read-only, frozen SQL unchanged) and shared by every architecture."""
+    run_references = run_references or E.run_references
+    dependent = [i for i in items if time_dependent(i)]
+    if not dependent:
+        return references
+    cache = state.setdefault("time_references", {})
+    if today not in cache:
+        cache[today] = run_references(graph, dependent)
+    current = dict(references)
+    for item in dependent:
+        item["_frozen_references"] = references[item["id"]]
+        current[item["id"]] = cache[today][item["id"]]
+    return current
+
+
+def run_header(args_profile, model, explorer_model, metadata, architectures, questions):
+    return {"model": model, "explorer_model": explorer_model, "provider": "groq", "single_generation": True,
+            "metadata": metadata, "quota_profile": args_profile, "architectures": architectures, "questions": questions}
+
+
+def load_state(path, header):
+    """Resume: the stored header must match (model, prompt and knowledge versions, profile
+    name, architectures, questions); completed rows are kept and never re-requested."""
+    if not path.exists():
+        return {"header": header, "rows": [], "quota_history": [], "time_references": {}, "events": []}
+    state = json.loads(path.read_text(encoding="utf-8"))
+    stored = state["header"]
+    keys = ("model", "explorer_model", "metadata", "architectures", "questions")
+    if any(stored.get(k) != header.get(k) for k in keys) or stored["quota_profile"]["name"] != header["quota_profile"]["name"]:
+        raise SystemExit(f"{path.name} belongs to a different benchmark configuration; use another --output.")
+    return state
+
+
+def save_state(path, state):
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    tmp.replace(path)
+
+
+def benchmark(graph, items, references, architectures, providers, generator, recorder, pacer, state, save,
+              *, request_limit, today, execute=None, retry_provider_errors=False, run_references=None):
+    """Question-major order (A, B, C for each question) so date-dependent questions share the
+    same moment. Saves after every question/architecture; stops cleanly on a daily quota."""
+    from src.provider_limits import DailyQuotaExhausted
+    done = {(r["architecture"], r["id"]): r for r in state["rows"]}
+    if retry_provider_errors:
+        state["rows"] = [r for r in state["rows"] if not r["provider_error"]]
+        done = {(r["architecture"], r["id"]): r for r in state["rows"]}
+    current = time_reference(graph, items, references, state, today, run_references)
     for item in items:
-        if item["id"] in fresh:
-            item["_frozen_references"] = references[item["id"]]
-            references = dict(references, **{item["id"]: fresh[item["id"]]})
-    return references
-
-
-def run(graph, items, references, architectures, providers, generator, recorder, pacer, execute=None):
-    rows = []
-    for architecture in architectures:
-        for item in items:
-            row = evaluate_question(graph, architecture, providers[architecture], item, references[item["id"]],
-                                    generator, recorder, pacer, execute=execute)
-            rows.append(row)
+        for architecture in architectures:
+            if (architecture, item["id"]) in done:
+                continue
+            try:
+                row = evaluate_question(graph, architecture, providers[architecture], item, current[item["id"]],
+                                        generator, recorder, pacer, execute=execute, request_limit=request_limit)
+            except DailyQuotaExhausted as exc:
+                state["events"].append({"at": time.time(), "event": "daily_quota_stop", "message": str(exc),
+                                        "next": [architecture, item["id"]]})
+                state["quota_history"] = pacer.history()
+                save(state)
+                return False
+            from src.provider_limits import cost
+            row.update(kind=question_kind(item), reference_date=today if time_dependent(item) else None,
+                       cost_usd=cost(row["retrieval"].get("input_tokens", 0) + row["generation"]["input_tokens"],
+                                     row["retrieval"].get("output_tokens", 0) + row["generation"]["output_tokens"]))
+            state["rows"].append(row)
+            state["quota_history"] = pacer.history()
+            save(state)
             print(json.dumps({k: row[k] for k in ("architecture", "id", "status", "execution_accuracy")}
                              | {"origin": row.get("error_origin")}), flush=True)
-    return rows
+    return True
+
+
+def _correct(row):
+    return bool(row["execution_accuracy"] and all(row["structural_checks"].values())
+                and (row.get("manual_review") or {}).get("verdict", "correcto") == "correcto")
+
+
+def compare(rows, prices=None):
+    """Tables for the report: all questions, the common evaluated subset, per domain and
+    kind, cost, and questions where architectures disagree."""
+    from src.provider_limits import PRICES, cost
+    prices = prices or PRICES
+    architectures = sorted({r["architecture"] for r in rows})
+    questions = list(dict.fromkeys(r["id"] for r in rows))
+    by = {(r["architecture"], r["id"]): r for r in rows}
+    representative = {}
+    for r in rows:
+        representative.setdefault(r["id"], r)
+
+    def evaluated(r):
+        return r is not None and not r["provider_error"] and r["status"] != "budget_blocked"
+
+    common = [q for q in questions if all(evaluated(by.get((a, q))) for a in architectures)]
+
+    def block(subset_ids):
+        out = {}
+        for a in architectures:
+            subset = [by[(a, q)] for q in subset_ids if (a, q) in by]
+            model_rows = [r for r in subset if evaluated(r)]
+            tokens_in = sum(r["retrieval"].get("input_tokens", 0) + r["generation"]["input_tokens"] for r in subset)
+            tokens_out = sum(r["retrieval"].get("output_tokens", 0) + r["generation"]["output_tokens"] for r in subset)
+            out[a] = {"questions": len(subset), "evaluated": len(model_rows),
+                      "execution_accuracy": sum(1 for r in model_rows if r["execution_accuracy"]),
+                      "correct": sum(1 for r in model_rows if _correct(r)),
+                      "semantic_correct": (sum(1 for r in model_rows if (r.get("manual_review") or {}).get("verdict") == "correcto")
+                                           if any(r.get("manual_review") for r in subset) else None),
+                      "blocked_or_provider": len(subset) - len(model_rows),
+                      "tokens": {"input": tokens_in, "output": tokens_out},
+                      "cost_usd": cost(tokens_in, tokens_out, prices)}
+        return out
+
+    groups = {}
+    for key in ("domain", "kind", "set"):
+        for value in sorted({r[key] for r in rows}):
+            ids = [q for q in questions if representative[q][key] == value]
+            groups[f"{key}={value}"] = block(ids)
+    disagreements = []
+    for q in questions:
+        def verdict(r):
+            review = r.get("manual_review") or {}
+            return review["verdict"] == "correcto" if review.get("verdict") else _correct(r)
+        verdicts = {a: (verdict(by[(a, q)]) if evaluated(by.get((a, q))) else None) for a in architectures}
+        known = [v for v in verdicts.values() if v is not None]
+        if True in known and False in known:
+            disagreements.append({"id": q, "correct": [a for a, v in verdicts.items() if v],
+                                  "failed": {a: by[(a, q)].get("error_origin") for a, v in verdicts.items() if v is False},
+                                  "not_evaluated": [a for a, v in verdicts.items() if v is None]})
+    return {"all_questions": block(questions), "common_subset": {"questions": common, "results": block(common)},
+            "groups": groups, "disagreements": disagreements, "prices": prices}
 
 
 def main(argv=None):
+    from src.provider_limits import PROFILES, QuotaError, QuotaPacer, apply_to_explorer_environment, resolve
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("estimate", "run"))
+    parser.add_argument("command", choices=("estimate", "run", "report"))
     parser.add_argument("--architectures", nargs="+", default=["A", "B", "C"], choices=("A", "B", "C"))
     parser.add_argument("--questions", nargs="+", default=["all"])
     parser.add_argument("--model", default=DEFAULT_MODEL, help="generator model (shared by all architectures)")
     parser.add_argument("--explorer-model", default=None, help="explorer model for C (default: --model)")
     parser.add_argument("--output", default=None, help="results file name")
+    parser.add_argument("--quota-profile", choices=sorted(PROFILES), default="free")
+    parser.add_argument("--confirm-developer-quota", action="store_true",
+                        help="confirms that the Groq Developer plan is enabled on the account")
+    parser.add_argument("--tpm", type=int), parser.add_argument("--rpm", type=int)
+    parser.add_argument("--tpd", type=int), parser.add_argument("--rpd", type=int)
+    parser.add_argument("--retry-provider-errors", action="store_true", help="on resume, retry rows that failed at the provider")
     parser.add_argument("--confirm-llm-calls", action="store_true", help="required for run (real Groq calls)")
     args = parser.parse_args(argv)
+    try:
+        profile = resolve(args.quota_profile, confirm_developer=args.confirm_developer_quota,
+                          tpm=args.tpm, rpm=args.rpm, tpd=args.tpd, rpd=args.rpd)
+    except QuotaError as exc:
+        raise SystemExit(str(exc))
     if args.command == "run" and not args.confirm_llm_calls:
         raise SystemExit("run makes real Groq calls; add --confirm-llm-calls to proceed.")
     os.environ["SQLSERVER_MAX_ROWS"] = str(E.MAX_ROWS)
-    from src.explorador import Explorer
     from src.project_paths import resolve_results_path
+    if args.command == "report":
+        path = resolve_results_path(args.output or "architecture_benchmark.json")
+        state = json.loads(path.read_text(encoding="utf-8"))
+        state["summary"], state["comparison"] = summarize(state["rows"]), compare(state["rows"])
+        save_state(path, state)
+        print(json.dumps(state["comparison"]["all_questions"], ensure_ascii=False, indent=1))
+        return 0
+    from src.explorador import Explorer
     items, references = load_questions()
     items = select_questions(items, args.questions)
     graph = E.load_graph()
     explorer = Explorer(multibase=True) if {"B", "C"} & set(args.architectures) or args.command == "estimate" else None
     if args.command == "estimate":
         report = estimate(graph, explorer, items, args.architectures)
+        report["quota_profile"] = profile.as_dict()
+        report["blocked_with_profile"] = {k: [p["id"] for p in a["per_question"]
+                                              if p["estimated_input_tokens_max"] > profile.request_limit]
+                                          for k, a in report["architectures"].items()}
         path = resolve_results_path(args.output or "architecture_budget_estimate.json")
         path.write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-        print(json.dumps({k: {x: v[x] for x in ("generator_request_tokens", "estimated_total_tokens", "llm_calls",
-                                                "blocked_on_free_tier", "fits_free_tpd", "minimum_minutes_at_free_tpm")}
-                              for k, v in report["architectures"].items()} | {"free_tier": report["free_tier"]},
-                             ensure_ascii=False, indent=1))
+        print(json.dumps({"profile": profile.as_dict(), "blocked_with_profile": report["blocked_with_profile"],
+                          "free_tier": report["free_tier"]}, ensure_ascii=False, indent=1))
         return 0
     from src.agent_explorador_langchain import AgentExplorerLC
     from src.agent_generator_langchain import SQLQueryGeneratorAgent
     from src.context_providers import build_provider
+    apply_to_explorer_environment(profile, os.environ)        # explorer TPM pacing follows the profile
     generator = SQLQueryGeneratorAgent("groq", args.model)
     recorder = E.RecordingLLM(generator.llm)
     generator.llm = recorder
     agent = AgentExplorerLC(explorer, "groq", args.explorer_model or args.model) if "C" in args.architectures else None
     providers = {a: build_provider(a, graph=graph, explorer=explorer, agent=agent) for a in args.architectures}
-    references = refresh_time_dependent(graph, items, references)
-    rows = run(graph, items, references, args.architectures, providers, generator, recorder, E.Pacer())
-    report = {"model": args.model, "explorer_model": args.explorer_model or args.model, "provider": "groq",
-              "single_generation": True, "metadata": generator.prompt_metadata(),
-              "architectures": args.architectures, "questions": [i["id"] for i in items],
-              "rows": rows, "summary": summarize(rows)}
     path = resolve_results_path(args.output or "architecture_benchmark.json")
-    path.write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    print(json.dumps(report["summary"], ensure_ascii=False, indent=1))
-    return 0
+    header = run_header(profile.as_dict(), args.model, args.explorer_model or args.model, generator.prompt_metadata(),
+                        args.architectures, [i["id"] for i in items])
+    state = load_state(path, header)
+    pacer = QuotaPacer(profile, history=state.get("quota_history", []))
+    today = time.strftime("%Y-%m-%d")
+    finished = benchmark(graph, items, references, args.architectures, providers, generator, recorder, pacer, state,
+                         lambda s: save_state(path, s), request_limit=profile.request_limit, today=today,
+                         retry_provider_errors=args.retry_provider_errors)
+    state["complete"] = finished and len(state["rows"]) == len(items) * len(args.architectures)
+    state["summary"], state["comparison"] = summarize(state["rows"]), compare(state["rows"])
+    save_state(path, state)
+    print(json.dumps(state["comparison"]["all_questions"], ensure_ascii=False, indent=1))
+    if not finished:
+        print("Ejecución detenida por cuota diaria; vuelve a ejecutar el mismo comando para reanudar.")
+    return 0 if finished else 3
 
 
 if __name__ == "__main__":
