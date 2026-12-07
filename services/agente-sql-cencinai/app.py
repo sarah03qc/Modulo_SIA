@@ -1,72 +1,166 @@
-"""Standalone CEN-CINAI chatbot; technical details are optional."""
-import math
+"""SIA-CENCINAI multibase chatbot: functional test interface (Paso 6).
+
+Streamlit is an evaluation tool ahead of React. Each question is processed independently by
+MultibasePipeline; the history is only visual (no conversational memory). The interface shows
+the user part of each ChatResponse and, in an expandable section, the technical part. It never
+shows model reasoning, credentials, rejected SQL or server messages.
+The historical single-base interface is kept in app_historico.py.
+"""
 import streamlit as st
-from src.project_paths import resolve_graph_path
 
-st.set_page_config(page_title='Consultas CEN-CINAI',page_icon='💬',layout='centered')
-st.title('Consultas CEN-CINAI')
-st.caption('Conversa con la base de datos sintética.')
-if 'messages' not in st.session_state:
-    st.session_state.messages = []
-if st.sidebar.button('Limpiar conversación', use_container_width=True):
-    st.session_state.messages = []
-    st.session_state.pop('pipeline',None)
-    st.rerun()
-ready = resolve_graph_path().exists()
-if not ready:
-    st.info('Estamos preparando el catálogo de la base de datos. Las consultas estarán disponibles después de su revisión y aprobación.')
+st.set_page_config(page_title="Consultas SIA-CENCINAI", page_icon="💬", layout="centered")
+st.markdown("""<style>
+.block-container {padding-top: 2rem; max-width: 860px;}
+div[data-testid="stChatMessage"] {border-radius: 12px;}
+.sia-badge {display:inline-block; padding:2px 10px; border-radius:999px; font-size:0.78rem;
+            background:rgba(49,130,206,0.12); color:#2b6cb0; margin-right:6px;}
+</style>""", unsafe_allow_html=True)
+
+HISTORY_LIMIT = 40
+EXAMPLES = (
+    "¿Cuántos centros hay en cada región? Necesito el nombre de la región.",
+    "¿Cuántas referencias formales hay por estado y por nombre de la vía de ingreso?",
+    "¿Cuántas atenciones individuales hubo en 2025 según el sexo registrado de la persona en la red? Muestra la descripción del sexo.",
+)
+STATUS_TITLES = {
+    "aclaracion": ("Necesito una aclaración", "❓"),
+    "abstencion": ("No puedo responder con los datos autorizados", "🚫"),
+    "error_controlado": ("No se completó la consulta", "⚠️"),
+    "bloqueo_seguridad": ("Consulta bloqueada por seguridad", "🔒"),
+}
+COMPONENT_LABELS = {"validacion_pregunta": "Validación de la pregunta", "contexto": "Contexto (esquema completo)",
+                    "generacion": "Generación SQL", "correccion": "Autocorrección", "ejecucion": "Ejecución SQL",
+                    "respuesta": "Respuesta natural"}
 
 
-def show_result(result, key):
-    if not result.get('success'):
-        if result.get('stage') == 'clarification':
-            st.info(result['error'])
-        else:
-            st.error(result.get('error','No se pudo completar la consulta.'))
-        return
-    data = result['execution']
-    st.write(data['answer'])
-    with st.expander('Ver detalles de la consulta'):
-        st.write('Tablas seleccionadas:', ', '.join(result['exploration'].get('tables',[])))
-        st.code(result['generation']['sql'],language='sql')
-        st.caption(f"{data['row_count']} filas retornadas · {data['elapsed_ms']} ms" + (' · resultado limitado' if data['truncated'] else ''))
-        rows = data['rows']
-        if rows:
-            if len(rows) <= 20:
-                st.dataframe(rows,use_container_width=True,hide_index=True)
+@st.cache_resource(show_spinner="Preparando el servicio de consultas…")
+def load_pipeline():
+    """Graph, semantic knowledge, context and models are loaded and verified once per process."""
+    from src.multibase_pipeline import MultibasePipeline
+    return MultibasePipeline.from_config()
+
+
+def get_pipeline():
+    if "pipeline" in st.session_state:                 # injected (tests) or already resolved
+        return st.session_state.pipeline, None
+    from src.inference import InferenceConfigError
+    from src.multibase_pipeline import PipelineInitError
+    try:
+        return load_pipeline(), None
+    except (InferenceConfigError, PipelineInitError) as exc:
+        return None, str(exc)
+    except Exception:                                    # no internals in the interface
+        return None, "No se pudo iniciar el servicio de consultas. Revisa la configuración con el diagnóstico."
+
+
+def show_technical(data):
+    with st.expander("Detalles técnicos"):
+        if data.get("sql"):
+            st.markdown("**SQL autorizado y ejecutado**")
+            st.code(data["sql"], language="sql")
+        if data.get("sources"):
+            st.markdown("**Fuentes consultadas:** " + ", ".join(f"`{s}`" for s in data["sources"]))
+        auto = data.get("autocorrection") or {}
+        if auto:
+            if auto.get("recovered"):
+                text = f"aplicada: el primer intento fue rechazado ({auto.get('first_code')}) y la corrección fue aprobada."
+            elif auto.get("attempted"):
+                text = f"intentada sin éxito (primer rechazo: {auto.get('first_code')})."
             else:
-                pages = math.ceil(len(rows)/20)
-                page = st.number_input('Página de resultados',min_value=1,max_value=pages,value=1,step=1,key=f'page_{key}')
-                st.dataframe(rows[(page-1)*20:page*20],use_container_width=True,hide_index=True)
-                st.caption(f'Página {page} de {pages}. Máximo 20 filas por página.')
+                text = "no fue necesaria." if auto.get("enabled") else "desactivada."
+            st.markdown("**Autocorrección:** " + text)
+        tech = data.get("technical") or {}
+        if tech.get("code"):
+            st.markdown(f"**Código de diagnóstico:** `{tech['code']}`")
+        rows = []
+        for key, label in COMPONENT_LABELS.items():
+            usage = (data.get("usage") or {}).get(key)
+            if usage:
+                rows.append({"Componente": label, "Segundos": usage["seconds"], "Llamadas LLM": usage["llm_calls"],
+                             "Tokens entrada": usage["input_tokens"], "Tokens salida": usage["output_tokens"],
+                             "Modelo": usage.get("model") or "—"})
+        if rows:
+            st.dataframe(rows, hide_index=True, use_container_width=True)
+        totals = data.get("totals") or {}
+        cost = totals.get("cost_usd")
+        st.caption(f"Total {data.get('total_seconds', 0)} s · {totals.get('llm_calls', 0)} llamadas · "
+                   f"{totals.get('input_tokens', 0)} + {totals.get('output_tokens', 0)} tokens"
+                   + (f" · costo estimado US$ {cost:.4f}" if cost is not None else "")
+                   + (f" · respuesta {data['answer_mode']}" if data.get("answer_mode") else "")
+                   + f" · solicitud {data.get('request_id', '')}")
 
-# Both existing and newly submitted messages render above the inline composer.
+
+def show_response(data):
+    status = data["status"]
+    if status == "exito":
+        st.markdown(data["message"])
+        table = data.get("table")
+        if table and table["rows"]:
+            st.dataframe(table["rows"], hide_index=True, use_container_width=True)
+            st.caption(f"{table['row_count']} filas")
+        if table and table["truncated"]:
+            st.warning(f"Resultado truncado en {table['max_rows']} filas: puede haber más filas que no se muestran.")
+    else:
+        title, icon = STATUS_TITLES[status]
+        box = st.error if status in ("error_controlado", "bloqueo_seguridad") else st.info
+        box(f"**{title}.** {data['message']}", icon=icon)
+    show_technical(data)
+
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+pipeline, init_error = get_pipeline()
+
+with st.sidebar:
+    st.markdown("### SIA-CENCINAI")
+    if st.button("Nueva conversación", key="nueva_conversacion", use_container_width=True, type="primary"):
+        st.session_state.messages = []
+        st.rerun()
+    st.markdown("**Ejemplos**")
+    example = None
+    for i, text in enumerate(EXAMPLES):
+        if st.button(text, key=f"example_{i}", use_container_width=True, disabled=pipeline is None):
+            example = text
+    info = getattr(pipeline, "info", {}) or {}
+    inference = info.get("inference") or {}
+    if inference:
+        st.divider()
+        st.caption(f"Entorno: {inference.get('environment')} · datos sintéticos  \n"
+                   f"Modelo: {inference.get('generator_model')} ({inference.get('provider')})  \n"
+                   f"Autocorrección: {'activada' if inference.get('autocorrection') else 'desactivada'} · "
+                   f"respuesta: {inference.get('synthesis_mode')}  \n"
+                   f"Esquema: {info.get('entities')} entidades, {info.get('relationships')} relaciones")
+
+st.title("Consultas SIA-CENCINAI")
+st.markdown('<span class="sia-badge">Desarrollo</span><span class="sia-badge">Datos sintéticos</span>'
+            '<span class="sia-badge">Solo lectura</span>', unsafe_allow_html=True)
+st.caption("Pregunta sobre SIA-CENCINAI y SIDINACC. Cada pregunta se responde de forma independiente.")
+if init_error:
+    st.info(init_error)
+
 conversation = st.container()
 with conversation:
-    for i, message in enumerate(st.session_state.messages):
-        with st.chat_message(message['role']):
-            if message['role']=='user':
-                st.write(message['content'])
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            if message["role"] == "user":
+                st.markdown(message["content"])
             else:
-                show_result(message['result'], i)
+                show_response(message["response"])
 
-with st.container():
-    question = st.chat_input('¿Qué deseas saber sobre la base de datos?',disabled=not ready,max_chars=2000)
+question = st.chat_input("Escribe tu pregunta…", disabled=pipeline is None, max_chars=2000) or example
 
-if question:
-    st.session_state.messages.append(dict(role='user',content=question))
-    with conversation.chat_message('user'):
-        st.write(question)
-    with conversation.chat_message('assistant'):
-        with st.spinner('Consultando la base de datos…'):
+if question and pipeline is not None:
+    st.session_state.messages.append({"role": "user", "content": question})
+    with conversation.chat_message("user"):
+        st.markdown(question)
+    with conversation.chat_message("assistant"):
+        with st.spinner("Consultando las bases de datos…"):
             try:
-                from src.query_pipeline import QueryPipeline
-                if 'pipeline' not in st.session_state:
-                    st.session_state.pipeline = QueryPipeline.from_defaults()
-                result = st.session_state.pipeline.run(question)
+                response = pipeline.run(question).to_dict()
             except Exception:
-                result = dict(success=False,error='No se pudo iniciar la consulta. Revisa la configuración y el catálogo con el diagnóstico.')
-        st.session_state.messages.append(dict(role='assistant',result=result))
-        show_result(result,len(st.session_state.messages)-1)
-    # Keep memory bounded. Prior messages are displayed but never sent as database context.
-    st.session_state.messages = st.session_state.messages[-40:]
+                response = {"status": "error_controlado", "message": "No se pudo completar la consulta por un error inesperado.",
+                            "technical": {"code": "UNEXPECTED_ERROR"}}
+        st.session_state.messages.append({"role": "assistant", "response": response})
+        show_response(response)
+    st.session_state.messages = st.session_state.messages[-HISTORY_LIMIT:]

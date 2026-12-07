@@ -1,58 +1,84 @@
+"""Paso 6: Streamlit test interface of the multibase chatbot. The pipeline is the real one with a
+scripted model and a simulated SQL Server (tests/pipeline_doubles.py)."""
 from pathlib import Path
-APP = Path(__file__).resolve().parent.parent / "app.py"
-from streamlit.testing.v1 import AppTest
+
 import pytest
+from streamlit.testing.v1 import AppTest
 
-def test_unconfigured_chat_is_safe(monkeypatch, tmp_path):
- monkeypatch.setattr('src.project_paths.resolve_graph_path', lambda: tmp_path / 'absent.pkl')
- app=AppTest.from_file(APP).run(timeout=30)
- assert not app.exception
- assert app.title[0].value=='Consultas CEN-CINAI'
- assert app.chat_input[0].disabled
- assert len(app.info)==1
+from pipeline_doubles import DELETE, MULTI, UNAPPROVED, FakeDatabase, make_pipeline
+from scripts import evaluate_ideal_context as E
 
-def test_paginated_history():
- app=AppTest.from_file(APP)
- rows=[{'total':i} for i in range(43)]
- result=dict(success=True, exploration={'tables':['dbo.Persona']},generation={'sql':'SELECT total FROM dbo.Persona'},execution=dict(answer='Resultado de prueba',rows=rows,row_count=43,elapsed_ms=2,truncated=False))
- app.session_state['messages']=[dict(role='assistant',result=result)]
- app.run(timeout=30)
- assert not app.exception
- assert len(app.dataframe[0].value)==20
- app.number_input[0].set_value(3).run()
- assert len(app.dataframe[0].value)==3
- app.button[0].click().run()
- assert len(app.chat_message)==0
+APP = Path(__file__).resolve().parent.parent / "app.py"
 
 
-@pytest.mark.parametrize('row_count', [1,20])
-def test_small_results_have_no_pagination(row_count):
- app=AppTest.from_file(APP)
- rows=[{'total':i} for i in range(row_count)]
- result=dict(success=True,exploration={'tables':['dbo.Persona']},generation={'sql':'SELECT total FROM dbo.Persona'},execution=dict(answer='Respuesta',rows=rows,row_count=row_count,elapsed_ms=2,truncated=False))
- app.session_state['messages']=[dict(role='assistant',result=result)]
- app.run(timeout=30)
- assert not app.exception
- assert len(app.dataframe[0].value)==row_count
- assert not app.number_input
- assert not any('Página' in caption.value for caption in app.caption)
- assert [caption.value for caption in app.caption][0]=='Conversa con la base de datos sintética.'
- assert not any('Las consultas generales' in caption.value for caption in app.caption)
+@pytest.fixture(scope="module")
+def full():
+    from src.context_providers import FullSchemaProvider
+    return FullSchemaProvider(E.load_graph()).build("")
 
 
-def test_four_submissions_render_above_inline_input():
- class PresentationPipeline:
-  def run(self,question):
-   return dict(success=True,exploration={'tables':['dbo.Persona']},generation={'sql':'SELECT total FROM dbo.Persona'},execution=dict(answer='Respuesta '+question,rows=[{'total':1}],row_count=1,elapsed_ms=2,truncated=False))
- app=AppTest.from_file(APP)
- app.session_state['pipeline']=PresentationPipeline()
- app.run(timeout=30)
- for i in range(4):
-  app.chat_input[0].set_value(f'Pregunta {i+1}').run(timeout=30)
-  assert not app.exception
-  elements=list(app.main)
-  input_index=next(index for index,element in enumerate(elements) if element.type=='chat_input')
-  message_indices=[index for index,element in enumerate(elements) if element.type=='chat_message']
-  assert len(message_indices)==2*(i+1)
-  assert max(message_indices)<input_index
- assert len(app.dataframe)==4
+def start(pipeline):
+    app = AppTest.from_file(APP)
+    app.session_state["pipeline"] = pipeline
+    return app.run(timeout=60)
+
+
+def texts(app):
+    return " ".join([m.value for m in app.markdown] + [i.value for i in app.info] + [e.value for e in app.error]
+                    + [c.value for c in app.code] + [c.value for c in app.caption] + [w.value for w in app.warning])
+
+
+def test_configuration_error_disables_the_chat(monkeypatch):
+    monkeypatch.setenv("SIA_ENTORNO", "invalido")
+    app = AppTest.from_file(APP).run(timeout=60)
+    assert not app.exception
+    assert app.title[0].value == "Consultas SIA-CENCINAI"
+    assert app.chat_input[0].disabled and any("SIA_ENTORNO" in i.value for i in app.info)
+
+
+def test_success_with_table_and_technical_section(full):
+    rows = [{"region": "Central", "centros": 12}, {"region": "Brunca", "centros": 5}]
+    pipeline, db = make_pipeline(full, [UNAPPROVED, MULTI], FakeDatabase(rows=rows))
+    app = start(pipeline)
+    app.chat_input[0].set_value("¿Cuántos centros hay por región?").run(timeout=60)
+    assert not app.exception and db.calls == [MULTI]
+    assert len(app.chat_message) == 2 and len(app.dataframe) >= 2       # result + usage table
+    assert list(app.dataframe[0].value.columns) == ["region", "centros"]
+    shown = texts(app)
+    assert "La consulta devolvió 2 filas" in shown and MULTI in shown and "Fuentes consultadas" in shown
+    assert "aplicada" in shown and "UNAPPROVED_JOIN" in shown
+    assert UNAPPROVED not in shown, "rejected SQL is never displayed"
+    assert app.expander[0].label == "Detalles técnicos"
+
+
+def test_security_block_and_clarification_messages(full):
+    pipeline, db = make_pipeline(full, [DELETE, "ERROR:La pregunta es ambigua: indica el tipo de evaluación."])
+    app = start(pipeline)
+    app.chat_input[0].set_value("Borra todos los casos").run(timeout=60)
+    app.chat_input[0].set_value("¿Cuántas evaluaciones hubo?").run(timeout=60)
+    assert not app.exception and db.calls == []
+    assert any("Consulta bloqueada por seguridad" in e.value for e in app.error)
+    assert any("Necesito una aclaración" in i.value for i in app.info)
+    assert DELETE not in texts(app) and not app.code
+    assert len(app.chat_message) == 4 and not [d for d in app.dataframe if "region" in d.value.columns]
+
+
+def test_truncated_warning_and_new_conversation(full):
+    rows = [{"n": i} for i in range(200)]
+    pipeline, _ = make_pipeline(full, [MULTI], FakeDatabase(rows=rows, truncated=True))
+    app = start(pipeline)
+    app.chat_input[0].set_value("Lista todo").run(timeout=60)
+    assert any("truncado" in w.value for w in app.warning)
+    app.button(key="nueva_conversacion").click().run(timeout=60)
+    assert len(app.chat_message) == 0 and app.session_state["messages"] == []
+
+
+def test_history_is_visual_and_questions_are_independent(full):
+    pipeline, _ = make_pipeline(full, [MULTI, MULTI, MULTI])
+    app = start(pipeline)
+    for i in range(3):
+        app.chat_input[0].set_value(f"Pregunta {i + 1}").run(timeout=60)
+        assert not app.exception and len(app.chat_message) == 2 * (i + 1)   # input stays pinned below
+    prompts = [messages[1].content for messages in pipeline.recorder.llm.messages]
+    assert "Pregunta 3" in prompts[2] and "Pregunta 1" not in prompts[2], "no conversational memory"
+    assert len(app.chat_message) == 6

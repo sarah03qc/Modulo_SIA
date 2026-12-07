@@ -1,0 +1,291 @@
+"""Multibase chatbot pipeline (Paso 6): approved configuration of the experimental stage.
+
+  1. question validation          (input bounds; no LLM)
+  2. context                      FullSchemaProvider: architecture A, built once at start-up
+  3. SQL generator                SQLQueryGeneratorAgent, prompt 5.4.1 + semantic overlay
+  4. generate_with_autocorrection one correction at most, only for recoverable diagnostics
+  5. multibase executor           execute_multibase_query: validates again, read-only checks
+                                  on both databases, bounded fetch
+  6. presentation                 ResponseComposer, grounded only in the executed result
+
+No explorer, no retriever and no embedding model on this path. The historical single-base
+flow (src/query_pipeline.py) is untouched and separate.
+
+Everything reusable (verified graph, semantic knowledge, overlay, context, generator,
+composer) is loaded and verified once in from_config(); run() handles one independent
+question and returns a ChatResponse (src/chat_contract.py). Rejected SQL is never executed
+and never returned.
+"""
+import hashlib
+import re
+import threading
+import time
+import unicodedata
+
+from src.chat_contract import Autocorrection, ChatResponse, ComponentUsage, TableResult
+from src.inference import InferenceConfig
+from src.sql_autocorrection import AutocorrectionConfig, controlled_error, generate_with_autocorrection
+
+MAX_QUESTION_CHARS = 2000
+MODEL_FORMAT_ERRORS = ("El modelo no usó la herramienta entregar_sql", "El modelo no entregó SQL ni error")
+CLARIFICATION_HINT = re.compile(r"ambig|aclar|precis|especifi|indique|indica |a qué te refieres|cuál de|qué tipo de", re.I)
+
+MESSAGES = {
+    "empty": "Escribe una pregunta sobre los datos de SIA-CENCINAI o SIDINACC.",
+    "too_long": f"La pregunta es demasiado larga; resúmela en un máximo de {MAX_QUESTION_CHARS} caracteres.",
+    "provider": "El servicio de modelos no respondió. No se ejecutó ninguna consulta; intenta de nuevo en unos momentos.",
+    "model_format": "El modelo no entregó una consulta en el formato esperado. No se ejecutó ninguna consulta; intenta reformular la pregunta.",
+    "security": "La consulta generada no cumple las políticas de seguridad y no se ejecutó.",
+    "internal": "No fue posible verificar la consulta generada, así que no se ejecutó. Intenta reformular la pregunta.",
+    "unbuildable": "No se pudo construir una consulta válida con las relaciones autorizadas; no se ejecutó ninguna consulta.",
+    "database": "La consulta autorizada no pudo ejecutarse en SQL Server. No hay resultados que mostrar.",
+    "configuration": "La conexión de solo lectura no está configurada correctamente. Revisa el diagnóstico de configuración.",
+    "unexpected": "No se pudo completar la consulta por un error inesperado. No hay resultados que mostrar.",
+}
+
+
+class PipelineInitError(RuntimeError):
+    """Start-up verification failed; message is safe to show."""
+
+
+class RecordingLLM:
+    """Per-call latency, tokens and provider errors of the wrapped chat model, by phase."""
+
+    def __init__(self, llm):
+        self.llm, self.phase, self.calls = llm, "generacion", []
+
+    def invoke(self, messages, *args, **kwargs):
+        started = time.perf_counter()
+        call = {"phase": self.phase}
+        try:
+            response = self.llm.invoke(messages, *args, **kwargs)
+        except Exception as exc:
+            call.update(seconds=round(time.perf_counter() - started, 3), error=type(exc).__name__,
+                        http_status=getattr(exc, "status_code", None))
+            self.calls.append(call)
+            raise
+        meta = getattr(response, "usage_metadata", None) or {}
+        call.update(seconds=round(time.perf_counter() - started, 3), input_tokens=meta.get("input_tokens", 0) or 0,
+                    output_tokens=meta.get("output_tokens", 0) or 0)
+        self.calls.append(call)
+        return response
+
+    def __getattr__(self, name):
+        return getattr(self.llm, name)
+
+
+class _PhasedGenerator:
+    """Marks which phase each model call belongs to; behaviour of the generator is unchanged."""
+
+    def __init__(self, generator, recorder):
+        self.generator, self.recorder = generator, recorder
+
+    def generate_from_context(self, question, context):
+        self.recorder.phase = "generacion"
+        return self.generator.generate_from_context(question, context)
+
+    def correct_from_diagnostic(self, *args, **kwargs):
+        self.recorder.phase = "correccion"
+        return self.generator.correct_from_diagnostic(*args, **kwargs)
+
+
+def normalize_question(question):
+    """Strip control characters and redundant whitespace; returns (text, problem)."""
+    text = "".join(ch for ch in unicodedata.normalize("NFC", question or "")
+                   if unicodedata.category(ch)[0] != "C" or ch in "\n\t")
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return text, "empty"
+    if len(text) > MAX_QUESTION_CHARS:
+        return text, "too_long"
+    return text, None
+
+
+def sources_from_tree(tree, context):
+    """Qualified context tables read by the executed SQL (CTE names excluded)."""
+    from sqlglot import exp
+    canonical = {name.casefold(): name for name in context.entities}
+    found = []
+    for table in tree.find_all(exp.Table):
+        name = f"{table.catalog}.{table.db}.{table.name}".casefold()
+        if name in canonical and canonical[name] not in found:
+            found.append(canonical[name])
+    return sorted(found)
+
+
+class MultibasePipeline:
+    def __init__(self, *, context, generator, composer, config=None, autocorrection=None, execute=None,
+                 max_rows=None, info=None):
+        from src.db import limits
+        self.config = config or InferenceConfig()
+        self.context, self.composer = context, composer
+        self.autocorrection = autocorrection or AutocorrectionConfig(enabled=self.config.autocorrection)
+        self.recorder = RecordingLLM(generator.llm)
+        generator.llm = self.recorder
+        self.generator = _PhasedGenerator(generator, self.recorder)
+        if execute is None:
+            from src.agent_ejecutor import execute_multibase_query as execute
+        self.execute = execute
+        self.max_rows = max_rows or limits()[0]
+        self.composer.max_rows = self.max_rows
+        self.info = info or {}
+        self._lock = threading.Lock()      # one request at a time: shared recorder, bounded load
+
+    # ---- start-up ---------------------------------------------------------------------------
+    @classmethod
+    def from_config(cls, config=None, *, generator=None, synthesis_llm=None, execute=None):
+        """Load and verify every reusable component once. generator/synthesis_llm/execute may
+        be injected (tests); otherwise they are built from the centralized configuration."""
+        started = time.perf_counter()
+        config = (config or InferenceConfig.from_env()).validate()
+        from scripts.build_full_schema_context import load_verified_graph
+        from src import semantic_knowledge, semantic_overlay
+        from src.context_providers import FullSchemaProvider
+        from src.project_paths import resolve_multibase_artifact_path
+        from src.response_composer import ResponseComposer
+        try:
+            graph = load_verified_graph()               # SHA-256 checked against the manifest
+        except FileNotFoundError:
+            raise PipelineInitError("Falta el grafo multibase verificado (artifacts/multibase).") from None
+        except ValueError:
+            raise PipelineInitError("El grafo multibase no coincide con su manifiesto; no se inicia el servicio.") from None
+        problems = semantic_knowledge.validate(graph) + semantic_overlay.validate(graph)
+        if problems:
+            raise PipelineInitError(f"El conocimiento semántico no es coherente con el grafo ({len(problems)} problemas).")
+        context = FullSchemaProvider(graph).build("")
+        if generator is None:
+            generator = config.build_generator()
+        if synthesis_llm is None and config.synthesis_mode != "determinista":
+            synthesis_llm = config.build_chat_model("synthesis")
+        composer = ResponseComposer(config.synthesis_mode, synthesis_llm, config.synthesis_model)
+        graph_bytes = resolve_multibase_artifact_path("graph.pkl").read_bytes()
+        info = {"architecture": "A", "strategy": context.strategy, "entities": len(context.entities),
+                "relationships": len(context.relationships), "databases": context.databases(),
+                "graph_sha256": hashlib.sha256(graph_bytes).hexdigest()[:16],
+                "versions": generator.prompt_metadata() if hasattr(generator, "prompt_metadata") else {},
+                "inference": config.public_summary(), "init_seconds": round(time.perf_counter() - started, 3)}
+        return cls(context=context, generator=generator, composer=composer, config=config, execute=execute, info=info)
+
+    # ---- one question -----------------------------------------------------------------------
+    def run(self, question):
+        with self._lock:
+            return self._run(question)
+
+    def _usage(self, phase, attempt):
+        calls = [c for c in self.recorder.calls if c["phase"] == phase]
+        tokens = (attempt or {}).get("usage") or {}
+        tin = tokens.get("input_tokens") or sum(c.get("input_tokens", 0) for c in calls)
+        tout = tokens.get("output_tokens") or sum(c.get("output_tokens", 0) for c in calls)
+        model = self.config.generator_model
+        return ComponentUsage(seconds=(attempt or {}).get("seconds", 0.0), llm_calls=len(calls), input_tokens=tin,
+                              output_tokens=tout, model=model if calls else None,
+                              cost_usd=self.config.cost(model, tin, tout) if calls else None)
+
+    def _run(self, raw_question):
+        started = time.perf_counter()
+        self.recorder.calls = []
+        usage, technical = {}, {"pipeline": "multibase", **{k: self.info.get(k) for k in ("architecture", "versions")}}
+
+        def respond(status, message, **kwargs):
+            technical["provider_calls"] = list(self.recorder.calls)
+            return ChatResponse(status, message, question=question, usage=usage, technical=technical,
+                                total_seconds=round(time.perf_counter() - started, 3), **kwargs)
+
+        t = time.perf_counter()
+        question, problem = normalize_question(raw_question)
+        usage["validacion_pregunta"] = ComponentUsage(seconds=round(time.perf_counter() - t, 4))
+        usage["contexto"] = ComponentUsage(seconds=0.0)        # prebuilt once (info.init_seconds)
+        if problem:
+            technical["code"] = f"QUESTION_{problem.upper()}"
+            return respond("aclaracion", MESSAGES[problem])
+
+        record = generate_with_autocorrection(self.generator, question, self.context, self.autocorrection)
+        usage["generacion"] = self._usage("generacion", record["first"])
+        if record["correction"] is not None:
+            usage["correccion"] = self._usage("correccion", record["correction"])
+        first_diag = record["first"].get("diagnostic") or {}
+        final = record["final"]
+        auto = Autocorrection(enabled=self.autocorrection.enabled, attempted=record["corrections_attempted"] > 0,
+                              recovered=final["status"] == "valid_after_correction",
+                              first_code=None if first_diag.get("ok", True) else first_diag.get("code"),
+                              final_status=final["status"])
+        technical.update(final_status=final["status"], first_code=auto.first_code,
+                         first_category=None if first_diag.get("ok", True) else first_diag.get("category"))
+        provider_failed = any("error" in c for c in self.recorder.calls)
+
+        if not final["valid"]:
+            return self._failure(record, final, auto, provider_failed, technical, respond)
+
+        sql = final["sql"]
+        t = time.perf_counter()
+        try:
+            result, tree = self.execute(sql, self.context, question)
+        except Exception as exc:                      # nothing is presented as a result
+            usage["ejecucion"] = ComponentUsage(seconds=round(time.perf_counter() - t, 3))
+            return self._execution_failure(exc, sql, auto, technical, respond)
+        usage["ejecucion"] = ComponentUsage(seconds=round(time.perf_counter() - t, 3))
+        technical["db_elapsed_ms"] = result.get("elapsed_ms")
+
+        composed = self.composer.compose(question, sql, result, tree)
+        u = composed["usage"]
+        usage["respuesta"] = ComponentUsage(seconds=u["seconds"], llm_calls=u["llm_calls"], input_tokens=u["input_tokens"],
+                                            output_tokens=u["output_tokens"], model=u["model"],
+                                            cost_usd=self.config.cost(u["model"], u["input_tokens"], u["output_tokens"])
+                                            if u["llm_calls"] else None)
+        if composed["grounding"]:
+            technical["grounding"] = composed["grounding"]
+        sources = sources_from_tree(tree, self.context)
+        table = TableResult(columns=result["columns"], rows=result["rows"], row_count=result["row_count"],
+                            truncated=result["truncated"], max_rows=self.max_rows)
+        return respond("exito", composed["answer"], table=table, sources=sources,
+                       databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
+                       answer_mode=composed["mode"])
+
+    def _failure(self, record, final, auto, provider_failed, technical, respond):
+        status = final["status"]
+        if provider_failed and status in ("abstention_or_generation_error", "correction_declined_or_failed"):
+            technical["code"] = "PROVIDER_ERROR"
+            return respond("error_controlado", MESSAGES["provider"], autocorrection=auto)
+        if status == "abstention_or_generation_error":
+            text = (record["first"]["generator_error"] or "").strip()
+            if text in MODEL_FORMAT_ERRORS:
+                technical["code"] = "MODEL_FORMAT_ERROR"
+                return respond("error_controlado", MESSAGES["model_format"], autocorrection=auto)
+            kind = "aclaracion" if CLARIFICATION_HINT.search(text) else "abstencion"
+            technical["code"] = "MODEL_CLARIFICATION" if kind == "aclaracion" else "MODEL_ABSTENTION"
+            return respond(kind, text[:800] or "No es posible responder con los datos autorizados.", autocorrection=auto)
+        if status.startswith("not_recoverable_security"):
+            technical["code"] = final.get("code")
+            return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)
+        if status.startswith("not_recoverable_internal"):
+            technical["code"] = final.get("code")
+            return respond("error_controlado", MESSAGES["internal"], autocorrection=auto)
+        if status == "rejected_after_correction":
+            second = record["correction"].get("diagnostic") or {}
+            technical.update(code=second.get("code"), correction_category=second.get("category"))
+            if second.get("category") == "security":
+                return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)
+            return respond("error_controlado", MESSAGES["unbuildable"], autocorrection=auto)
+        # autocorrection_disabled, correction_declined_or_failed (model declined to correct)
+        technical["code"] = final.get("code") or status.upper()
+        return respond("error_controlado", controlled_error(record) if status != "autocorrection_disabled"
+                       else MESSAGES["unbuildable"], autocorrection=auto)
+
+    def _execution_failure(self, exc, sql, auto, technical, respond):
+        from src.db import ConfigurationError, DatabaseError
+        from src.services.security_check import SecurityError
+        technical["error_type"] = type(exc).__name__
+        if isinstance(exc, SecurityError):
+            technical.update(code=exc.code, category=exc.category)
+            if exc.category == "security":
+                return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)
+            return respond("error_controlado", MESSAGES["unbuildable"], autocorrection=auto)
+        if isinstance(exc, DatabaseError):
+            technical.update(code="DATABASE_ERROR", sql_error_number=exc.sql_error_number,
+                             sql_error_category=exc.category, sql_autorizado=sql)
+            return respond("error_controlado", MESSAGES["database"], autocorrection=auto)
+        if isinstance(exc, ConfigurationError):
+            technical["code"] = "CONFIGURATION_ERROR"
+            return respond("error_controlado", MESSAGES["configuration"], autocorrection=auto)
+        technical["code"] = "UNEXPECTED_ERROR"
+        return respond("error_controlado", MESSAGES["unexpected"], autocorrection=auto)
