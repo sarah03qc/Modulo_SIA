@@ -37,12 +37,12 @@ def check_semantics(tree, question):
         if isinstance(clause, exp.Coalesce):
             if any(c.name.casefold() in flags for c in clause.find_all(exp.Column)):
                 if not re.search(r'\b(coalesce|isnull)\b', question, re.I):
-                    raise SecurityError('No se permite reemplazar NULL en indicadores sin una instrucción literal explícita.')
+                    raise SecurityError('No se permite reemplazar NULL en indicadores sin una instrucción literal explícita.', 'NULL_REPLACEMENT')
         if isinstance(clause, (exp.Where, exp.Having, exp.Join, exp.Case, exp.If)):
             for column in clause.find_all(exp.Column):
                 if column.name.casefold() in flags and column.name.casefold() not in question.casefold():
-                    raise SecurityError('La consulta añadió un filtro de estado sin una regla explícita del usuario.')
+                    raise SecurityError('La consulta añadió un filtro de estado sin una regla explícita del usuario.', 'IMPLICIT_STATE_FILTER')
         if isinstance(clause, exp.Max):
             if any(c.name.casefold() == 'rcs_idperiodo' for c in clause.find_all(exp.Column)):
                 if not re.search(r'm[aá]xim|mayor|\bmax\b', question, re.I):
-                    raise SecurityError('No se permite deducir el período vigente mediante MAX.')
+                    raise SecurityError('No se permite deducir el período vigente mediante MAX.', 'MAX_PERIOD')

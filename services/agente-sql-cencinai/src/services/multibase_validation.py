@@ -26,10 +26,26 @@ def validate_multibase_query(sql, context, question=None):
     try:
         _Checker(tree, context).run()
     except RecursionError:           # defensive: an untraceable query is never approved
-        raise SecurityError("No se pudo verificar el linaje de las columnas de la consulta.") from None
+        raise SecurityError("No se pudo verificar el linaje de las columnas de la consulta.", "INTERNAL_ERROR") from None
     if question is not None:
         check_semantics(tree, question)
     return tree
+
+
+def diagnose_multibase_query(sql, context, question=None):
+    """Structured outcome (Paso 5.4.2) with the same validation as validate_multibase_query:
+    {"ok", "code", "category", "message", "details"}. Unexpected exceptions fail closed as
+    INTERNAL_ERROR; nothing is relaxed."""
+    try:
+        validate_multibase_query(sql, context, question)
+        return {"ok": True, "code": None, "category": None, "message": "", "details": {}}
+    except SecurityError as exc:
+        return {"ok": False, "code": getattr(exc, "code", "SECURITY_VIOLATION"),
+                "category": getattr(exc, "category", "security"), "message": str(exc),
+                "details": getattr(exc, "details", {}) or {}}
+    except Exception as exc:          # noqa: BLE001 - any validator failure rejects the query
+        return {"ok": False, "code": "INTERNAL_ERROR", "category": "internal",
+                "message": "Error interno del validador; consulta no aprobada.", "details": {"type": type(exc).__name__}}
 
 
 def evaluate_multibase_query(sql, context, question=None):
@@ -86,11 +102,14 @@ class _Checker:
         if isinstance(source, exp.Table):
             columns = self.columns.get(_qualified(source), {})
             if name.casefold() not in columns:
-                raise SecurityError(f"La columna {name} no existe en {self.names.get(_qualified(source), source.name)}.")
+                table = self.names.get(_qualified(source), source.name)
+                raise SecurityError(f"La columna {name} no existe en {table}.", "UNKNOWN_COLUMN",
+                                    {"column": name, "table": table})
             return key, self.names[_qualified(source)], columns[name.casefold()]
         projection = self._outputs(source).get(name.casefold())
         if projection is None:
-            raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.")
+            raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.", "UNTRACEABLE_COLUMN",
+                                {"column": name, "subquery": alias})
         inner = projection.unalias()
         if isinstance(inner, exp.Column) and not isinstance(inner.this, exp.Star):
             # Paso 5.3.3: an unqualified projection that does not exist inside the derived
@@ -98,7 +117,8 @@ class _Checker:
             # means the column cannot be traced to a base table: reject (fail closed).
             trace = (id(source), inner.name.casefold())
             if trace in self._resolving:
-                raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.")
+                raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.", "UNTRACEABLE_COLUMN",
+                                    {"column": name, "subquery": alias})
             self._resolving.add(trace)
             try:
                 resolved = self.resolve(inner, source)
@@ -120,7 +140,8 @@ class _Checker:
             else:
                 matches = [(a, s) for a, s in sources.items() if self._has(s, name)]
                 if len(matches) > 1:
-                    raise SecurityError(f"La columna {name} es ambigua; califícala con el alias de la tabla.")
+                    raise SecurityError(f"La columna {name} es ambigua; califícala con el alias de la tabla.",
+                                        "AMBIGUOUS_COLUMN", {"column": name})
                 if matches:
                     return self._from_source(current, *matches[0], name)
             current = current.parent
@@ -140,7 +161,8 @@ class _Checker:
             if self.resolve(node, scope) is None:
                 if not node.table and node.name.casefold() in aliases:
                     continue          # ORDER BY / GROUP BY on a select alias
-                raise SecurityError(f"La columna {node.sql(dialect='tsql')} no existe en las entidades autorizadas.")
+                raise SecurityError(f"La columna {node.sql(dialect='tsql')} no existe en las entidades autorizadas.",
+                                    "UNKNOWN_COLUMN", {"column": node.sql(dialect="tsql")})
 
     @staticmethod
     def _unwrap(node):
@@ -158,7 +180,8 @@ class _Checker:
         """Equality predicates of this block between two columns, plus IN (subquery)."""
         for node in walk_in_scope(scope.expression):
             if isinstance(node, exp.Join) and node.args.get("on") is not None and node.args["on"].find(exp.Or):
-                raise SecurityError("Las condiciones JOIN con OR no se pueden verificar contra relaciones aprobadas.")
+                raise SecurityError("Las condiciones JOIN con OR no se pueden verificar contra relaciones aprobadas.",
+                                    "OR_IN_JOIN")
             if isinstance(node, exp.EQ):
                 left, lcol = self._unwrap(node.left)
                 right, rcol = self._unwrap(node.right)
@@ -181,7 +204,8 @@ class _Checker:
             if a is None or b is None or a[0] == b[0]:
                 continue                 # unknown is reported by _check_columns; same instance = filter
             if a[1] is None or b[1] is None:
-                raise SecurityError("No se pudo verificar una condición de unión sobre un valor calculado.")
+                raise SecurityError("No se pudo verificar una condición de unión sobre un valor calculado.",
+                                    "COMPUTED_JOIN_KEY")
             ordered = (a, b) if a[0] <= b[0] else (b, a)
             observed.setdefault((ordered[0][0], ordered[1][0]), []).append(
                 (ordered[0][1], ordered[0][2], ordered[1][1], ordered[1][2], collation))
@@ -200,7 +224,13 @@ class _Checker:
                 seen.add(current)
                 stack.extend(linked.get(current, ()))
             if not set(instances) <= seen:
-                raise SecurityError("Todas las tablas deben unirse mediante relaciones aprobadas (sin productos cartesianos).")
+                sources = self._sources(scope)
+                def name(instance):
+                    source = sources.get(instance[1])
+                    return self.names.get(_qualified(source), instance[1]) if isinstance(source, exp.Table) else instance[1]
+                raise SecurityError("Todas las tablas deben unirse mediante relaciones aprobadas (sin productos cartesianos).",
+                                    "CARTESIAN_PRODUCT", {"linked": sorted({name(i) for i in seen}),
+                                                          "unlinked": sorted({name(i) for i in set(instances) - seen})})
 
     def _match(self, pairs):
         """The column pairs between two instances must equal the pairs of one enabled relation."""
@@ -221,9 +251,17 @@ class _Checker:
                     if collation and any((c or "").casefold() != collation["name"].casefold()
                                          for c in found.values()):
                         raise SecurityError(
-                            f"La relación {relation['join_condition']} requiere COLLATE {collation['name']}.")
+                            f"La relación {relation['join_condition']} requiere COLLATE {collation['name']}.",
+                            "MISSING_COLLATE", {"tables": [table_a, table_b], "relation": relation,
+                                                "collation": collation["name"]})
                     return relation
                 partial = partial or set(found) < expected
+        used = [{"from": f"{ta}.{ca}", "to": f"{tb}.{cb}", "collate": col} for ta, ca, tb, cb, col in pairs]
         if partial:
-            raise SecurityError("La condición JOIN omite columnas de una clave compuesta aprobada.")
-        raise SecurityError(f"La unión entre {table_a} y {table_b} no corresponde a una relación aprobada del contexto.")
+            candidates = [r for r in self.relations if {r["from_table"].casefold(), r["to_table"].casefold()}
+                          == {table_a.casefold(), table_b.casefold()}]
+            raise SecurityError("La condición JOIN omite columnas de una clave compuesta aprobada.",
+                                "INCOMPLETE_COMPOSITE_KEY", {"tables": [table_a, table_b], "used_pairs": used,
+                                                             "relations": candidates})
+        raise SecurityError(f"La unión entre {table_a} y {table_b} no corresponde a una relación aprobada del contexto.",
+                            "UNAPPROVED_JOIN", {"tables": [table_a, table_b], "used_pairs": used})

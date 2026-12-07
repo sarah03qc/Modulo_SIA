@@ -92,6 +92,16 @@ Reglas de negocio:
 """
 
 
+
+# Paso 5.4.2: appended once to the user message of a correction request (no new semantics).
+CORRECTION_INSTRUCTIONS = """Corrección única: tu consulta anterior fue rechazada por el validador (datos abajo).
+- Conserva la intención de la pregunta original: misma unidad de conteo, agrupaciones, filtros
+  pedidos y columnas proyectadas. No añadas filtros, estados ni restricciones nuevas.
+- Corrige solo el problema diagnosticado, usando exclusivamente relaciones del contexto.
+- Si se ofrecen rutas autorizadas, elige la que conserva el significado de la pregunta; la más
+  corta no es necesariamente la correcta. Usa todos los pares de las claves compuestas y el COLLATE.
+- Si no es posible corregir sin cambiar el significado, usa el campo error."""
+
 @tool
 def entregar_sql(sql: str = "", error: str = "") -> str:
     """Entrega el resultado final del Generador. Llena EXACTAMENTE uno de
@@ -201,13 +211,32 @@ con lo mostrado."""
 
     def generate_from_context(self, question, context):
         """Generate T-SQL from a MultibaseContext. Validation happens outside the generator."""
+        return self._invoke_sql_tool(self.build_multibase_messages(question, context), context.strategy)
+
+    def build_correction_messages(self, question, context, rejected_sql, diagnostic, routes):
+        """Single correction request (Paso 5.4.2): the same system prompt and authorized context,
+        plus the rejected SQL, the structured diagnostic and the pertinent authorized routes.
+        Provider-agnostic: one system and one user message."""
         messages = self.build_multibase_messages(question, context)
+        block = {"sql_rechazado": rejected_sql,
+                 "diagnostico": {k: diagnostic.get(k) for k in ("code", "message", "details")},
+                 "rutas_autorizadas_pertinentes": routes}
+        text = (messages[1].content + "\n\n" + CORRECTION_INSTRUCTIONS + "\n"
+                + json.dumps(block, ensure_ascii=False, default=str, separators=(",", ":")))
+        return [messages[0], HumanMessage(content=text)]
+
+    def correct_from_diagnostic(self, question, context, rejected_sql, diagnostic, routes):
+        """One additional call; the caller validates the result again before any execution."""
+        return self._invoke_sql_tool(self.build_correction_messages(question, context, rejected_sql, diagnostic, routes),
+                                     context.strategy)
+
+    def _invoke_sql_tool(self, messages, strategy):
         try:
             response = invoke_with_backoff(self.llm, messages)
         except Exception:
-            return {"success": False, "sql": "", "error": "No se pudo generar la consulta con Groq. Revisa la clave, el modelo y su disponibilidad."}
+            return {"success": False, "sql": "", "error": "No se pudo generar la consulta con el proveedor. Revisa la clave, el modelo y su disponibilidad."}
         usage = getattr(response, "usage_metadata", None) or {}
-        result = {"success": False, "sql": "", "error": "", "strategy": context.strategy,
+        result = {"success": False, "sql": "", "error": "", "strategy": strategy,
                   "usage": {k: usage.get(k, 0) for k in ("input_tokens", "output_tokens")}}
         if not response.tool_calls:
             return dict(result, error="El modelo no usó la herramienta entregar_sql")
