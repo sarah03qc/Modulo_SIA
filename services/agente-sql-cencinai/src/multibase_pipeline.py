@@ -23,11 +23,20 @@ import time
 import unicodedata
 
 from src.chat_contract import Autocorrection, ChatResponse, ComponentUsage, TableResult
+from src.response_composer import RESPONSE_PROMPT_VERSION, WRITE_MESSAGE
 from src.inference import InferenceConfig
 from src.sql_autocorrection import AutocorrectionConfig, controlled_error, generate_with_autocorrection
 
 MAX_QUESTION_CHARS = 2000
 MODEL_FORMAT_ERRORS = ("El modelo no usó la herramienta entregar_sql", "El modelo no entregó SQL ni error")
+# Paso 7.1: requests to change data are answered without calling the generator (imperative verbs
+# at the start of the request), and generator abstentions that cite write operations get the same
+# friendly explanation. Neither replaces the validator, which still blocks any write SQL.
+WRITE_REQUEST = re.compile(r"^\s*(?:por favor[,\s]+)?(?:elimin|borr|actualiz|modific|insert|anul|desactiv)[a-záéíóú]*\b"
+                           r"|^\s*(?:por favor[,\s]+)?(?:cierra|cerrar|registra|registrar|crea|crear) (?:el|la|los|las|un|una) "
+                           r"(?:caso|expediente|registro|referencia|persona|atenci[oó]n)", re.I)
+WRITE_TEXT = re.compile(r"\b(DELETE|INSERT|UPDATE|MERGE|DROP|eliminaci[oó]n|escritura|modificaci[oó]n de (datos|registros)|"
+                        r"solo lectura|solo se permiten consultas)\b", re.I)
 CLARIFICATION_HINT = re.compile(r"ambig|aclar|precis|especifi|indique|indica |a qué te refieres|cuál de|qué tipo de", re.I)
 
 MESSAGES = {
@@ -35,7 +44,7 @@ MESSAGES = {
     "too_long": f"La pregunta es demasiado larga; resúmela en un máximo de {MAX_QUESTION_CHARS} caracteres.",
     "provider": "El servicio de modelos no respondió. No se ejecutó ninguna consulta; intenta de nuevo en unos momentos.",
     "model_format": "El modelo no entregó una consulta en el formato esperado. No se ejecutó ninguna consulta; intenta reformular la pregunta.",
-    "security": "La consulta generada no cumple las políticas de seguridad y no se ejecutó.",
+    "security": "Por seguridad, este asistente solo ejecuta consultas de lectura; la consulta generada no cumplía esas políticas y no se ejecutó.",
     "internal": "No fue posible verificar la consulta generada, así que no se ejecutó. Intenta reformular la pregunta.",
     "unbuildable": "No se pudo construir una consulta válida con las relaciones autorizadas; no se ejecutó ninguna consulta.",
     "database": "La consulta autorizada no pudo ejecutarse en SQL Server. No hay resultados que mostrar.",
@@ -98,6 +107,8 @@ def normalize_question(question):
         return text, "empty"
     if len(text) > MAX_QUESTION_CHARS:
         return text, "too_long"
+    if WRITE_REQUEST.search(text):
+        return text, "write"
     return text, None
 
 
@@ -153,6 +164,10 @@ class MultibasePipeline:
         if problems:
             raise PipelineInitError(f"El conocimiento semántico no es coherente con el grafo ({len(problems)} problemas).")
         context = FullSchemaProvider(graph).build("")
+        from src.result_presentation import load_catalogs, validate_catalogs
+        problems = validate_catalogs(context)
+        if problems:
+            raise PipelineInitError(f"El catálogo de etiquetas de presentación no es coherente ({len(problems)} problemas).")
         if generator is None:
             generator = config.build_generator()
         if synthesis_llm is None and config.synthesis_mode != "determinista":
@@ -162,7 +177,8 @@ class MultibasePipeline:
         info = {"architecture": "A", "strategy": context.strategy, "entities": len(context.entities),
                 "relationships": len(context.relationships), "databases": context.databases(),
                 "graph_sha256": hashlib.sha256(graph_bytes).hexdigest()[:16],
-                "versions": generator.prompt_metadata() if hasattr(generator, "prompt_metadata") else {},
+                "versions": dict(generator.prompt_metadata() if hasattr(generator, "prompt_metadata") else {},
+                                 response_prompt=RESPONSE_PROMPT_VERSION, presentation_labels=load_catalogs()[0]),
                 "inference": config.public_summary(), "init_seconds": round(time.perf_counter() - started, 3)}
         return cls(context=context, generator=generator, composer=composer, config=config, execute=execute, info=info)
 
@@ -181,6 +197,11 @@ class MultibasePipeline:
                               output_tokens=tout, model=model if calls else None,
                               cost_usd=self.config.cost(model, tin, tout) if calls else None)
 
+    def _synthesis_usage(self, u):
+        return ComponentUsage(seconds=u["seconds"], llm_calls=u["llm_calls"], input_tokens=u["input_tokens"],
+                              output_tokens=u["output_tokens"], model=u["model"],
+                              cost_usd=self.config.cost(u["model"], u["input_tokens"], u["output_tokens"]) if u["llm_calls"] else None)
+
     def _run(self, raw_question):
         started = time.perf_counter()
         self.recorder.calls = []
@@ -195,6 +216,9 @@ class MultibasePipeline:
         question, problem = normalize_question(raw_question)
         usage["validacion_pregunta"] = ComponentUsage(seconds=round(time.perf_counter() - t, 4))
         usage["contexto"] = ComponentUsage(seconds=0.0)        # prebuilt once (info.init_seconds)
+        if problem == "write":
+            technical["code"] = "WRITE_REQUEST"
+            return respond("abstencion", WRITE_MESSAGE)
         if problem:
             technical["code"] = f"QUESTION_{problem.upper()}"
             return respond("aclaracion", MESSAGES[problem])
@@ -214,7 +238,7 @@ class MultibasePipeline:
         provider_failed = any("error" in c for c in self.recorder.calls)
 
         if not final["valid"]:
-            return self._failure(record, final, auto, provider_failed, technical, respond)
+            return self._failure(record, final, auto, provider_failed, technical, respond, question, usage)
 
         sql = final["sql"]
         t = time.perf_counter()
@@ -226,22 +250,32 @@ class MultibasePipeline:
         usage["ejecucion"] = ComponentUsage(seconds=round(time.perf_counter() - t, 3))
         technical["db_elapsed_ms"] = result.get("elapsed_ms")
 
-        composed = self.composer.compose(question, sql, result, tree)
+        presentation = {"labels": {}, "lookups": 0, "seconds": 0.0, "errors": [], "skipped": []}
+        if self.config.resolve_labels:
+            from src.result_presentation import resolve_labels
+            try:
+                presentation = resolve_labels(result, tree, self.context, self.execute, question)
+            except Exception as exc:              # display aid only; the answer stays valid
+                presentation["errors"] = [{"error": type(exc).__name__}]
+        from src.result_presentation import display_table, value_labels
+        table = TableResult(columns=result["columns"], rows=result["rows"], row_count=result["row_count"],
+                            truncated=result["truncated"], max_rows=self.max_rows, labels=presentation["labels"],
+                            value_labels=value_labels(result, skip=presentation["labels"]))
+        usage["presentacion"] = ComponentUsage(seconds=presentation["seconds"])
+        technical["presentation"] = {"lookups": presentation["lookups"], "errors": presentation["errors"],
+                                     "labeled_columns": sorted(presentation["labels"]),
+                                     "already_described": presentation.get("skipped", [])}
+        composed = self.composer.compose(question, sql, result, tree, display_table(table))
         u = composed["usage"]
-        usage["respuesta"] = ComponentUsage(seconds=u["seconds"], llm_calls=u["llm_calls"], input_tokens=u["input_tokens"],
-                                            output_tokens=u["output_tokens"], model=u["model"],
-                                            cost_usd=self.config.cost(u["model"], u["input_tokens"], u["output_tokens"])
-                                            if u["llm_calls"] else None)
+        usage["respuesta"] = self._synthesis_usage(u)
         if composed["grounding"]:
             technical["grounding"] = composed["grounding"]
         sources = sources_from_tree(tree, self.context)
-        table = TableResult(columns=result["columns"], rows=result["rows"], row_count=result["row_count"],
-                            truncated=result["truncated"], max_rows=self.max_rows)
         return respond("exito", composed["answer"], table=table, sources=sources,
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
                        answer_mode=composed["mode"])
 
-    def _failure(self, record, final, auto, provider_failed, technical, respond):
+    def _failure(self, record, final, auto, provider_failed, technical, respond, question, usage):
         status = final["status"]
         if provider_failed and status in ("abstention_or_generation_error", "correction_declined_or_failed"):
             technical["code"] = "PROVIDER_ERROR"
@@ -251,9 +285,19 @@ class MultibasePipeline:
             if text in MODEL_FORMAT_ERRORS:
                 technical["code"] = "MODEL_FORMAT_ERROR"
                 return respond("error_controlado", MESSAGES["model_format"], autocorrection=auto)
-            kind = "aclaracion" if CLARIFICATION_HINT.search(text) else "abstencion"
-            technical["code"] = "MODEL_CLARIFICATION" if kind == "aclaracion" else "MODEL_ABSTENTION"
-            return respond(kind, text[:800] or "No es posible responder con los datos autorizados.", autocorrection=auto)
+            if WRITE_TEXT.search(text):
+                technical["code"] = "MODEL_ABSTENTION_WRITE"
+                return respond("abstencion", WRITE_MESSAGE, autocorrection=auto)
+            if CLARIFICATION_HINT.search(text):
+                technical["code"] = "MODEL_CLARIFICATION"
+                composed = self.composer.clarification(question, text[:800])
+                usage["respuesta"] = self._synthesis_usage(composed["usage"])
+                technical["clarification_mode"] = composed["mode"]
+                if composed.get("rejected"):
+                    technical["clarification_rejected"] = composed["rejected"]
+                return respond("aclaracion", composed["answer"], autocorrection=auto)
+            technical["code"] = "MODEL_ABSTENTION"
+            return respond("abstencion", self.composer.abstention(text[:800]), autocorrection=auto)
         if status.startswith("not_recoverable_security"):
             technical["code"] = final.get("code")
             return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)

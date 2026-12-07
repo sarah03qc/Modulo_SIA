@@ -45,10 +45,12 @@ def real_generator(answers):
 
 
 class FakeDatabase:
-    """Records every SQL that reaches 'execution'; validates first, as the real executor does."""
+    """Records every SQL that reaches 'execution'; validates first, as the real executor does.
+    `lookups` maps a catalog table to the rows returned by a presentation lookup on it."""
 
-    def __init__(self, rows=None, truncated=False, exc=None):
+    def __init__(self, rows=None, truncated=False, exc=None, lookups=None):
         self.rows, self.truncated, self.exc, self.calls = rows, truncated, exc, []
+        self.lookups = lookups or {}
 
     def __call__(self, sql, context, question=None, max_rows=None):
         from src.services.multibase_validation import validate_multibase_query
@@ -56,6 +58,11 @@ class FakeDatabase:
         self.calls.append(sql)
         if self.exc is not None:
             raise self.exc
+        catalog = next((t for t in self.lookups if f"FROM {t} AS t1 WHERE" in sql), None)
+        if catalog is not None:
+            rows = self.lookups[catalog]
+            return {"columns": ["clave", "etiqueta"], "rows": rows, "row_count": len(rows), "truncated": False,
+                    "elapsed_ms": 1.0}, tree
         rows = [{"n": 7}] if self.rows is None else self.rows
         columns = list(rows[0]) if rows else ["n"]
         return {"columns": columns, "rows": rows, "row_count": len(rows), "truncated": self.truncated,
@@ -63,14 +70,18 @@ class FakeDatabase:
 
 
 class SynthesisChat:
+    """Answer-model double: `text` may be a list (one answer per call)."""
     def __init__(self, text, exc=None):
-        self.text, self.exc, self.calls = text, exc, 0
+        self.texts = list(text) if isinstance(text, (list, tuple)) else None
+        self.text, self.exc, self.calls, self.messages = text, exc, 0, []
 
     def invoke(self, messages, *args, **kwargs):
         self.calls += 1
+        self.messages.append(messages)
         if self.exc:
             raise self.exc
-        return SimpleNamespace(content=self.text, usage_metadata={"input_tokens": 300, "output_tokens": 40})
+        text = self.texts.pop(0) if self.texts is not None else self.text
+        return SimpleNamespace(content=text, usage_metadata={"input_tokens": 300, "output_tokens": 40})
 
 
 def make_pipeline(context, answers, db=None, *, mode="determinista", synthesis=None, autocorrection=True):

@@ -23,8 +23,10 @@ Environment variables (all optional in development):
   SIA_INFERENCIA_API_KEY     key for the local server, if it requires one
   SIA_MODELO_GENERADOR       default openai/gpt-oss-120b (approved)
   SIA_MODELO_SINTESIS        default GROQ_EXECUTOR_MODEL or openai/gpt-oss-20b
-  SIA_RESPUESTA_NATURAL      auto | determinista | llm   (default auto)
+  SIA_RESPUESTA_NATURAL      auto | determinista | llm   (default auto: since Paso 7.1 the
+                             synthesis model writes every non-empty, non-truncated answer)
   SQL_AUTOCORRECTION         1 | 0 (default 1; one correction at most)
+  SIA_RESOLVER_ETIQUETAS     1 | 0 (default 1; Paso 7.1 catalog descriptions for identifiers)
   SIA_PRODUCCION_AUTORIZADA  must be 1 to start the produccion profile
 """
 from dataclasses import dataclass, field, asdict
@@ -74,6 +76,7 @@ class InferenceConfig:
     synthesis_model: str = "openai/gpt-oss-20b"
     synthesis_mode: str = "auto"
     autocorrection: bool = True
+    resolve_labels: bool = True
     generator_max_tokens: int = GENERATOR_MAX_TOKENS
     synthesis_max_tokens: int = SYNTHESIS_MAX_TOKENS
     timeout: int = TIMEOUT_SECONDS
@@ -93,6 +96,7 @@ class InferenceConfig:
             synthesis_model=(env.get("SIA_MODELO_SINTESIS") or env.get("GROQ_EXECUTOR_MODEL") or "openai/gpt-oss-20b").strip(),
             synthesis_mode=env.get("SIA_RESPUESTA_NATURAL", "auto").strip().casefold(),
             autocorrection=flag("SQL_AUTOCORRECTION", "1"),
+            resolve_labels=flag("SIA_RESOLVER_ETIQUETAS", "1"),
             production_authorized=env.get("SIA_PRODUCCION_AUTORIZADA", "0").strip() == "1",
             sql_host=env.get("SQLSERVER_HOST", "localhost").strip(),
             api_key_env="SIA_INFERENCIA_API_KEY" if env.get("SIA_INFERENCIA_API_KEY") else "",

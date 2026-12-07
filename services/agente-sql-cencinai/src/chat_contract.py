@@ -15,14 +15,18 @@ Statuses:
                      presented as a result
   bloqueo_seguridad  the generated query violated a security policy and was not executed
 Only `exito` carries a table, sources and SQL.
+
+6.1 (Paso 7.1): the table carries presentation aids (catalog descriptions for identifiers and
+readable labels for codes) next to the unaltered rows; src/result_presentation.display_table
+turns them into display rows for any interface. Component `presentacion` times the lookups.
 """
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import uuid
 
-CONTRACT_VERSION = "6.0"
+CONTRACT_VERSION = "6.1"
 STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad")
-COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "respuesta")
+COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "presentacion", "respuesta")
 
 
 @dataclass
@@ -32,6 +36,9 @@ class TableResult:
     row_count: int
     truncated: bool
     max_rows: int
+    # Paso 7.1, presentation only (rows above stay exactly as executed):
+    labels: dict = field(default_factory=dict)        # column -> {header, catalog, values{key: description}, keep_identifier}
+    value_labels: dict = field(default_factory=dict)  # column -> {code: readable label}
 
 
 @dataclass

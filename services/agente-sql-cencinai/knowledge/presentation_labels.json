@@ -1,0 +1,13 @@
+{
+  "version": "7.1-1",
+  "purpose": "Presentation only (Paso 7.1): catalogs whose descriptive column may replace an identifier in the displayed result. It adds no relation and changes no query intent; identifiers are reached only through relations already enabled in the verified graph or because the column is the catalog key itself. Personal data (CAF_PERSONA names) is deliberately excluded.",
+  "catalogs": [
+    {"table": "SIDINACC_LOCAL.dbo.CAF_CAT_REGION", "key": "CAT_idRegion", "label": "REG_nombre", "header": "Región"},
+    {"table": "SIDINACC_LOCAL.dbo.CAF_CAT_OFICINA_LOCAL", "key": "CAT_idOficinaLocal", "label": "OFL_nombre", "header": "Oficina local"},
+    {"table": "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO", "key": "EST_idEstablecimiento", "label": "EST_descripcion", "header": "Establecimiento"},
+    {"table": "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO", "key": "CAT_idSexo", "label": "SNB_descripcion", "header": "Sexo"},
+    {"table": "SIDINACC_LOCAL.dbo.CAF_CAT_TIPO_CLIENTE", "key": "CAT_idTipoCliente", "label": "SNB_descripcion", "header": "Tipo de cliente"},
+    {"table": "SIDINACC_LOCAL.dbo.CAF_SERVICIO", "key": "SER_idServicio", "label": "SER_descripcion", "header": "Servicio"},
+    {"table": "SIDINACC_LOCAL.dbo.RCS_PERIODO", "key": "RCS_idPeriodo", "label": "RCS_descripcion", "header": "Período"}
+  ]
+}

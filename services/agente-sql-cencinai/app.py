@@ -8,6 +8,8 @@ The historical single-base interface is kept in app_historico.py.
 """
 import streamlit as st
 
+from src.result_presentation import display_table, is_single_value, rows_caption
+
 st.set_page_config(page_title="Consultas SIA-CENCINAI", page_icon="💬", layout="centered")
 st.markdown("""<style>
 .block-container {padding-top: 2rem; max-width: 860px;}
@@ -30,7 +32,7 @@ STATUS_TITLES = {
 }
 COMPONENT_LABELS = {"validacion_pregunta": "Validación de la pregunta", "contexto": "Contexto (esquema completo)",
                     "generacion": "Generación SQL", "correccion": "Autocorrección", "ejecucion": "Ejecución SQL",
-                    "respuesta": "Respuesta natural"}
+                    "presentacion": "Etiquetas de catálogo", "respuesta": "Respuesta natural"}
 
 
 @st.cache_resource(show_spinner="Preparando el servicio de consultas…")
@@ -70,6 +72,9 @@ def show_technical(data):
                 text = "no fue necesaria." if auto.get("enabled") else "desactivada."
             st.markdown("**Autocorrección:** " + text)
         tech = data.get("technical") or {}
+        labeled = (tech.get("presentation") or {}).get("labeled_columns")
+        if labeled:
+            st.markdown("**Descripciones de catálogo para:** " + ", ".join(f"`{c}`" for c in labeled))
         if tech.get("code"):
             st.markdown(f"**Código de diagnóstico:** `{tech['code']}`")
         rows = []
@@ -95,15 +100,18 @@ def show_response(data):
     if status == "exito":
         st.markdown(data["message"])
         table = data.get("table")
-        if table and table["rows"]:
-            st.dataframe(table["rows"], hide_index=True, use_container_width=True)
-            st.caption(f"{table['row_count']} filas")
-        if table and table["truncated"]:
-            st.warning(f"Resultado truncado en {table['max_rows']} filas: puede haber más filas que no se muestran.")
+        # A single value is already in the answer; empty results need no table. Truncation is
+        # explained once, in the answer, and summarized in the caption.
+        if table and table["rows"] and not is_single_value(table):
+            shown = display_table(table)
+            st.dataframe(shown["rows"], column_order=shown["columns"], hide_index=True, use_container_width=True)
+            st.caption(rows_caption(table))
     else:
         title, icon = STATUS_TITLES[status]
-        box = st.error if status in ("error_controlado", "bloqueo_seguridad") else st.info
-        box(f"**{title}.** {data['message']}", icon=icon)
+        if status in ("error_controlado", "bloqueo_seguridad"):
+            st.error(f"**{title}.** {data['message']}", icon=icon)
+        else:                       # clarifications and abstentions are already natural sentences
+            st.info(data["message"], icon=icon)
     show_technical(data)
 
 

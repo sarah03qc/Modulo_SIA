@@ -121,7 +121,7 @@ def test_empty_result_is_not_reported_as_zero(full):
     pipeline, _ = make_pipeline(full, [SIA_ONLY], FakeDatabase(rows=[]))
     response = pipeline.run("Lista los casos de 1900")
     assert response.status == "exito" and response.table.row_count == 0
-    assert "no devolvió filas" in response.message and "0" not in response.message
+    assert response.message.startswith("No encontré registros") and "0" not in response.message
 
 
 def test_truncated_result_is_flagged_and_never_synthesized(full):
@@ -130,13 +130,13 @@ def test_truncated_result_is_flagged_and_never_synthesized(full):
     pipeline, _ = make_pipeline(full, [SIA_ONLY], FakeDatabase(rows=rows, truncated=True), mode="llm", synthesis=synthesis)
     response = pipeline.run("Lista todo")
     assert response.status == "exito" and response.table.truncated and response.table.max_rows == 200
-    assert "truncado" in response.message and "No deduzcas totales" in response.message
+    assert "supera el límite de 200 filas" in response.message and "no representan el total" in response.message
     assert synthesis.calls == 0 and response.answer_mode == "determinista"
 
 
 def test_null_single_value_is_not_zero():
     text = deterministic_answer({"columns": ["promedio"], "rows": [{"promedio": None}], "row_count": 1, "truncated": False}, 200)
-    assert "NULL" in text and "no equivale a cero" in text
+    assert "nulo" in text and "no equivale a cero" in text
 
 
 # ---- natural answer fidelity -------------------------------------------------------------------------
@@ -144,7 +144,7 @@ ROWS = [{"region": "Central", "centros": 1234}, {"region": "Brunca", "centros": 
 
 
 def test_grounded_llm_answer_is_used(full):
-    synthesis = SynthesisChat("Hay 1.234 centros en la región Central y 56 en Brunca:\n1. Central\n2. Brunca")
+    synthesis = SynthesisChat("Hay 1.234 centros en la región Central y 56 en Brunca.")
     pipeline, _ = make_pipeline(full, [SIA_ONLY], FakeDatabase(rows=ROWS), mode="auto", synthesis=synthesis)
     response = pipeline.run("¿Cuántos centros hay por región?")
     assert response.answer_mode == "llm" and response.message.startswith("Hay 1.234")
@@ -158,18 +158,16 @@ def test_grounded_llm_answer_is_used(full):
 def test_invented_figures_are_discarded(full, text):
     pipeline, _ = make_pipeline(full, [SIA_ONLY], FakeDatabase(rows=ROWS), mode="auto", synthesis=SynthesisChat(text))
     response = pipeline.run("¿Cuántos centros hay por región?")
-    assert response.answer_mode == "llm_descartado" and response.message.startswith("La consulta devolvió 2 filas")
+    assert response.answer_mode == "llm_descartado" and response.message.startswith("Encontré 2 resultados por región")
     assert response.technical["grounding"]["unsupported"]
 
 
-def test_single_values_are_deterministic_and_synthesis_failure_falls_back(full):
+def test_synthesis_failure_falls_back_to_deterministic_text(full):
     synthesis = SynthesisChat("x", exc=RuntimeError("down"))
-    pipeline, _ = make_pipeline(full, [SIA_ONLY, SIA_ONLY], FakeDatabase(rows=[{"n": 3}]), mode="auto", synthesis=synthesis)
-    assert pipeline.run("q").answer_mode == "determinista" and synthesis.calls == 0
-    pipeline.composer.mode = "llm"
+    pipeline, _ = make_pipeline(full, [SIA_ONLY], FakeDatabase(rows=[{"n": 3}]), mode="auto", synthesis=synthesis)
     response = pipeline.run("q")
     assert response.status == "exito" and response.answer_mode == "determinista" and synthesis.calls == 1
-    assert response.technical["grounding"] == {"llm_error": "RuntimeError"}
+    assert response.technical["grounding"] == {"llm_error": "RuntimeError"} and "**3**" in response.message
 
 
 def test_grounding_checker():
@@ -202,7 +200,7 @@ def test_model_format_error(full):
 
 def test_security_block_is_never_corrected_nor_executed(full):
     pipeline, db = make_pipeline(full, [DELETE, SIA_ONLY])
-    response = pipeline.run("Borra todos los casos")
+    response = pipeline.run("¿Qué pasa con los casos viejos?")
     assert response.status == "bloqueo_seguridad" and response.message == MESSAGES["security"]
     assert db.calls == [] and len(pipeline.recorder.llm.messages) == 1 and not response.autocorrection.attempted
     assert response.technical["code"] == "NOT_SINGLE_SELECT" and DELETE not in dump(response)
@@ -259,7 +257,7 @@ def test_contract_rules():
     response = ChatResponse("aclaracion", "Precisa la pregunta.")
     assert response.user_view() == {"status": "aclaracion", "message": "Precisa la pregunta."}
     data = response.to_dict()
-    assert data["contract_version"] == "6.0" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
+    assert data["contract_version"] == "6.1" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
 
 
 # ---- start-up ----------------------------------------------------------------------------------------
