@@ -1,5 +1,5 @@
 {
- "version": "5.3.1-1",
+ "version": "5.4.1-1",
  "description": "Glosario institucional SIA-CENCINAI: conceptos del dominio y expresiones naturales equivalentes. Conocimiento complementario reutilizable (generador ahora; recuperador en el futuro). Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
  "usage_rules": [
   "Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
@@ -459,7 +459,7 @@
       "el centro del chico",
       "su centro"
      ],
-     "reading": "establecimiento registrado del caso (caso_ai.establecimiento_id) o de la referencia, según la entidad de la pregunta"
+     "reading": "establecimiento registrado del caso (caso_ai.establecimiento_id, única columna de SIA con relación autorizada a RCS_ESTABLECIMIENTO); los identificadores de establecimiento de otras entidades SIA no tienen relación autorizada"
     }
    ],
    "identifiers": [

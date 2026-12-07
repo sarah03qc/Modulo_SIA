@@ -42,7 +42,8 @@ SYSTEM_PROMPT += '\n' + RULES
 # 5.3.1: aliases only for FROM/JOIN tables, direct queries, no SELECT *, ages in completed
 # years, no unrequested filters, colloquial terms are not demographic restrictions,
 # compact context serialization (multibase_context.compact_payload_v2).
-PROMPT_VERSION = "5.3.1"
+# 5.4.1: shared names or identifiers do not authorize a JOIN; semantic overlay applied.
+PROMPT_VERSION = "5.4.1"
 
 MULTIBASE_SYSTEM_PROMPT = """Eres un generador de Microsoft SQL Server T-SQL de solo lectura para dos bases
 de la misma instancia: SIA_CENCINAI (procesos operativos de Atención Interdisciplinaria) y
@@ -64,6 +65,8 @@ Reglas estrictas:
 - Une tablas solo mediante las relaciones del contexto. Copia su condición JOIN completa con tus
   alias: todas las columnas de las claves compuestas y el COLLATE exactamente donde aparece.
   Nunca uses OR en una condición JOIN, productos cartesianos ni relaciones no listadas.
+  Que dos columnas compartan nombre o identificador no autoriza un JOIN: si no hay relación
+  directa listada, recorre las entidades intermedias de las relaciones listadas.
 - Unidad de conteo y granularidad: identifica qué cuenta la pregunta y la columna de esa unidad
   (granularidad: unidades). Si es única por fila y ningún JOIN multiplica filas, COUNT(*) es
   correcto; si se repite en la tabla (se_repite_por) o un JOIN hacia el lado "muchos" multiplica
@@ -169,11 +172,14 @@ con lo mostrado."""
             return {"success": False, "sql": "", "error": "El modelo no entregó SQL ni error"}
         return {"success": True, "sql": sql, "error": ""}
 
-    def build_multibase_messages(self, question, context, knowledge=True):
+    def build_multibase_messages(self, question, context, knowledge=True, overlay=True):
         """Prompt for a MultibaseContext; independent of how the context was obtained.
         knowledge=True adds the complementary glossary and granularity selected for the
         context entities (src/semantic_knowledge); False reproduces the context-only prompt."""
         from src.multibase_context import compact_payload_v2, serialize
+        if overlay:          # Paso 5.4.1: corrected descriptions and rule wording (src/semantic_overlay)
+            from src.semantic_overlay import apply
+            context = apply(context)
         payload = compact_payload_v2(context)
         rules = payload.pop("rules")
         system = MULTIBASE_SYSTEM_PROMPT + rules
@@ -189,7 +195,9 @@ con lo mostrado."""
         """Prompt and complementary-knowledge versions, recorded with each evaluation."""
         from src.multibase_context import PAYLOAD_VERSION
         from src.semantic_knowledge import load
-        return {"prompt_version": PROMPT_VERSION, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2]}
+        from src.semantic_overlay import version as overlay_version
+        return {"prompt_version": PROMPT_VERSION, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
+                "semantic_overlay": overlay_version()}
 
     def generate_from_context(self, question, context):
         """Generate T-SQL from a MultibaseContext. Validation happens outside the generator."""

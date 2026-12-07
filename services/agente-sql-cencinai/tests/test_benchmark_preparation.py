@@ -141,7 +141,7 @@ def test_historical_sql_revalidation_without_groq(graph, questions):
 # ---- stabilized generator ------------------------------------------------------------------
 def test_prompt_5_3_1_rules():
     from src.agent_generator_langchain import MULTIBASE_SYSTEM_PROMPT, PROMPT_VERSION
-    assert PROMPT_VERSION == "5.3.1"
+    assert PROMPT_VERSION >= "5.3.1"      # later versions keep these rules (Paso 5.4.1)
     for rule in ("Nunca uses SELECT *", "Usa WITH solo si aporta una necesidad funcional", "Alias de tabla en FROM y JOIN",
                  "años cumplidos", "no son restricciones de edad", "No añadas estados", "todas las columnas de las claves compuestas"):
         assert rule in MULTIBASE_SYSTEM_PROMPT, rule
@@ -176,8 +176,8 @@ def test_knowledge_reaches_concepts_through_identifier_columns(graph, questions)
 
 def test_metadata_versions_prompt_payload_and_knowledge():
     meta = generator().prompt_metadata()
-    assert meta["prompt_version"] == "5.3.1" and meta["payload_version"] == "5.3.1-compact"
-    assert meta["knowledge"]["glossary"] == "5.3.1-1" and len(meta["knowledge"]["sha256"]) == 64
+    assert meta["prompt_version"] >= "5.3.1" and meta["payload_version"] == "5.3.1-compact"
+    assert meta["knowledge"]["glossary"] >= "5.3.1-1" and len(meta["knowledge"]["sha256"]) == 64
 
 
 # ---- context providers -------------------------------------------------------------------
@@ -362,4 +362,4 @@ def test_budget_estimate_per_architecture(graph, explorer, questions):
     assert len(a["blocked_on_free_tier"]) == 16 and a["fits_context_window"] and a["fits_developer_tpm_per_request"]
     assert a["generator_request_tokens"]["mean"] > 3 * b["generator_request_tokens"]["mean"]
     assert c["llm_calls"] > b["llm_calls"] == 16
-    assert report["metadata"]["prompt_version"] == "5.3.1"
+    assert report["metadata"]["prompt_version"] >= "5.3.1"
