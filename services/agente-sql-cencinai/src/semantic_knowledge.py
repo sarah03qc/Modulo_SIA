@@ -63,6 +63,9 @@ def validate(graph, glossary=None, granularity=None):
         for table in concept.get("entities", []):
             if table not in graph:
                 problems.append(f"{concept['id']}: unknown entity {table}")
+        for identifier in concept.get("identifiers", []):
+            if not any(identifier in _columns(graph, table) for table in graph):
+                problems.append(f"{concept['id']}: identifier column {identifier} not found in any entity")
         if concept.get("count_unit"):
             table, column = _split(concept["count_unit"])
             if table not in graph or column not in _columns(graph, table):
@@ -85,20 +88,27 @@ def validate(graph, glossary=None, granularity=None):
 
 
 def select(context):
-    """Knowledge relevant to a MultibaseContext: global concepts, concepts touching its
-    entities, temporal and ambiguous expressions, and the grain of its entities.
-    Raises KnowledgeError if a selected grain entry names a column absent from the context."""
+    """Knowledge relevant to a MultibaseContext: global concepts; concepts whose entity is in
+    the context or whose identifier columns appear in a context entity (Paso 5.3.1); temporal
+    and ambiguous expressions; and the grain of the context entities. Raises KnowledgeError if
+    a selected grain entry names a column absent from the context."""
     glossary, granularity, version = load()
     tables = set(context.tables())
+    column_names = {c["name"] for entity in context.entities.values() for c in entity["columns"]}
     concepts = []
     for concept in glossary["concepts"]:
-        if concept.get("scope") == "global" or tables & set(concept.get("entities", [])):
+        present = [t for t in concept.get("entities", []) if t in tables]
+        linked = [i for i in concept.get("identifiers", []) if i in column_names]
+        if concept.get("scope") == "global" or present or linked:
             entry = {"concepto": concept["concept"], "equivalentes": concept["equivalents"]}
-            if concept.get("entities"):
-                entry["entidades"] = [t for t in concept["entities"] if t in tables] or concept["entities"]
-            if concept.get("context_dependent"):
-                entry["dependiente_del_contexto"] = [
-                    {k: v for k, v in item.items()} for item in concept["context_dependent"]]
+            if present:
+                entry["entidades"] = present
+            elif linked:
+                # Concept reached only through an identifier column: short form (no readings),
+                # to keep the prompt small; the general rules live in the generator prompt.
+                entry["identificadores_en_contexto"] = linked
+            if concept.get("context_dependent") and (present or concept.get("scope") == "global"):
+                entry["dependiente_del_contexto"] = concept["context_dependent"]
             concepts.append(entry)
     grain = {}
     for table in context.tables():
@@ -113,12 +123,12 @@ def select(context):
                         "unidades": {u: s["column"] + (" (única por fila)" if s["unique"] else " (se repite)")
                                      for u, s in info["units"].items()},
                         **({"se_repite_por": info["repeats_by"]} if info.get("repeats_by") else {})}
-    return {"version": version, "reglas_de_uso": glossary["usage_rules"], "glosario": concepts,
-            "expresiones_temporales": glossary["temporal"], "expresiones_ambiguas": glossary["ambiguous"],
-            "granularidad": grain}
+    return {"version": version, "glosario": concepts, "expresiones_temporales": glossary["temporal"],
+            "expresiones_ambiguas": glossary["ambiguous"], "granularidad": grain}
 
 
 def render(selected):
-    """Compact JSON for the prompt (version metadata stays out of the model input)."""
+    """Compact JSON for the prompt (version metadata stays out of the model input; the usage
+    rules live once in the generator prompt, Paso 5.3.1)."""
     payload = {k: v for k, v in selected.items() if k != "version"}
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))

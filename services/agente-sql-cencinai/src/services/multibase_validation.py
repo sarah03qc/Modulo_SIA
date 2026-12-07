@@ -53,7 +53,15 @@ class _Checker:
     # ---- source and column resolution -------------------------------------------
     @staticmethod
     def _sources(scope):
-        return {alias.casefold(): source for alias, source in scope.sources.items()}
+        """Table instances this block actually reads (FROM/JOIN), keyed by alias.
+
+        Paso 5.3.1: scope.sources also lists every CTE visible in the block (used or not)
+        and keeps a CTE's own name next to its alias, which made the connectivity check
+        report false cartesian products. selected_sources holds only the referenced
+        instances; every one of them must still be linked by approved relationships.
+        """
+        return {alias.casefold(): (selected[1] if isinstance(selected, tuple) else selected)
+                for alias, selected in scope.selected_sources.items()}
 
     @staticmethod
     def _outputs(scope):

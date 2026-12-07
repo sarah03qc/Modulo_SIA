@@ -8,6 +8,7 @@ Relationships are always the canonical, enabled relations of the verified graph:
 a provider may choose which relationships to include, never their content.
 """
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -172,6 +173,79 @@ def compact_payload(context, *, column_descriptions=True):
         relations.append(item)
     return {"databases": context.databases(), "rules": context.rules, "entities": entities,
             "relationships": relations}
+
+
+# ---- Paso 5.3.1: compact serialization (same content, fewer repeated tokens) ----------
+PAYLOAD_VERSION = "5.3.1-compact"
+_BOILERPLATE = re.compile(r".* registrad[oa] para \w+\.?")
+_REFERENCE = re.compile(r"Referencia a (\w+)\.dbo\.(\w+)\.(\w+);.*")
+
+
+def _short(qualified):
+    return qualified.split(".")[-1]
+
+
+def _short_description(description, table):
+    """Drop generated boilerplate that repeats the column name, the PK flag or the
+    relationship list; keep every informative description."""
+    if not description or _BOILERPLATE.fullmatch(description) or description.startswith("Componente de clave primaria"):
+        return ""
+    match = _REFERENCE.fullmatch(description)
+    if match:
+        return f"ref {match.group(2)}.{match.group(3)}"
+    return description
+
+
+def _short_join(condition, tables):
+    for table in sorted(tables, key=len, reverse=True):
+        condition = condition.replace(table + ".", _short(table) + ".")
+    return condition
+
+
+def compact_payload_v2(context):
+    """Compact generator input (Paso 5.3.1). Every entity, column and relation of the
+    context is kept; only redundant serialization is removed: database default collations
+    stated once, generated boilerplate descriptions dropped, FK descriptions shortened, and
+    JOIN conditions written with short table names (unique across both databases) instead
+    of repeated from/to fields and three-part names."""
+    defaults = {}
+    for database in context.databases():
+        counts = {}
+        for entity in context.entities.values():
+            if entity["database"] == database:
+                for column in entity["columns"]:
+                    if column.get("collation"):
+                        counts[column["collation"]] = counts.get(column["collation"], 0) + 1
+        defaults[database] = max(sorted(counts), key=counts.get) if counts else None
+    shorts = [_short(t) for t in context.entities]
+    if len(set(s.casefold() for s in shorts)) != len(shorts):
+        raise ContextError("Short table names must be unique to compact JOIN conditions")
+    entities = []
+    for table, entity in context.entities.items():
+        lines = []
+        for column in entity["columns"]:
+            flags = [flag for flag, on in (("PK", column.get("is_pk")), ("NULL", column.get("nullable"))) if on]
+            if column.get("collation") and column["collation"] != defaults[entity["database"]]:
+                flags.append(column["collation"])
+            text = f'{column["name"]} {column.get("type") or "?"}' + (f' [{",".join(flags)}]' if flags else "")
+            description = _short_description(column.get("description"), table)
+            lines.append(text + (" — " + description if description else ""))
+        item = {"name": table, "description": entity["description"], "columns": lines}
+        if table in context.selected_columns:
+            item["selected"] = {u["column"]: u["roles"] for u in context.selected_columns[table]}
+        entities.append(item)
+    relations = []
+    for relation in context.relationships:
+        item = {"join": _short_join(relation["join_condition"], context.entities)}
+        if relation.get("cardinality"):
+            item["card"] = relation["cardinality"]
+        if relation.get("kind") and relation["kind"] != "declared_fk":
+            item["kind"] = relation["kind"]          # inferred / verified_logical: not physical FKs
+        if relation.get("join_aliases"):
+            item["aliases"] = relation["join_aliases"]
+        relations.append(item)
+    return {"databases": {d: {"default_collation": c} for d, c in defaults.items()}, "rules": context.rules,
+            "entities": entities, "relationships": relations}
 
 
 def serialize(payload):

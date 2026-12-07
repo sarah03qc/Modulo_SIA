@@ -248,7 +248,8 @@ def test_generator_receives_only_the_common_context(monkeypatch, graph):
     payload = json.loads(human.split("):\n", 1)[1])
     assert {e["name"] for e in payload["entities"]} == {CASE, PERSON, INDIVIDUAL, ITEM}
     joins = [r["join"] for r in payload["relationships"]]
-    assert relation["join_condition"] in joins
+    from src.multibase_context import _short_join      # Paso 5.3.1 compact serialization
+    assert _short_join(relation["join_condition"], context.entities) in joins
     assert any("disciplina_catalogo" in j and "codigo_catalogo" in j for j in joins)
     assert payload["entities"][1]["selected"] == {"CAT_idSexo": ["filter_group"]}
 

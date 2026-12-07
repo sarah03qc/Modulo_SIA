@@ -95,7 +95,7 @@ def test_selection_rejects_grain_columns_absent_from_the_context(graph, known, m
 # ---- generator prompt -----------------------------------------------------------------------
 def test_prompt_sets_safe_aliases_count_unit_and_abstention(graph, known):
     from src.agent_generator_langchain import MULTIBASE_SYSTEM_PROMPT, PROMPT_VERSION
-    assert PROMPT_VERSION == "5.2.1"
+    assert PROMPT_VERSION >= "5.2.1"      # later versions keep these rules (Paso 5.3.1)
     assert "t1, t2, t3" in MULTIBASE_SYSTEM_PROMPT and "palabras reservadas" in MULTIBASE_SYSTEM_PROMPT
     assert "No uses COUNT(DISTINCT) por costumbre" in MULTIBASE_SYSTEM_PROMPT
     assert "Una diferencia de vocabulario" in MULTIBASE_SYSTEM_PROMPT and "ambigüedad real" in MULTIBASE_SYSTEM_PROMPT
@@ -107,8 +107,9 @@ def test_prompt_sets_safe_aliases_count_unit_and_abstention(graph, known):
 
 
 def test_prompt_metadata_records_prompt_and_knowledge_versions():
+    from src.agent_generator_langchain import PROMPT_VERSION
     meta = generator().prompt_metadata()
-    assert meta["prompt_version"] == "5.2.1" and meta["knowledge"]["sha256"] == K.load()[2]["sha256"]
+    assert meta["prompt_version"] == PROMPT_VERSION and meta["knowledge"]["sha256"] == K.load()[2]["sha256"]
 
 
 def test_no_question_specific_exceptions():
