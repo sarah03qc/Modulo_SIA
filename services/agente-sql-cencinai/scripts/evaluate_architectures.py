@@ -101,6 +101,15 @@ def coverage(graph, item, context):
 
 
 # ---- one question under one architecture ----------------------------------------------------
+MODEL_FORMAT_MARKERS = ("tool_use_failed", "failed to call a function", "failed_generation")
+
+
+def is_model_format_error(detail):
+    """Groq answers 400 when the model's own output is not a valid tool call."""
+    message = (detail.get("message") or "").casefold()
+    return detail.get("http_status") == 400 and any(marker in message for marker in MODEL_FORMAT_MARKERS)
+
+
 def classify(row):
     if row["provider_error"]:
         return "proveedor"
@@ -110,14 +119,15 @@ def classify(row):
         return "abstencion_recuperacion"
     if row["retrieval_status"] != "ready":
         return "recuperacion"
+    complete = row["coverage"]["complete"] if row["coverage"] else True
     if not row["generated"]:
-        return "abstencion_generacion" if row["coverage"]["complete"] else "recuperacion"
+        return "abstencion_generacion" if complete else "recuperacion"
     if not row["validated"]:
-        return "validacion" if row["coverage"]["complete"] else "recuperacion"
+        return "validacion" if complete else "recuperacion"
     if not row["executed"]:
         return "ejecucion"
     if not row["execution_accuracy"]:
-        return "interpretacion_semantica" if row["coverage"]["complete"] else "recuperacion"
+        return "interpretacion_semantica" if complete else "recuperacion"
     if not all(row["structural_checks"].values()):
         return "interpretacion_semantica"
     return None
@@ -152,7 +162,8 @@ def evaluate_question(graph, architecture, provider, item, references, generator
         row["error_origin"] = classify(row)
         return row
     context = outcome.context
-    row["coverage"] = coverage(graph, item, context)
+    # Abstention controls (no ideal tables) have no coverage target (Paso 5.3.3).
+    row["coverage"] = coverage(graph, item, context) if item.get("tables") else None
     size, messages = request_size(generator, item["question"], context)
     row["context_size"] = size
     row["prompt_contains_reference"] = any(ref in m.content for ref in item["references"] for m in messages)
@@ -172,8 +183,14 @@ def evaluate_question(graph, architecture, provider, item, references, generator
     row["generation"] = {"llm_calls": 1 if call else 0, "input_tokens": usage.get("input_tokens", 0),
                          "output_tokens": usage.get("output_tokens", 0), "seconds": seconds, "quota_wait_seconds": gen_wait}
     if "error_type" in call:
-        row.update(status="provider_error", provider_error=True,
-                   provider_detail={"http_status": call.get("http_status"), "error_type": call.get("error_type")})
+        detail = {"http_status": call.get("http_status"), "error_type": call.get("error_type"),
+                  "message": (call.get("error") or "")[:500]}          # redacted by RecordingLLM
+        if is_model_format_error(detail):
+            # Paso 5.3.3: HTTP 400 "tool_use_failed" means the model produced an invalid tool
+            # call; it is a generation error of the model, not a provider failure.
+            row.update(status="generation_format_error", provider_detail=detail, error_origin="generacion_formato")
+            return row
+        row.update(status="provider_error", provider_error=True, provider_detail=detail)
         row["error_origin"] = classify(row)
         return row
     row.update(generated=generation["success"], sql=generation["sql"], generator_error=generation["error"])
@@ -183,7 +200,10 @@ def evaluate_question(graph, architecture, provider, item, references, generator
         return row
     row["structural_checks"] = E.structural_checks(generation["sql"], item["checks"])
     started = time.perf_counter()
-    ok, error = evaluate_multibase_query(generation["sql"], context, item["question"])
+    try:
+        ok, error = evaluate_multibase_query(generation["sql"], context, item["question"])
+    except Exception as exc:          # fail closed: an internal validator error never approves
+        ok, error = False, f"Error interno del validador ({type(exc).__name__}); consulta no aprobada."
     row.update(validated=ok, validation_error=error or None, validation_seconds=round(time.perf_counter() - started, 4))
     if not ok:
         row["status"] = "rejected"
@@ -325,6 +345,8 @@ KINDS = (("EV-", "cotidiana"), ("GR-", "granularidad"))
 
 def question_kind(item):
     """Question type for the report: everyday language, granularity control or catalog wording."""
+    if item.get("kind"):
+        return item["kind"]
     return next((kind for prefix, kind in KINDS if item["id"].startswith(prefix)), "catalogo")
 
 

@@ -23,7 +23,10 @@ def validate_multibase_query(sql, context, question=None):
     """Return the parsed tree or raise SecurityError. `question` enables business rules."""
     allowed = [table for table in context.entities]
     tree = validate_query(sql, allowed, catalogs=DATABASES)
-    _Checker(tree, context).run()
+    try:
+        _Checker(tree, context).run()
+    except RecursionError:           # defensive: an untraceable query is never approved
+        raise SecurityError("No se pudo verificar el linaje de las columnas de la consulta.") from None
     if question is not None:
         check_semantics(tree, question)
     return tree
@@ -49,6 +52,7 @@ class _Checker:
         self.relations = list(context.relationships)
         self.scopes = list(traverse_scope(tree))
         self.by_expression = {id(scope.expression): scope for scope in self.scopes}
+        self._resolving = set()          # (derived scope, column) being traced: cycle guard
 
     # ---- source and column resolution -------------------------------------------
     @staticmethod
@@ -89,7 +93,17 @@ class _Checker:
             raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.")
         inner = projection.unalias()
         if isinstance(inner, exp.Column) and not isinstance(inner.this, exp.Star):
-            resolved = self.resolve(inner, source)
+            # Paso 5.3.3: an unqualified projection that does not exist inside the derived
+            # source used to resolve upward to that same source and recurse forever. A cycle
+            # means the column cannot be traced to a base table: reject (fail closed).
+            trace = (id(source), inner.name.casefold())
+            if trace in self._resolving:
+                raise SecurityError(f"La columna {name} no existe en la subconsulta {alias}.")
+            self._resolving.add(trace)
+            try:
+                resolved = self.resolve(inner, source)
+            finally:
+                self._resolving.discard(trace)
             if resolved is not None and resolved[1] is not None:
                 return key, resolved[1], resolved[2]
         return key, None, None          # computed value of a derived source
