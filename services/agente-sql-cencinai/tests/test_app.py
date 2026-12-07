@@ -58,7 +58,7 @@ def test_security_block_and_clarification_messages(full):
     app.chat_input[0].set_value("¿Cuántas evaluaciones hubo?").run(timeout=60)
     assert not app.exception and db.calls == []
     assert any("Consulta bloqueada por seguridad" in e.value for e in app.error)
-    assert any("necesito una aclaración" in i.value for i in app.info)
+    assert any("evaluaciones nutricionales" in i.value for i in app.info), "documented ambiguity, asked before generating"
     assert DELETE not in texts(app) and not app.code
     assert len(app.chat_message) == 4 and not [d for d in app.dataframe if "region" in d.value.columns]
 

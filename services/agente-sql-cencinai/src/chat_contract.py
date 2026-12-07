@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import uuid
 
-CONTRACT_VERSION = "6.1"
+CONTRACT_VERSION = "6.2"
 STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad")
 COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "presentacion", "respuesta")
 
@@ -71,6 +71,9 @@ class ChatResponse:
     sql: str | None = None                            # final authorized and executed SQL only
     autocorrection: Autocorrection | None = None
     answer_mode: str | None = None                    # determinista | llm | llm_descartado
+    # 6.2 (Paso 7.2): interpretation declared by the generator and its deterministic checks
+    # ({declared, checks, contradicted, usable, verified}); a claim of the model, not a fact.
+    interpretation: dict | None = None
     technical: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)         # component -> ComponentUsage
     total_seconds: float = 0.0
@@ -81,7 +84,7 @@ class ChatResponse:
     def __post_init__(self):
         if self.status not in STATUSES:
             raise ValueError(f"unknown status {self.status}")
-        if self.status != "exito" and (self.table is not None or self.sql or self.sources):
+        if self.status != "exito" and (self.table is not None or self.sql or self.sources or self.interpretation):
             raise ValueError("only a successful response carries a table, sources or SQL")
 
     @property

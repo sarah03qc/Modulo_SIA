@@ -19,7 +19,7 @@ USAGE = {"input_tokens": 1000, "output_tokens": 50}
 
 
 class ScriptedChat:
-    """Chat model double: each answer is SQL (str), 'ERROR:<text>' (model error field),
+    """Chat model double: each answer is SQL (str), a dict of tool arguments, 'ERROR:<text>' (model error field),
     NOTOOL (no tool call) or an Exception (provider failure)."""
 
     def __init__(self, answers):
@@ -32,14 +32,17 @@ class ScriptedChat:
             raise answer
         if answer is NOTOOL:
             return SimpleNamespace(tool_calls=[], content="texto libre", usage_metadata=USAGE)
-        args = {"error": answer[6:]} if answer.startswith("ERROR:") else {"sql": answer}
+        if isinstance(answer, dict):                   # full tool arguments (contract 7.2)
+            args = answer
+        else:
+            args = {"error": answer[6:]} if answer.startswith("ERROR:") else {"sql": answer}
         return SimpleNamespace(tool_calls=[{"name": "entregar_sql", "args": args}], content="", usage_metadata=USAGE)
 
 
-def real_generator(answers):
+def real_generator(answers, prompt_version="5.4.1"):
     from src.agent_generator_langchain import SQLQueryGeneratorAgent
     generator = SQLQueryGeneratorAgent.__new__(SQLQueryGeneratorAgent)
-    generator.provider, generator.model_name = "test", "openai/gpt-oss-120b"
+    generator.provider, generator.model_name, generator.prompt_version = "test", "openai/gpt-oss-120b", prompt_version
     generator.llm = ScriptedChat(answers)
     return generator
 
@@ -84,14 +87,16 @@ class SynthesisChat:
         return SimpleNamespace(content=text, usage_metadata={"input_tokens": 300, "output_tokens": 40})
 
 
-def make_pipeline(context, answers, db=None, *, mode="determinista", synthesis=None, autocorrection=True):
+def make_pipeline(context, answers, db=None, *, mode="determinista", synthesis=None, autocorrection=True, glossary=True,
+                  prompt_version="5.4.1"):
     from src.inference import InferenceConfig
     from src.multibase_pipeline import MultibasePipeline
     from src.response_composer import ResponseComposer
     from src.sql_autocorrection import AutocorrectionConfig
     db = db or FakeDatabase()
-    pipeline = MultibasePipeline(context=context, generator=real_generator(answers),
+    pipeline = MultibasePipeline(context=context, generator=real_generator(answers, prompt_version),
                                  composer=ResponseComposer(mode, synthesis, "openai/gpt-oss-20b"),
-                                 config=InferenceConfig(), autocorrection=AutocorrectionConfig(autocorrection),
+                                 config=InferenceConfig(glossary_clarification=glossary, prompt_version=prompt_version),
+                                 autocorrection=AutocorrectionConfig(autocorrection),
                                  execute=db, max_rows=200, info={"architecture": "A"})
     return pipeline, db

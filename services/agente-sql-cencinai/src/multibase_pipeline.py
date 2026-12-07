@@ -160,7 +160,8 @@ class MultibasePipeline:
             raise PipelineInitError("Falta el grafo multibase verificado (artifacts/multibase).") from None
         except ValueError:
             raise PipelineInitError("El grafo multibase no coincide con su manifiesto; no se inicia el servicio.") from None
-        problems = semantic_knowledge.validate(graph) + semantic_overlay.validate(graph)
+        from src import ambiguity
+        problems = semantic_knowledge.validate(graph) + semantic_overlay.validate(graph) + ambiguity.validate()
         if problems:
             raise PipelineInitError(f"El conocimiento semántico no es coherente con el grafo ({len(problems)} problemas).")
         context = FullSchemaProvider(graph).build("")
@@ -178,7 +179,8 @@ class MultibasePipeline:
                 "relationships": len(context.relationships), "databases": context.databases(),
                 "graph_sha256": hashlib.sha256(graph_bytes).hexdigest()[:16],
                 "versions": dict(generator.prompt_metadata() if hasattr(generator, "prompt_metadata") else {},
-                                 response_prompt=RESPONSE_PROMPT_VERSION, presentation_labels=load_catalogs()[0]),
+                                 response_prompt=RESPONSE_PROMPT_VERSION, presentation_labels=load_catalogs()[0],
+                                 ambiguity_rules=ambiguity.load()[0]),
                 "inference": config.public_summary(), "init_seconds": round(time.perf_counter() - started, 3)}
         return cls(context=context, generator=generator, composer=composer, config=config, execute=execute, info=info)
 
@@ -219,6 +221,12 @@ class MultibasePipeline:
         if problem == "write":
             technical["code"] = "WRITE_REQUEST"
             return respond("abstencion", WRITE_MESSAGE)
+        if not problem and self.config.glossary_clarification:
+            from src.ambiguity import check as ambiguity_check
+            ambiguous = ambiguity_check(question)
+            if ambiguous:
+                technical.update(code="GLOSSARY_AMBIGUITY", ambiguity_rule=ambiguous["rule"], ambiguity_term=ambiguous["term"])
+                return respond("aclaracion", ambiguous["clarification"])
         if problem:
             technical["code"] = f"QUESTION_{problem.upper()}"
             return respond("aclaracion", MESSAGES[problem])
@@ -265,7 +273,11 @@ class MultibasePipeline:
         technical["presentation"] = {"lookups": presentation["lookups"], "errors": presentation["errors"],
                                      "labeled_columns": sorted(presentation["labels"]),
                                      "already_described": presentation.get("skipped", [])}
-        composed = self.composer.compose(question, sql, result, tree, display_table(table))
+        from src.interpretation import check as check_interpretation, normalize_declared, summarize
+        source = record["correction"] if final["source"] == "correction" else record["first"]
+        declared = normalize_declared(source.get("interpretation"))
+        interpretation = summarize(declared, check_interpretation(declared, tree, sql)) if declared else None
+        composed = self.composer.compose(question, sql, result, tree, display_table(table), interpretation)
         u = composed["usage"]
         usage["respuesta"] = self._synthesis_usage(u)
         if composed["grounding"]:
@@ -273,7 +285,7 @@ class MultibasePipeline:
         sources = sources_from_tree(tree, self.context)
         return respond("exito", composed["answer"], table=table, sources=sources,
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
-                       answer_mode=composed["mode"])
+                       answer_mode=composed["mode"], interpretation=interpretation)
 
     def _failure(self, record, final, auto, provider_failed, technical, respond, question, usage):
         status = final["status"]

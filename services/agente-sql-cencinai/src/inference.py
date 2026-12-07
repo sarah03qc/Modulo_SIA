@@ -27,6 +27,8 @@ Environment variables (all optional in development):
                              synthesis model writes every non-empty, non-truncated answer)
   SQL_AUTOCORRECTION         1 | 0 (default 1; one correction at most)
   SIA_RESOLVER_ETIQUETAS     1 | 0 (default 1; Paso 7.1 catalog descriptions for identifiers)
+  SIA_PROMPT_GENERADOR       7.2 | 5.4.1 (default 7.2: declared interpretation, rankings, distributions)
+  SIA_ACLARACION_GLOSARIO    1 | 0 (default 1; Paso 7.2 deterministic check of documented ambiguities)
   SIA_PRODUCCION_AUTORIZADA  must be 1 to start the produccion profile
 """
 from dataclasses import dataclass, field, asdict
@@ -77,6 +79,8 @@ class InferenceConfig:
     synthesis_mode: str = "auto"
     autocorrection: bool = True
     resolve_labels: bool = True
+    prompt_version: str = "7.2"
+    glossary_clarification: bool = True
     generator_max_tokens: int = GENERATOR_MAX_TOKENS
     synthesis_max_tokens: int = SYNTHESIS_MAX_TOKENS
     timeout: int = TIMEOUT_SECONDS
@@ -97,6 +101,8 @@ class InferenceConfig:
             synthesis_mode=env.get("SIA_RESPUESTA_NATURAL", "auto").strip().casefold(),
             autocorrection=flag("SQL_AUTOCORRECTION", "1"),
             resolve_labels=flag("SIA_RESOLVER_ETIQUETAS", "1"),
+            prompt_version=env.get("SIA_PROMPT_GENERADOR", "7.2").strip(),
+            glossary_clarification=flag("SIA_ACLARACION_GLOSARIO", "1"),
             production_authorized=env.get("SIA_PRODUCCION_AUTORIZADA", "0").strip() == "1",
             sql_host=env.get("SQLSERVER_HOST", "localhost").strip(),
             api_key_env="SIA_INFERENCIA_API_KEY" if env.get("SIA_INFERENCIA_API_KEY") else "",
@@ -109,6 +115,8 @@ class InferenceConfig:
             raise InferenceConfigError(f"SIA_ENTORNO debe ser uno de {ENVIRONMENTS}.")
         if self.provider not in PROVIDERS:
             raise InferenceConfigError(f"SIA_PROVEEDOR_INFERENCIA debe ser uno de {PROVIDERS}.")
+        if self.prompt_version not in ("5.4.1", "7.2"):
+            raise InferenceConfigError("SIA_PROMPT_GENERADOR debe ser 7.2 o 5.4.1.")
         if self.synthesis_mode not in SYNTHESIS_MODES:
             raise InferenceConfigError(f"SIA_RESPUESTA_NATURAL debe ser uno de {SYNTHESIS_MODES}.")
         if self.provider != "groq" and not self.base_url:
@@ -174,8 +182,10 @@ class InferenceConfig:
         """The existing SQLQueryGeneratorAgent (prompt 5.4.1, forced entregar_sql tool) on the
         configured chat model; equivalent to SQLQueryGeneratorAgent(provider, model) without
         tying the class to one provider."""
-        from src.agent_generator_langchain import SQLQueryGeneratorAgent, entregar_sql
+        from src.agent_generator_langchain import SQLQueryGeneratorAgent, delivery_tool
         generator = SQLQueryGeneratorAgent.__new__(SQLQueryGeneratorAgent)
         generator.provider, generator.model_name = self.provider, self.generator_model
-        generator.llm = self.build_chat_model("generator").bind_tools([entregar_sql], tool_choice="entregar_sql")
+        generator.prompt_version = self.prompt_version
+        generator.llm = self.build_chat_model("generator").bind_tools([delivery_tool(self.prompt_version)],
+                                                                      tool_choice="entregar_sql")
         return generator

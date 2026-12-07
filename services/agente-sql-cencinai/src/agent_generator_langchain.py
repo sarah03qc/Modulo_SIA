@@ -13,6 +13,7 @@ import json
 import re
 from langchain_core.tools import tool
 from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel, Field
 
 from src.services.agent_services import invoke_with_backoff, build_llm
 from src.semantic_policy import RULES
@@ -93,6 +94,59 @@ Reglas de negocio:
 
 
 
+# Paso 7.2: single authorized, versioned change of the generation prompt and contract. The 5.4.1
+# prompt stays available unchanged (historical evaluations); 7.2 adds general rules on units,
+# unrequested restrictions, rankings and distributions, and asks for a short structured
+# interpretation of the delivered query (never internal reasoning).
+PROMPT_VERSION_7_2 = "7.2"
+PROMPT_VERSIONS = (PROMPT_VERSION, PROMPT_VERSION_7_2)
+
+GENERATION_RULES_7_2 = """Reglas adicionales (7.2):
+- Unidades: distingue personas (per_id_persona / PER_idPersona), familias (FAM_idFamilia),
+  expedientes o casos (caso_id), referencias (referencia_id) y atenciones (una fila de atención).
+  Cuenta exactamente la unidad que pide la pregunta; no la sustituyas por otra.
+- Restricciones: aplica solo las condiciones que la pregunta expresa. Representa cada concepto con
+  la columna o código que lo documenta directamente (por ejemplo, un motivo registrado) y no añadas
+  condiciones para confirmarlo por otra vía, ni estados, fechas, tipos o requisitos no pedidos.
+- Rankings: si se piden los elementos con mayor o menor valor, ordena por esa medida (DESC o ASC)
+  y usa TOP (n) con la cantidad pedida; sin cantidad, TOP (10); si se pide uno solo ("cuál tiene
+  más"), TOP (1). Si se pide el listado completo, ordénalo sin TOP. Incluye la etiqueta descriptiva.
+- Distribuciones: si se pregunta por características de una población (edades, sexo, región,
+  estado), agrupa por la característica y cuenta la unidad. No listes individuos ni proyectes
+  identificadores personales, salvo que la pregunta pida explícitamente el detalle individual.
+- Interpretación: con el SQL entrega interpretacion, una descripción breve y fiel de la consulta
+  entregada (no de tu razonamiento): unidad contada, población, periodo ("sin restricción" si no
+  hay), fuente (bases o entidades principales), filtros aplicados en palabras y supuestos necesarios
+  (lista vacía si no hubo). Cada filtro del SQL debe figurar en filtros; no declares lo que el SQL no hace.
+"""
+
+
+class Interpretacion(BaseModel):
+    unidad: str = Field("", description="Qué se cuenta o lista: personas distintas, familias distintas, expedientes, referencias, atenciones u otra.")
+    poblacion: str = Field("", description="Conjunto consultado, en palabras.")
+    periodo: str = Field("", description="Periodo aplicado o 'sin restricción'.")
+    fuente: list[str] = Field(default_factory=list, description="Bases o entidades principales usadas.")
+    filtros: list[str] = Field(default_factory=list, description="Condiciones aplicadas por el SQL, en palabras.")
+    supuestos: list[str] = Field(default_factory=list, description="Supuestos necesarios; vacía si no hubo.")
+
+
+class EntregaSQL(BaseModel):
+    sql: str = Field("", description="Consulta T-SQL de solo lectura.")
+    error: str = Field("", description="Motivo de abstención o aclaración; vacío si hay SQL.")
+    interpretacion: Interpretacion | None = Field(None, description="Interpretación breve de la consulta entregada (solo con SQL).")
+
+
+@tool("entregar_sql", args_schema=EntregaSQL)
+def entregar_sql_interpretado(sql: str = "", error: str = "", interpretacion: dict | None = None) -> str:
+    """Entrega el resultado final del Generador (contrato 7.2). Llena EXACTAMENTE uno de sql o
+    error. Con sql, incluye interpretacion: descripción breve y fiel de la consulta entregada."""
+    return "entregado"
+
+
+def delivery_tool(prompt_version):
+    return entregar_sql_interpretado if prompt_version == PROMPT_VERSION_7_2 else entregar_sql
+
+
 # Paso 5.4.2: appended once to the user message of a correction request (no new semantics).
 CORRECTION_INSTRUCTIONS = """Corrección única: tu consulta anterior fue rechazada por el validador (datos abajo).
 - Conserva la intención de la pregunta original: misma unidad de conteo, agrupaciones, filtros
@@ -120,10 +174,15 @@ def _clean_sql(text: str) -> str:
 
 
 class SQLQueryGeneratorAgent:
-    def __init__(self, provider="groq", model_name="openai/gpt-oss-120b"):
+    prompt_version = PROMPT_VERSION          # class default: historical evaluations stay on 5.4.1
+
+    def __init__(self, provider="groq", model_name="openai/gpt-oss-120b", prompt_version=PROMPT_VERSION):
+        if prompt_version not in PROMPT_VERSIONS:
+            raise ValueError(f"Unknown prompt version {prompt_version}")
         self.provider = provider
         self.model_name = model_name
-        self.llm = build_llm(provider, model_name).bind_tools([entregar_sql], tool_choice="entregar_sql")
+        self.prompt_version = prompt_version
+        self.llm = build_llm(provider, model_name).bind_tools([delivery_tool(prompt_version)], tool_choice="entregar_sql")
 
     def generate_sql_query(self, user_query: str, tables_context: dict, reasoning: str) -> dict:
         """
@@ -192,7 +251,10 @@ con lo mostrado."""
             context = apply(context)
         payload = compact_payload_v2(context)
         rules = payload.pop("rules")
-        system = MULTIBASE_SYSTEM_PROMPT + rules
+        base = MULTIBASE_SYSTEM_PROMPT
+        if self.prompt_version == PROMPT_VERSION_7_2:
+            base = base.replace("\nReglas de negocio:\n", "\n" + GENERATION_RULES_7_2 + "\nReglas de negocio:\n")
+        system = base + rules
         if knowledge:
             from src.semantic_knowledge import render, select
             system += ("\nConocimiento complementario (glosario institucional y granularidad, JSON):\n"
@@ -206,7 +268,7 @@ con lo mostrado."""
         from src.multibase_context import PAYLOAD_VERSION
         from src.semantic_knowledge import load
         from src.semantic_overlay import version as overlay_version
-        return {"prompt_version": PROMPT_VERSION, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
+        return {"prompt_version": self.prompt_version, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
                 "semantic_overlay": overlay_version()}
 
     def generate_from_context(self, question, context):
@@ -247,4 +309,7 @@ con lo mostrado."""
             return dict(result, error=error)
         if not sql:
             return dict(result, error="El modelo no entregó SQL ni error")
+        if self.prompt_version == PROMPT_VERSION_7_2:
+            interpretation = args.get("interpretacion")
+            result["interpretation"] = interpretation if isinstance(interpretation, dict) else None
         return dict(result, success=True, sql=sql)

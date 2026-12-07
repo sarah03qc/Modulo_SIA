@@ -201,7 +201,7 @@ AMBIGUOUS = "ERROR:La pregunta es ambigua: 'evaluaciones' puede referirse a eval
 def test_clarification_is_rephrased_as_a_natural_question(full):
     question = "¿Te refieres a las evaluaciones nutricionales del menor o a las valoraciones realizadas en las sesiones?"
     synthesis = SynthesisChat(question)
-    pipeline, db = make_pipeline(full, [AMBIGUOUS], mode="auto", synthesis=synthesis)
+    pipeline, db = make_pipeline(full, [AMBIGUOUS], mode="auto", synthesis=synthesis, glossary=False)
     response = pipeline.run("¿Cuántas evaluaciones se hicieron este año?")
     assert response.status == "aclaracion" and response.message == question and db.calls == []
     assert response.usage["respuesta"].llm_calls == 1 and response.technical["clarification_mode"] == "llm"
@@ -209,7 +209,7 @@ def test_clarification_is_rephrased_as_a_natural_question(full):
 
 @pytest.mark.parametrize("rephrased", ["Hubo 12 evaluaciones.", "¿Te refieres a CAF_EVALUACION_MENOR o a ses_valoracion?"])
 def test_clarification_rephrasing_cannot_add_facts_or_internals(full, rephrased):
-    pipeline, _ = make_pipeline(full, [AMBIGUOUS], mode="auto", synthesis=SynthesisChat(rephrased))
+    pipeline, _ = make_pipeline(full, [AMBIGUOUS], mode="auto", synthesis=SynthesisChat(rephrased), glossary=False)
     response = pipeline.run("¿Cuántas evaluaciones se hicieron este año?")
     assert response.message.startswith("Para responderte con precisión necesito una aclaración.")
     assert response.technical["clarification_mode"] == "llm_descartado"
@@ -300,7 +300,7 @@ OBSERVED_CLARIFICATION = ("ERROR:La pregunta '¿Cuántas personas activas hay?' 
     ("¿Te refieres a personas con un caso activo de Atención Interdisciplinaria o a otro criterio de actividad?", "llm"),
 ])
 def test_clarification_never_exposes_indicator_names(full, rephrased, mode):
-    pipeline, _ = make_pipeline(full, [OBSERVED_CLARIFICATION], mode="auto", synthesis=SynthesisChat(rephrased))
+    pipeline, _ = make_pipeline(full, [OBSERVED_CLARIFICATION], mode="auto", synthesis=SynthesisChat(rephrased), glossary=False)
     response = pipeline.run("¿Cuántas personas activas hay?")
     assert response.status == "aclaracion" and response.technical["clarification_mode"] == mode
     assert "BIT_eliminado" not in response.message and "FAD_inActiva" not in response.message

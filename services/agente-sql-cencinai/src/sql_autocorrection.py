@@ -33,7 +33,8 @@ class AutocorrectionConfig:
 def _attempt(result, diagnostic, seconds):
     return {"generated": result["success"], "sql": result["sql"], "generator_error": result["error"],
             "usage": result.get("usage", {}), "seconds": round(seconds, 3), "diagnostic": diagnostic,
-            "valid": bool(diagnostic and diagnostic["ok"])}
+            "valid": bool(diagnostic and diagnostic["ok"]),
+            "interpretation": result.get("interpretation")}       # Paso 7.2 (prompt 7.2 only)
 
 
 def generate_with_autocorrection(generator, question, context, config=AutocorrectionConfig()):

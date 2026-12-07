@@ -99,8 +99,8 @@ def test_model_abstention(full):
 
 
 def test_model_clarification(full):
-    pipeline, db = make_pipeline(full, ["ERROR:La pregunta es ambigua: indica si se refiere a evaluaciones nutricionales o del desarrollo."])
-    response = pipeline.run("¿Cuántas evaluaciones se hicieron el año pasado?")
+    pipeline, db = make_pipeline(full, ["ERROR:La pregunta es ambigua: indica si se refiere a revisiones nutricionales o del desarrollo."])
+    response = pipeline.run("¿Cuántas revisiones se hicieron el año pasado?")
     assert response.status == "aclaracion" and "ambigua" in response.message and db.calls == []
 
 
@@ -257,7 +257,7 @@ def test_contract_rules():
     response = ChatResponse("aclaracion", "Precisa la pregunta.")
     assert response.user_view() == {"status": "aclaracion", "message": "Precisa la pregunta."}
     data = response.to_dict()
-    assert data["contract_version"] == "6.1" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
+    assert data["contract_version"] == "6.2" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
 
 
 # ---- start-up ----------------------------------------------------------------------------------------

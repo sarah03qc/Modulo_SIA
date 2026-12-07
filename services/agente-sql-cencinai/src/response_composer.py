@@ -21,7 +21,7 @@ import time
 
 from src.agent_ejecutor import literal_indicator_answer
 
-RESPONSE_PROMPT_VERSION = "7.1"
+RESPONSE_PROMPT_VERSION = "7.2"
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:[.,  ]\d{3})*(?:[.,]\d+)?%?")
 LIST_MARKER = re.compile(r"^\s*(\d+)[.)]\s", re.M)
 BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s", re.M)
@@ -47,6 +47,11 @@ Reglas:
 - No menciones SQL, tablas, columnas, alias, identificadores técnicos ni filtros internos.
 - Las filas recibidas pueden ser solo una parte del resultado; los hechos_calculados consideran todas
   las filas. No hables de "muestra" ni de filas enviadas.
+- Si hay ranking, indica su alcance (por ejemplo, "Estos son los 10 centros con más casos activos").
+- interpretacion_declarada es la lectura que aplicó la consulta, declarada por el sistema y no
+  verificada como hecho. Menciónala en una frase breve ("Consideré...") solo si incluye supuestos o si
+  la unidad, la población o el período no son evidentes por la pregunta; si la pregunta ya es
+  explícita, no la repitas ni des explicaciones metodológicas.
 - Sin encabezados, tablas ni viñetas."""
 
 CLARIFICATION_PROMPT = """Reformula el mensaje del asistente como una única pregunta de aclaración para el usuario,
@@ -92,6 +97,23 @@ def computed_facts(display):
             "menor": {"valor": low, "etiquetas": [label(r) for r in valued if r[measure] == low][:3]}}
 
 
+def ranking_of(tree):
+    """{"limite": n, "orden": "descendente" | "ascendente"} when the query is TOP (n) ... ORDER BY."""
+    if tree is None:
+        return None
+    from sqlglot import exp
+    limit, order = tree.args.get("limit"), tree.args.get("order")
+    if limit is None or order is None:
+        return None
+    value = limit.args.get("expression") if isinstance(limit, exp.Limit) else limit.args.get("expression") or limit.this
+    try:
+        n = int(str(value.this if isinstance(value, exp.Paren) else value).strip("() "))
+    except (TypeError, ValueError):
+        return None
+    first = order.expressions[0] if order.expressions else None
+    return {"limite": n, "orden": "descendente" if first is not None and first.args.get("desc") else "ascendente"}
+
+
 def _article(header):
     for prefix, article in (("Total", "el"), ("Número", "el"), ("Promedio", "el"), ("Cantidad", "la")):
         if header.startswith(prefix):
@@ -105,7 +127,7 @@ def truncation_message(max_rows):
             "agrupada, por ejemplo por centro, región o período.")
 
 
-def deterministic_answer(result, max_rows, display=None):
+def deterministic_answer(result, max_rows, display=None, ranking=None):
     display = display or {"columns": result["columns"], "rows": result["rows"]}
     rows, columns = display["rows"], display["columns"]
     if not rows:
@@ -123,6 +145,12 @@ def deterministic_answer(result, max_rows, display=None):
     if len(rows) == 1:
         return "Encontré un registro que cumple los criterios; sus datos se muestran a continuación."
     facts = computed_facts(display)
+    if facts and ranking:
+        side = "más alto" if ranking["orden"] == "descendente" else "más bajo"
+        first = facts["mayor"] if ranking["orden"] == "descendente" else facts["menor"]
+        return (f"Estos son los {len(rows)} resultados con el valor {side} de {facts['medida'][:1].lower() + facts['medida'][1:]}, "
+                f"por {facts['etiqueta'].lower()}. Encabeza la lista {' y '.join(first['etiquetas'])} ({_value(first['valor'])}). "
+                "El detalle está en la tabla.")
     if facts:
         text = f"Encontré {len(rows)} resultados por {facts['etiqueta'].lower()}."
         if facts["mayor"]["valor"] != facts["menor"]["valor"]:
@@ -223,11 +251,15 @@ class ResponseComposer:
         usage["output_tokens"] += meta.get("output_tokens", 0) or 0
         return (getattr(response, "content", "") or "").strip()
 
-    def compose(self, question, sql, result, tree=None, display=None):
+    def compose(self, question, sql, result, tree=None, display=None, interpretation=None):
         """{"answer", "mode", "usage", "grounding"}."""
         display = display or {"columns": result["columns"], "rows": result["rows"]}
+        ranking = ranking_of(tree)
         literal = literal_indicator_answer(sql, result, None, tree) if (tree is not None and result["rows"]) else None
-        fallback = literal or deterministic_answer(result, self.max_rows, display)
+        fallback = literal or deterministic_answer(result, self.max_rows, display, ranking)
+        usable = interpretation if interpretation and interpretation.get("usable") else None
+        if usable and usable["declared"]["supuestos"] and result["rows"] and not result["truncated"] and not literal:
+            fallback += " Supuesto aplicado: " + usable["declared"]["supuestos"][0].rstrip(".") + "."
         if literal and result["truncated"]:
             fallback += "\n\n" + truncation_message(self.max_rows)
         usage = _usage()
@@ -237,7 +269,10 @@ class ResponseComposer:
         facts = computed_facts(display)
         payload = {"pregunta": question, "consulta_ejecutada": sql, "columnas": display["columns"],
                    "filas": display["rows"][:MAX_ROWS_SENT], "filas_totales": result["row_count"],
-                   "filas_enviadas": min(result["row_count"], MAX_ROWS_SENT), "hechos_calculados": facts}
+                   "filas_enviadas": min(result["row_count"], MAX_ROWS_SENT), "hechos_calculados": facts,
+                   "ranking": ranking,
+                   "interpretacion_declarada": {k: usable["declared"][k] for k in ("unidad", "poblacion", "periodo", "supuestos")}
+                   if usable else None}
         messages = [SystemMessage(content=SYSTEM_PROMPT),
                     HumanMessage(content=json.dumps(payload, ensure_ascii=False, default=str))]
         try:
@@ -245,7 +280,8 @@ class ResponseComposer:
         except Exception as exc:                       # provider failure: the result is still valid
             return {"answer": fallback, "mode": "determinista", "usage": usage, "grounding": {"llm_error": type(exc).__name__}}
         facts_rows = [{"v": facts["mayor"]["valor"]}, {"v": facts["menor"]["valor"]}] if facts else []
-        missing = unsupported_numbers(answer, result, question, sql, {"rows": display["rows"] + facts_rows}) if answer else ["<vacío>"]
+        context_text = sql + " " + (json.dumps(payload["interpretacion_declarada"], ensure_ascii=False) if usable else "")
+        missing = unsupported_numbers(answer, result, question, context_text, {"rows": display["rows"] + facts_rows}) if answer else ["<vacío>"]
         problems = style_problems(answer)
         if reproduces_rows(answer, display, facts):
             problems.append("reproduces_result")

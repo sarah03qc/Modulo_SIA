@@ -62,6 +62,22 @@ def show_technical(data):
             st.code(data["sql"], language="sql")
         if data.get("sources"):
             st.markdown("**Fuentes consultadas:** " + ", ".join(f"`{s}`" for s in data["sources"]))
+        interpretation = data.get("interpretation")
+        if interpretation:
+            marks = {"coherente": "✓ coherente con el SQL", "incoherente": "✗ no coincide con el SQL",
+                     "no_verificable": "· no verificable"}
+            declared, checks = interpretation["declared"], interpretation["checks"]
+            lines = ["**Interpretación declarada por el modelo** (no es un hecho verificado):"]
+            for key, label in (("unidad", "Unidad"), ("poblacion", "Población"), ("periodo", "Período"),
+                               ("fuente", "Fuente"), ("filtros", "Filtros"), ("supuestos", "Supuestos")):
+                value = declared.get(key)
+                if value:
+                    text = "; ".join(value) if isinstance(value, list) else value
+                    status = f" — {marks[checks[key]]}" if key in checks else ""
+                    lines.append(f"- {label}: {text}{status}")
+            if checks.get("filtros_no_declarados"):
+                lines.append("- Filtros del SQL no declarados: " + ", ".join(f"`{x}`" for x in checks["filtros_no_declarados"]))
+            st.markdown("\n".join(lines))
         auto = data.get("autocorrection") or {}
         if auto:
             if auto.get("recovered"):
@@ -77,6 +93,8 @@ def show_technical(data):
             st.markdown("**Descripciones de catálogo para:** " + ", ".join(f"`{c}`" for c in labeled))
         if tech.get("code"):
             st.markdown(f"**Código de diagnóstico:** `{tech['code']}`")
+        if tech.get("ambiguity_rule"):
+            st.markdown(f"**Ambigüedad documentada:** `{tech['ambiguity_rule']}` (término: «{tech.get('ambiguity_term')}»)")
         rows = []
         for key, label in COMPONENT_LABELS.items():
             usage = (data.get("usage") or {}).get(key)

@@ -1,0 +1,45 @@
+{
+  "version": "7.2-1",
+  "purpose": "Paso 7.2. Deterministic, context-aware pre-generation check for the documented institutional ambiguities of knowledge/glossary.json (section 'ambiguous'). A rule asks for clarification only when its term appears in the ambiguous construction AND no resolving qualifier of the question already fixes the meaning. Isolated words never trigger a clarification on their own. Regular expressions are applied to the question in lower case without accents.",
+  "rules": [
+    {
+      "id": "persona_activa",
+      "glossary_expressions": ["activo", "vigente", "activa"],
+      "trigger": "\\b(personas?|familias?|ninos?|ninas?|menores|beneficiari[oa]s?|clientes?|establecimientos?|centros?|registros?|hogares?)\\s+(activ[oa]s|vigentes?|inactiv[oa]s|activ[oa])\\b|\\b(activ[oa]s|vigentes|inactiv[oa]s)\\s+(en|de)\\s+(la\\s+)?(red|sidinacc)\\b",
+      "resolvers": ["\\bcasos?\\b", "\\bexpedientes?\\b", "atencion interdisciplinaria", "\\ba\\.?i\\.?\\b", "\\breferencias?\\b", "\\bplan(es)?\\b", "\\bvaloracion(es)?\\b", "valor (literal|registrado)", "indicador", "distribucion"],
+      "clarification": "¿A qué te refieres con «activas»? Puedo contar, por ejemplo, las personas con un caso activo de Atención Interdisciplinaria. En SIDINACC no está confirmado qué significa que una persona, familia o establecimiento esté activo; si lo prefieres, te muestro la distribución de sus indicadores registrados."
+    },
+    {
+      "id": "evaluacion",
+      "glossary_expressions": ["evaluación", "evaluaciones"],
+      "trigger": "\\bevaluacion(es)?\\b|\\bevaluad[oa]s?\\b",
+      "resolvers": ["nutricion", "peso", "talla", "\\bimc\\b", "antropometr", "crecimiento", "sidinacc", "valoracion", "riesgo", "proteccion", "prioridad", "interdisciplinari", "\\ba\\.?i\\.?\\b", "instrumento", "\\bsesion(es)?\\b", "\\bcasos?\\b", "\\bexpedientes?\\b"],
+      "clarification": "¿Te refieres a las evaluaciones nutricionales registradas en SIDINACC o a las valoraciones profesionales de Atención Interdisciplinaria?"
+    },
+    {
+      "id": "tipo_atencion",
+      "glossary_expressions": ["atendidos", "recibieron atención"],
+      "trigger": "\\batendid[oa]s\\b|\\b(recibieron|recibio|reciben|recibe|tuvieron|tuvo)\\s+(alguna\\s+)?atencion\\b",
+      "resolvers": ["individual", "uno a uno", "personalizad", "grupal", "en grupo", "\\btaller", "actividad(es)? (en )?grupo", "actividad(es)? grupal", "cualquier (tipo de )?atencion", "individual o grupal", "ambas", "\\bambos\\b", "todas las atenciones"],
+      "clarification": "¿Te refieres a atención individual, a atención grupal o a cualquiera de las dos?"
+    },
+    {
+      "id": "periodo_actual",
+      "glossary_expressions": [],
+      "temporal_rule": true,
+      "trigger": "\\bperiodo\\s+(actual|vigente|en curso|corriente)\\b",
+      "resolvers": ["\\b(19|20)\\d{2}\\b", "ano calendario", "este ano", "ano en curso"],
+      "clarification": "¿A qué período te refieres: al año calendario en curso o a un período institucional específico de SIDINACC (por ejemplo, el de 2025)?"
+    },
+    {
+      "id": "registro_eliminado",
+      "glossary_expressions": ["eliminados", "dados de baja"],
+      "trigger": "\\beliminad[oa]s\\b|\\bdad[oa]s de baja\\b",
+      "resolvers": ["\\bcasos?\\b", "\\breferencias?\\b", "\\batencion(es)?\\b", "\\bsesion(es)?\\b", "valor (literal|registrado)", "indicador", "distribucion", "bit_eliminado"],
+      "clarification": "En SIDINACC no está confirmado qué significa el indicador de eliminación. ¿Quieres que te muestre la distribución de sus valores registrados (0, 1 y sin dato) en lugar de interpretarlo?"
+    }
+  ],
+  "declared_not_asked": [
+    {"glossary_expressions": ["región del caso"], "reason": "La región de un caso solo se puede nombrar mediante establecimiento → oficina local → región (relaciones aprobadas). No se pide aclaración: la interpretación declarada indica la vía usada. Ver el diagnóstico territorial del Paso 7.2."}
+  ]
+}
