@@ -156,6 +156,20 @@ CORRECTION_INSTRUCTIONS = """Corrección única: tu consulta anterior fue rechaz
   corta no es necesariamente la correcta. Usa todos los pares de las claves compuestas y el COLLATE.
 - Si no es posible corregir sin cambiar el significado, usa el campo error."""
 
+# Paso 7.2.1: the single correction call may also fix the *shape* of a valid query (ranking,
+# distribution, personal identifiers); then projected columns and aggregation may change.
+SHAPE_CORRECTION_INSTRUCTIONS = """Corrección única de forma: tu consulta anterior es válida, pero no tiene la forma que pide
+la pregunta (datos abajo: forma esperada y obtenida).
+- Conserva la población, los filtros pedidos, el período, las relaciones y la unidad de conteo.
+- Puedes cambiar las columnas proyectadas, la agregación (GROUP BY y conteo de la unidad), ORDER BY y TOP
+  para cumplir la forma esperada. No añadas filtros ni restricciones.
+- No proyectes identificadores personales si la pregunta no pidió el detalle individual.
+- Si no es posible sin cambiar el significado, usa el campo error."""
+SHAPE_CODES = ("RANKING_SHAPE", "DISTRIBUTION_SHAPE", "PERSONAL_IDENTIFIER")
+EXPECTED_SHAPE_LINE = ("- Además, la consulta corregida debe tener la forma indicada en diagnostico.details.forma_esperada "
+                       "(puedes ajustar columnas proyectadas, agregación, ORDER BY y TOP para ello).")
+
+
 @tool
 def entregar_sql(sql: str = "", error: str = "") -> str:
     """Entrega el resultado final del Generador. Llena EXACTAMENTE uno de
@@ -175,6 +189,7 @@ def _clean_sql(text: str) -> str:
 
 class SQLQueryGeneratorAgent:
     prompt_version = PROMPT_VERSION          # class default: historical evaluations stay on 5.4.1
+    catalog_values = False                   # Paso 7.2.1: verified catalog values (prompt 7.2 only)
 
     def __init__(self, provider="groq", model_name="openai/gpt-oss-120b", prompt_version=PROMPT_VERSION):
         if prompt_version not in PROMPT_VERSIONS:
@@ -255,6 +270,10 @@ con lo mostrado."""
         if self.prompt_version == PROMPT_VERSION_7_2:
             base = base.replace("\nReglas de negocio:\n", "\n" + GENERATION_RULES_7_2 + "\nReglas de negocio:\n")
         system = base + rules
+        if self.prompt_version == PROMPT_VERSION_7_2 and self.catalog_values:
+            from src import catalog_values
+            if catalog_values.available():
+                system += "\n" + catalog_values.render()
         if knowledge:
             from src.semantic_knowledge import render, select
             system += ("\nConocimiento complementario (glosario institucional y granularidad, JSON):\n"
@@ -268,7 +287,9 @@ con lo mostrado."""
         from src.multibase_context import PAYLOAD_VERSION
         from src.semantic_knowledge import load
         from src.semantic_overlay import version as overlay_version
-        return {"prompt_version": self.prompt_version, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
+        from src import catalog_values
+        values = catalog_values.version() if (self.prompt_version == PROMPT_VERSION_7_2 and self.catalog_values) else None
+        return {"prompt_version": self.prompt_version, "catalog_values": values, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
                 "semantic_overlay": overlay_version()}
 
     def generate_from_context(self, question, context):
@@ -283,7 +304,14 @@ con lo mostrado."""
         block = {"sql_rechazado": rejected_sql,
                  "diagnostico": {k: diagnostic.get(k) for k in ("code", "message", "details")},
                  "rutas_autorizadas_pertinentes": routes}
-        text = (messages[1].content + "\n\n" + CORRECTION_INSTRUCTIONS + "\n"
+        details = diagnostic.get("details") or {}
+        if diagnostic.get("code") in SHAPE_CODES:
+            instructions = SHAPE_CORRECTION_INSTRUCTIONS
+        elif "forma_esperada" in details:
+            instructions = CORRECTION_INSTRUCTIONS + "\n" + EXPECTED_SHAPE_LINE
+        else:
+            instructions = CORRECTION_INSTRUCTIONS
+        text = (messages[1].content + "\n\n" + instructions + "\n"
                 + json.dumps(block, ensure_ascii=False, default=str, separators=(",", ":")))
         return [messages[0], HumanMessage(content=text)]
 

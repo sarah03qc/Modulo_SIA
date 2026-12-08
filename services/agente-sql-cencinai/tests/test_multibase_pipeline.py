@@ -257,7 +257,7 @@ def test_contract_rules():
     response = ChatResponse("aclaracion", "Precisa la pregunta.")
     assert response.user_view() == {"status": "aclaracion", "message": "Precisa la pregunta."}
     data = response.to_dict()
-    assert data["contract_version"] == "6.2" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
+    assert data["contract_version"] == "6.3" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
 
 
 # ---- start-up ----------------------------------------------------------------------------------------
@@ -283,7 +283,7 @@ def test_from_config_verifies_once_without_explorer_or_embeddings():
     assert data["status"] == "exito" and data["bad"] == []
     info = data["info"]
     assert info["architecture"] == "A" and info["strategy"] == "full_schema" and info["entities"] == 55
-    assert info["relationships"] == 96 and info["versions"]["prompt_version"] == "5.4.1"
+    assert info["relationships"] == 100 and info["versions"]["prompt_version"] == "5.4.1"
     assert "base_url" not in info["inference"] and "api_key_env" not in info["inference"]
 
 

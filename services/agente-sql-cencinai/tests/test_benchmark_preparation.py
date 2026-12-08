@@ -87,8 +87,8 @@ INVALID = {
     "derived table not joined": (
         f"SELECT COUNT(*) AS n FROM (SELECT c.caso_id FROM {S}caso_ai AS c) AS x, {D}CAF_CAT_REGION AS r", "cartesianos"),
     "CTE joined through an unapproved relation": (
-        f"WITH a AS (SELECT c.region_id FROM {S}caso_ai AS c) SELECT COUNT(*) AS n FROM a JOIN {D}CAF_CAT_REGION AS r "
-        f"ON r.CAT_idRegion = a.region_id", "relación aprobada"),
+        f"WITH a AS (SELECT c.destino_region_id FROM {S}caso_cierre AS c) SELECT COUNT(*) AS n FROM a JOIN {D}CAF_CAT_REGION AS r "
+        f"ON r.CAT_idRegion = a.destino_region_id", "relación aprobada"),          # Paso 7.2.1: caso_ai.region_id approved
     "CTE without COLLATE": (
         f"WITH a AS (SELECT c.per_id_persona FROM {S}caso_ai AS c) SELECT COUNT(*) AS n FROM a AS x "
         f"JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona = x.per_id_persona", "COLLATE"),
@@ -150,7 +150,7 @@ def test_prompt_5_3_1_rules():
 def test_compact_payload_keeps_every_column_relation_collate_and_composite(full):
     from src.multibase_context import compact_payload, compact_payload_v2, serialize
     payload = compact_payload_v2(full)
-    assert sum(len(e["columns"]) for e in payload["entities"]) == 419 and len(payload["relationships"]) == 96
+    assert sum(len(e["columns"]) for e in payload["entities"]) == 419 and len(payload["relationships"]) == 100   # 96 + 4 territorial (Paso 7.2.1)
     joins = [r["join"] for r in payload["relationships"]]
     assert sum(COL in j for j in joins) == 2 and any(j.count(" AND ") == 3 for j in joins)
     assert len(serialize(payload)) < 0.7 * len(serialize(compact_payload(full)))
@@ -184,7 +184,7 @@ def test_metadata_versions_prompt_payload_and_knowledge():
 def test_provider_a_is_the_complete_schema(graph):
     from src.context_providers import FullSchemaProvider
     result = FullSchemaProvider(graph).run("¿Cuántos casos hay?")
-    assert result.status == "ready" and len(result.context.entities) == 55 and len(result.context.relationships) == 96
+    assert result.status == "ready" and len(result.context.entities) == 55 and len(result.context.relationships) == 100
     assert result.retrieval["llm_calls"] == 0
 
 

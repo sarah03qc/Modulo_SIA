@@ -273,14 +273,12 @@ def logical_relationships(raw):
         evidence=[DIAGNOSIS, "scripts/diagnose_stage1.py: casos_establecimiento"],
         note="Vínculo entre establecimiento del caso y catálogo de establecimientos; no sustituye el snapshot territorial del expediente.",
     ))
-    for column, target, target_col, probe in (
-        ("oficina_local_id", "CAF_CAT_OFICINA_LOCAL", "CAT_idOficinaLocal", "casos_oficina_candidata"),
-        ("region_id", "CAF_CAT_REGION", "CAT_idRegion", "casos_region_candidata"),
-    ):
-        result.append(_relation(
-            raw, case, column, PREFIX + "dbo." + target, target_col,
-            kind="inferred", status="pending_review", cardinality="many_to_one_candidate",
-            evidence=[DIAGNOSIS, "scripts/diagnose_stage1.py: " + probe],
-            note="NEEDS_VALIDATION: coincidencia empírica sin confirmación semántica institucional. Deshabilitada.",
-        ))
+    # Paso 7.2.1: the former candidates caso_ai.oficina_local_id / region_id (pending_review) and the
+    # same snapshot columns of ref_referencia are approved as verified_logical: territorial scope
+    # registered at referral time (src/territorial_relations.py; evidence in docs/PASO-7.2-*).
+    from src.territorial_relations import APPROVED, relation as territorial
+    for table, column in APPROVED:
+        source = territorial(table, column)
+        _columns(raw[source["from_table"]])[column]          # unknown endpoints are hard errors
+        result.append(source)
     return result

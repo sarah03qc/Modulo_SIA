@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import uuid
 
-CONTRACT_VERSION = "6.2"
+CONTRACT_VERSION = "6.3"
 STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad")
 COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "presentacion", "respuesta")
 
@@ -74,6 +74,9 @@ class ChatResponse:
     # 6.2 (Paso 7.2): interpretation declared by the generator and its deterministic checks
     # ({declared, checks, contradicted, usable, verified}); a claim of the model, not a fact.
     interpretation: dict | None = None
+    # 6.3 (Paso 7.2.1): visible notes kept apart from the verified result:
+    # [{"kind": "interpretacion" | "supuesto" | "advertencia", "text"}]
+    notes: list = field(default_factory=list)
     technical: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)         # component -> ComponentUsage
     total_seconds: float = 0.0

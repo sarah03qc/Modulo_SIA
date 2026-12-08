@@ -144,12 +144,13 @@ VERIFIED = {
     single_pair(SIA + "vinculo_persona", SID + "CAF_PERSONA", "per_id_persona", "PER_idPersona"),
     single_pair(SIA + "caso_ai", SID + "RCS_ESTABLECIMIENTO", "establecimiento_id",
                 "EST_idEstablecimiento"),
-}
-PENDING = {
-    single_pair(SIA + "caso_ai", SID + "CAF_CAT_OFICINA_LOCAL", "oficina_local_id",
-                "CAT_idOficinaLocal"),
+    # Paso 7.2.1: former candidates approved, plus the same snapshot columns of ref_referencia
+    single_pair(SIA + "caso_ai", SID + "CAF_CAT_OFICINA_LOCAL", "oficina_local_id", "CAT_idOficinaLocal"),
     single_pair(SIA + "caso_ai", SID + "CAF_CAT_REGION", "region_id", "CAT_idRegion"),
+    single_pair(SIA + "ref_referencia", SID + "CAF_CAT_OFICINA_LOCAL", "oficina_local_id", "CAT_idOficinaLocal"),
+    single_pair(SIA + "ref_referencia", SID + "CAF_CAT_REGION", "region_id", "CAT_idRegion"),
 }
+PENDING = set()
 
 
 def test_all_logical_relationship_endpoints_and_columns_exist(raw, logical):

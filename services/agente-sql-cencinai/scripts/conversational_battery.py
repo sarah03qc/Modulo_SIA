@@ -222,7 +222,7 @@ def compare_ranking(reference, table, spec):
     measures = [c for c in gcols if all(_numeric(r.get(c)) for r in table["rows"])]
     for gm in measures:
         values = [E._norm(r[gm]) for r in table["rows"]]
-        n = spec["n"] or len(rrows)
+        n = min(spec["n"] or len(rrows), len(rrows))     # Paso 7.2.1 fix: fewer elements than requested
         if len(values) != n or sorted(values) != sorted(ordered[:n]):
             continue
         for gl in [c for c in gcols if c != gm]:

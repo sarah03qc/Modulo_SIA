@@ -109,11 +109,11 @@ def test_physical_relationships_preserve_each_constraint_and_pairs(catalog, grap
 def test_only_verified_and_historically_approved_logical_links_are_in_graph(logical, graph):
     included = [r for r in logical if r["enabled"]]
     actual = [r for r in relationships(graph) if not r["is_declared_fk"]]
-    assert len(actual) == len(included) == 7
+    assert len(actual) == len(included) == 11          # 7 + 4 territorial relations (Paso 7.2.1)
     assert all(r in actual for r in included)
     assert all(r["status"] != "pending_review" for r in actual)
     verified = [r for r in actual if r["kind"] == "verified_logical"]
-    assert len(verified) == 3
+    assert len(verified) == 7
     assert all(r["from_table"].startswith(SIA) and r["to_table"].startswith(SID) for r in verified)
     assert sum(r["to_table"] == SID + "CAF_PERSONA" for r in verified) == 2
     for r in verified:
@@ -121,8 +121,12 @@ def test_only_verified_and_historically_approved_logical_links_are_in_graph(logi
         if r["to_table"] == SID + "CAF_PERSONA":
             assert r["collation"]["name"] == "Latin1_General_100_CI_AS"
             assert "PER_idPersona COLLATE Latin1_General_100_CI_AS" in r["join_condition"]
-        else:
-            assert r["to_table"] == SID + "RCS_ESTABLECIMIENTO"
+        elif r["to_table"] == SID + "RCS_ESTABLECIMIENTO":
+            assert r["from_table"] == SIA + "caso_ai"
+        else:                                     # Paso 7.2.1: registered territorial scope
+            assert r["to_table"] in (SID + "CAF_CAT_OFICINA_LOCAL", SID + "CAF_CAT_REGION")
+            assert r["from_table"] in (SIA + "caso_ai", SIA + "ref_referencia")
+            assert r["approval"]["meaning"] == "ambito_registrado_al_referir" and r["collation"] is None
     for r in logical:
         if not r["enabled"]:
             assert r not in actual
@@ -238,9 +242,9 @@ def test_in_memory_graph_construction_before_indexing(catalog, logical):
 
     built = build_multibase_graph(catalog, logical)
     assert len(built) == 55
-    assert built.number_of_edges() == 89
+    assert built.number_of_edges() == 93                # + 4 territorial edges (Paso 7.2.1)
     assert Counter(r["kind"] for r in relationships(built)) == {
-        "declared_fk": 89, "inferred": 4, "verified_logical": 3,
+        "declared_fk": 89, "inferred": 4, "verified_logical": 7,
     }
     assert set(built) == set(eligible(catalog))
 
@@ -269,7 +273,12 @@ def test_graph_builder_rejects_malformed_inputs(catalog, logical, failure):
                   if catalog[r["to_table"]]["recovery_active"] and len(r["columns"]) > 1)
         fk["columns"].reverse()
     elif failure == "pending_enabled":
-        next(r for r in logical if not r["enabled"])["enabled"] = True
+        # Paso 7.2.1 left no pending candidate in the inputs: add one marked enabled
+        candidate = deepcopy(next(r for r in logical if r["kind"] == "verified_logical"))
+        candidate.update(status="pending_review", enabled=True, kind="inferred")
+        candidate["column_pairs"] = [{"from_column": "destino_region_id", "to_column": "CAT_idRegion", "ordinal": 1}]
+        candidate.update(from_table=SIA + "caso_cierre", to_table=SID + "CAF_CAT_REGION")
+        logical.append(candidate)
     else:
         next(r for r in logical if r["enabled"])["is_declared_fk"] = True
     with pytest.raises(ValueError):

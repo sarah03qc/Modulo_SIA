@@ -1,0 +1,705 @@
+{
+ "version": "7.2.1-1",
+ "extracted": "2026-12-07 17:59",
+ "source": "Consultas fijas de solo lectura validadas por el validador multibase (scripts/build_catalog_values.py)",
+ "cat_item": {
+  "key": [
+   "cat_item_id",
+   "codigo_catalogo"
+  ],
+  "catalogs": {
+   "DISCIPLINA": {
+    "items": [
+     {
+      "id": 39,
+      "codigo": "NUTRICION",
+      "etiqueta": "Nutrición",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 40,
+      "codigo": "PSICOLOGIA",
+      "etiqueta": "Psicología",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 41,
+      "codigo": "EDUCACION_PREESCOLAR",
+      "etiqueta": "Educación Preescolar",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 42,
+      "codigo": "TERAPIA_LENGUAJE",
+      "etiqueta": "Terapia de Lenguaje",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 43,
+      "codigo": "TERAPIA_FISICA",
+      "etiqueta": "Terapia Física",
+      "activo": true,
+      "orden": 5
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ate_grupal_disciplina",
+      "item_column": "disciplina_item_id",
+      "catalog_column": "disciplina_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.ate_individual",
+      "item_column": "disciplina_item_id",
+      "catalog_column": "disciplina_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.caso_plan_disciplina",
+      "item_column": "disciplina_item_id",
+      "catalog_column": "disciplina_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.ses_disciplina",
+      "item_column": "disciplina_item_id",
+      "catalog_column": "disciplina_catalogo"
+     }
+    ]
+   },
+   "ESTADO_COORDINACION": {
+    "items": [
+     {
+      "id": 44,
+      "codigo": "PREPARADA",
+      "etiqueta": "Preparada",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 45,
+      "codigo": "ENVIADA",
+      "etiqueta": "Enviada",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 46,
+      "codigo": "RECIBIDA",
+      "etiqueta": "Recibida",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 47,
+      "codigo": "EN_SEGUIMIENTO",
+      "etiqueta": "En seguimiento",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 48,
+      "codigo": "CERRADA",
+      "etiqueta": "Cerrada",
+      "activo": true,
+      "orden": 5
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.doc_coordinacion",
+      "item_column": "estado_item_id",
+      "catalog_column": "estado_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.doc_coordinacion_evento",
+      "item_column": "estado_item_id",
+      "catalog_column": "estado_catalogo"
+     }
+    ]
+   },
+   "ESTRATEGIA": {
+    "items": [
+     {
+      "id": 49,
+      "codigo": "ATENCION_INDIVIDUALIZADA",
+      "etiqueta": "Atención individualizada",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 50,
+      "codigo": "CONSEJERIA",
+      "etiqueta": "Consejería",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 51,
+      "codigo": "VISITA_DOMICILIAR",
+      "etiqueta": "Visita domiciliar",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 52,
+      "codigo": "ATENCION_EN_CONTEXTO",
+      "etiqueta": "Atención en contexto",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 53,
+      "codigo": "ATENCION_GRUPAL",
+      "etiqueta": "Atención grupal",
+      "activo": true,
+      "orden": 5
+     },
+     {
+      "id": 54,
+      "codigo": "ACTIVIDAD_EDUCATIVA",
+      "etiqueta": "Actividad educativa",
+      "activo": true,
+      "orden": 6
+     },
+     {
+      "id": 55,
+      "codigo": "ACTIVIDAD_COMUNITARIA",
+      "etiqueta": "Actividad comunitaria",
+      "activo": true,
+      "orden": 7
+     },
+     {
+      "id": 56,
+      "codigo": "SESION_APOYO",
+      "etiqueta": "Sesión de Apoyo",
+      "activo": true,
+      "orden": 8
+     },
+     {
+      "id": 57,
+      "codigo": "REFERENCIA_INTERINSTITUCIONAL",
+      "etiqueta": "Referencia interinstitucional",
+      "activo": true,
+      "orden": 9
+     },
+     {
+      "id": 58,
+      "codigo": "OTRA",
+      "etiqueta": "Otra",
+      "activo": true,
+      "orden": 10
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ate_individual",
+      "item_column": "estrategia_item_id",
+      "catalog_column": "estrategia_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.caso_plan_estrategia",
+      "item_column": "estrategia_item_id",
+      "catalog_column": "estrategia_catalogo"
+     }
+    ]
+   },
+   "FRECUENCIA": {
+    "items": [
+     {
+      "id": 15,
+      "codigo": "TRIMESTRAL",
+      "etiqueta": "Trimestral",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 16,
+      "codigo": "SEMESTRAL",
+      "etiqueta": "Semestral",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 17,
+      "codigo": "SEGUN_NECESIDAD",
+      "etiqueta": "Según necesidad",
+      "activo": true,
+      "orden": 3
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.caso_plan",
+      "item_column": "frecuencia_item_id",
+      "catalog_column": "frecuencia_catalogo"
+     }
+    ]
+   },
+   "INSTITUCION_COORDINACION": {
+    "items": [
+     {
+      "id": 59,
+      "codigo": "CCSS",
+      "etiqueta": "CCSS",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 60,
+      "codigo": "MEP",
+      "etiqueta": "MEP",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 61,
+      "codigo": "PANI",
+      "etiqueta": "PANI",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 62,
+      "codigo": "INAMU",
+      "etiqueta": "INAMU",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 63,
+      "codigo": "INA",
+      "etiqueta": "INA",
+      "activo": true,
+      "orden": 5
+     },
+     {
+      "id": 64,
+      "codigo": "IAFA",
+      "etiqueta": "IAFA",
+      "activo": true,
+      "orden": 6
+     },
+     {
+      "id": 65,
+      "codigo": "IMAS",
+      "etiqueta": "IMAS",
+      "activo": true,
+      "orden": 7
+     },
+     {
+      "id": 66,
+      "codigo": "MTSS",
+      "etiqueta": "MTSS",
+      "activo": true,
+      "orden": 8
+     },
+     {
+      "id": 67,
+      "codigo": "OAPVD",
+      "etiqueta": "OAPVD",
+      "activo": true,
+      "orden": 9
+     },
+     {
+      "id": 68,
+      "codigo": "OTRA",
+      "etiqueta": "Otra",
+      "activo": true,
+      "orden": 10
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.doc_coordinacion",
+      "item_column": "institucion_item_id",
+      "catalog_column": "institucion_catalogo"
+     }
+    ]
+   },
+   "MODALIDAD_COORDINACION": {
+    "items": [
+     {
+      "id": 69,
+      "codigo": "LLAMADA",
+      "etiqueta": "Llamada telefónica",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 70,
+      "codigo": "CORREO",
+      "etiqueta": "Correo electrónico",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 71,
+      "codigo": "REUNION",
+      "etiqueta": "Reunión",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 72,
+      "codigo": "GESTION_SEGUIMIENTO",
+      "etiqueta": "Gestión de seguimiento",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 73,
+      "codigo": "INTERCAMBIO_FORMAL",
+      "etiqueta": "Intercambio documental formal",
+      "activo": true,
+      "orden": 5
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.doc_coordinacion",
+      "item_column": "modalidad_item_id",
+      "catalog_column": "modalidad_catalogo"
+     }
+    ]
+   },
+   "MOTIVO_CIERRE": {
+    "items": [
+     {
+      "id": 12,
+      "codigo": "CIERRE_SATISFACTORIO",
+      "etiqueta": "Cierre satisfactorio",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 13,
+      "codigo": "TRASLADO",
+      "etiqueta": "Traslado",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 14,
+      "codigo": "OTRO",
+      "etiqueta": "Otro",
+      "activo": true,
+      "orden": 3
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.caso_cierre",
+      "item_column": "motivo_item_id",
+      "catalog_column": "motivo_catalogo"
+     },
+     {
+      "table": "SIA_CENCINAI.dbo.caso_estado_historial",
+      "item_column": "motivo_item_id",
+      "catalog_column": "motivo_catalogo"
+     }
+    ]
+   },
+   "MOTIVO_REFERENCIA": {
+    "items": [
+     {
+      "id": 7,
+      "codigo": "CONDICION_MALNUTRICION",
+      "etiqueta": "Condición de malnutrición",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 8,
+      "codigo": "MALNUTRICION_NECESIDADES_ESPECIALES",
+      "etiqueta": "Malnutrición con necesidades especiales",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 9,
+      "codigo": "EDIN_II_RIESGO_RETRASO_ROJO",
+      "etiqueta": "EDIN II: riesgo de retraso (rojo)",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 10,
+      "codigo": "EVADE_RIESGO_REZAGO_0_1",
+      "etiqueta": "EVADE: riesgo de rezago (0,1 sin logro de edad anterior)",
+      "activo": true,
+      "orden": 4
+     },
+     {
+      "id": 27,
+      "codigo": "ALTERACION_VISUAL",
+      "etiqueta": "Alteración visual",
+      "activo": true,
+      "orden": 5
+     },
+     {
+      "id": 28,
+      "codigo": "ALTERACION_AUDITIVA",
+      "etiqueta": "Alteración auditiva",
+      "activo": true,
+      "orden": 6
+     },
+     {
+      "id": 29,
+      "codigo": "ALTERACION_DEL_LENGUAJE",
+      "etiqueta": "Alteración del lenguaje",
+      "activo": true,
+      "orden": 7
+     },
+     {
+      "id": 30,
+      "codigo": "ALTERACION_MOTORA",
+      "etiqueta": "Alteración motora",
+      "activo": true,
+      "orden": 8
+     },
+     {
+      "id": 31,
+      "codigo": "ALTERACION_SALUD_ORAL",
+      "etiqueta": "Alteración de salud oral",
+      "activo": true,
+      "orden": 9
+     },
+     {
+      "id": 32,
+      "codigo": "ALERGIA_ALIMENTARIA",
+      "etiqueta": "Alergia alimentaria",
+      "activo": true,
+      "orden": 10
+     },
+     {
+      "id": 33,
+      "codigo": "ENFERMEDAD_CRONICA",
+      "etiqueta": "Enfermedad crónica",
+      "activo": true,
+      "orden": 11
+     },
+     {
+      "id": 34,
+      "codigo": "LACTANCIA_MATERNA_ALIMENTACION_COMPLEMENTARIA",
+      "etiqueta": "Lactancia materna / alimentación complementaria",
+      "activo": true,
+      "orden": 12
+     },
+     {
+      "id": 35,
+      "codigo": "TRASTORNO_ESPECIFICO_APRENDIZAJE",
+      "etiqueta": "Trastorno específico del aprendizaje",
+      "activo": true,
+      "orden": 13
+     },
+     {
+      "id": 36,
+      "codigo": "SOSPECHA_O_DIAGNOSTICO_TRASTORNO_NEURODESARROLLO",
+      "etiqueta": "Sospecha o diagnóstico de trastorno del neurodesarrollo",
+      "activo": true,
+      "orden": 14
+     },
+     {
+      "id": 37,
+      "codigo": "ALTERACIONES_EMOCIONALES",
+      "etiqueta": "Alteraciones emocionales",
+      "activo": true,
+      "orden": 15
+     },
+     {
+      "id": 38,
+      "codigo": "ALTERACIONES_CONDUCTUALES",
+      "etiqueta": "Alteraciones conductuales",
+      "activo": true,
+      "orden": 16
+     },
+     {
+      "id": 11,
+      "codigo": "OTRA_CONDICION_SALUD",
+      "etiqueta": "Otra condición de salud",
+      "activo": true,
+      "orden": 17
+     },
+     {
+      "id": 24,
+      "codigo": "FACTOR_RIESGO_INDIVIDUAL",
+      "etiqueta": "Factor de riesgo individual",
+      "activo": true,
+      "orden": 18
+     },
+     {
+      "id": 25,
+      "codigo": "FACTOR_RIESGO_HOGAR_FAMILIAR",
+      "etiqueta": "Factor de riesgo hogar-familiar",
+      "activo": true,
+      "orden": 19
+     },
+     {
+      "id": 26,
+      "codigo": "FACTOR_RIESGO_COMUNITARIO",
+      "etiqueta": "Factor de riesgo comunitario",
+      "activo": true,
+      "orden": 20
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ref_motivo",
+      "item_column": "cat_item_id",
+      "catalog_column": "motivo_catalogo"
+     }
+    ]
+   },
+   "ORIGEN_REFERENCIA": {
+    "items": [
+     {
+      "id": 3,
+      "codigo": "VIGILANCIA_TAMIZAJE",
+      "etiqueta": "Vigilancia / tamizaje",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 4,
+      "codigo": "OBSERVACION",
+      "etiqueta": "Observación",
+      "activo": true,
+      "orden": 2
+     },
+     {
+      "id": 5,
+      "codigo": "INFORMACION_FAMILIA_U_OTROS",
+      "etiqueta": "Información aportada por la familia u otros",
+      "activo": true,
+      "orden": 3
+     },
+     {
+      "id": 6,
+      "codigo": "REFERENCIA_EXTERNA",
+      "etiqueta": "Referencia externa",
+      "activo": true,
+      "orden": 4
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ref_referencia",
+      "item_column": "origen_item_id",
+      "catalog_column": "origen_catalogo"
+     }
+    ]
+   },
+   "TIPO_ACTIVIDAD_PROGRAMADA": {
+    "items": [
+     {
+      "id": 18,
+      "codigo": "SESION_INTERDISCIPLINARIA",
+      "etiqueta": "Sesión interdisciplinaria",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 19,
+      "codigo": "VISITA_ESTABLECIMIENTO_AI",
+      "etiqueta": "Visita a establecimiento de A.I.",
+      "activo": true,
+      "orden": 2
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.prog_actividad",
+      "item_column": "tipo_item_id",
+      "catalog_column": "tipo_catalogo"
+     }
+    ]
+   },
+   "TIPO_DOCUMENTO": {
+    "items": [
+     {
+      "id": 74,
+      "codigo": "DOCUMENTO_ASOCIADO",
+      "etiqueta": "Documento asociado",
+      "activo": true,
+      "orden": 1
+     }
+    ],
+    "used_by": []
+   },
+   "VIA_ATENCION": {
+    "items": [
+     {
+      "id": 1,
+      "codigo": "URGENCIA",
+      "etiqueta": "Urgencia",
+      "activo": true,
+      "orden": 1
+     },
+     {
+      "id": 2,
+      "codigo": "NO_INMEDIATA",
+      "etiqueta": "No inmediata",
+      "activo": true,
+      "orden": 2
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ref_referencia",
+      "item_column": "via_item_id",
+      "catalog_column": "via_catalogo"
+     }
+    ]
+   }
+  },
+  "skipped": {}
+ },
+ "tables": {
+  "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO": {
+   "key": "CAT_idSexo",
+   "label": "SNB_descripcion",
+   "items": [
+    {
+     "key": "1",
+     "label": "Hombre"
+    },
+    {
+     "key": "2",
+     "label": "Mujer"
+    },
+    {
+     "key": "3",
+     "label": "Intersex"
+    }
+   ]
+  },
+  "SIDINACC_LOCAL.dbo.CAF_CAT_TIPO_CLIENTE": {
+   "key": "CAT_idTipoCliente",
+   "label": "SNB_descripcion",
+   "items": [
+    {
+     "key": "1",
+     "label": "Niño menor 13 años"
+    },
+    {
+     "key": "2",
+     "label": "Gestante / Lactante"
+    }
+   ]
+  },
+  "SIDINACC_LOCAL.dbo.RCS_PERIODO": {
+   "key": "RCS_idPeriodo",
+   "label": "RCS_descripcion",
+   "items": []
+  }
+ },
+ "excluded": [
+  "registros personales",
+  "catálogos territoriales (región, oficina local, establecimiento)",
+  "CAF_SERVICIO (valores de demostración)",
+  "valores marcados como sintéticos de demostración"
+ ]
+}

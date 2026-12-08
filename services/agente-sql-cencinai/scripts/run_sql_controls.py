@@ -67,11 +67,13 @@ JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = o.CAT_idRegion"""},
 CONSISTENCY = [("CTRL-MB-PERSONA", "casos", "CTRL-MB-PERSONA-TOTAL"),
                ("CTRL-MB-REGION", "casos", "CTRL-MB-REGION-TOTAL")]
 
-_MB = [S + "caso_ai", D + "CAF_PERSONA", D + "CAF_CAT_REGION", S + "ate_individual", S + "cat_item"]
+_MB = [S + "caso_ai", D + "CAF_PERSONA", D + "CAF_CAT_REGION", S + "ate_individual", S + "cat_item",
+       S + "caso_cierre"]        # Paso 7.2.1: caso_cierre for the still-unapproved territorial control
 NEGATIVES = [
     ("missing COLLATE", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona = c.per_id_persona", "COLLATE"),
     ("partial composite key", _MB, f"SELECT COUNT(*) AS n FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
-    ("unapproved territorial relation", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.region_id", "relación aprobada"),
+    # Paso 7.2.1: caso_ai.region_id was approved; the control keeps testing a still-unapproved territorial column.
+    ("unapproved territorial relation", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_cierre AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.destino_region_id", "relación aprobada"),
     ("cartesian product", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c, {D}CAF_PERSONA AS p", "cartesianos"),
     ("unknown column", _MB, f"SELECT c.no_existe FROM {S}caso_ai AS c", "no existe"),
     ("table outside context", _MB, f"SELECT COUNT(*) AS n FROM {S}doc_documento AS d", "fuera del contexto"),

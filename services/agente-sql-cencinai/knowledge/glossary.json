@@ -1,5 +1,5 @@
 {
- "version": "5.4.1-1",
+ "version": "7.2.1-1",
  "description": "Glosario institucional SIA-CENCINAI: conceptos del dominio y expresiones naturales equivalentes. Conocimiento complementario reutilizable (generador ahora; recuperador en el futuro). Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
  "usage_rules": [
   "Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
@@ -483,6 +483,18 @@
    "identifiers": [
     "oficina_local_id",
     "CAT_idOficinaLocal"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "oficina local del caso",
+      "oficina local de los casos",
+      "oficina local de la referencia",
+      "oficina local de las referencias"
+     ],
+     "reading": "ámbito territorial registrado al referir: caso_ai.oficina_local_id o ref_referencia.oficina_local_id (oficina_local_id → CAF_CAT_OFICINA_LOCAL, Paso 7.2.1)",
+     "caution": "No es necesariamente la ubicación actual; esa se obtiene por establecimiento → oficina local → región."
+    }
    ]
   },
   {
@@ -499,6 +511,18 @@
    "identifiers": [
     "region_id",
     "CAT_idRegion"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "región del caso",
+      "región de los casos",
+      "región de la referencia",
+      "región de las referencias"
+     ],
+     "reading": "ámbito territorial registrado al referir: caso_ai.region_id o ref_referencia.region_id (region_id → CAF_CAT_REGION, Paso 7.2.1)",
+     "caution": "No es necesariamente la ubicación actual; esa se obtiene por establecimiento → oficina local → región."
+    }
    ]
   },
   {
@@ -557,7 +581,7 @@
     "región del caso"
    ],
    "applies_to": "casos SIA",
-   "reason": "caso_ai.region_id no tiene relación aprobada; la región institucional se obtiene por establecimiento → oficina local → región. Si la pregunta no indica la vía, aclarar."
+   "reason": "caso_ai.region_id y ref_referencia.region_id (y oficina_local_id) son el ámbito territorial registrado al referir, con relación verified_logical a CAF_CAT_REGION / CAF_CAT_OFICINA_LOCAL (Paso 7.2.1). La ubicación actual se obtiene por establecimiento → oficina local → región. Usar el ámbito registrado salvo que la pregunta pida la ubicación actual o del establecimiento."
   },
   {
    "expressions": [

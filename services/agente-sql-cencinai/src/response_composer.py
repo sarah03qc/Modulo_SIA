@@ -21,7 +21,7 @@ import time
 
 from src.agent_ejecutor import literal_indicator_answer
 
-RESPONSE_PROMPT_VERSION = "7.2"
+RESPONSE_PROMPT_VERSION = "7.2.1"
 NUMBER = re.compile(r"(?<![\w.])-?\d+(?:[.,  ]\d{3})*(?:[.,]\d+)?%?")
 LIST_MARKER = re.compile(r"^\s*(\d+)[.)]\s", re.M)
 BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s", re.M)
@@ -48,10 +48,8 @@ Reglas:
 - Las filas recibidas pueden ser solo una parte del resultado; los hechos_calculados consideran todas
   las filas. No hables de "muestra" ni de filas enviadas.
 - Si hay ranking, indica su alcance (por ejemplo, "Estos son los 10 centros con más casos activos").
-- interpretacion_declarada es la lectura que aplicó la consulta, declarada por el sistema y no
-  verificada como hecho. Menciónala en una frase breve ("Consideré...") solo si incluye supuestos o si
-  la unidad, la población o el período no son evidentes por la pregunta; si la pregunta ya es
-  explícita, no la repitas ni des explicaciones metodológicas.
+- No menciones supuestos ni la interpretación de la consulta, ni des explicaciones metodológicas:
+  se muestran aparte, separados del resultado.
 - Sin encabezados, tablas ni viñetas."""
 
 CLARIFICATION_PROMPT = """Reformula el mensaje del asistente como una única pregunta de aclaración para el usuario,
@@ -251,28 +249,26 @@ class ResponseComposer:
         usage["output_tokens"] += meta.get("output_tokens", 0) or 0
         return (getattr(response, "content", "") or "").strip()
 
-    def compose(self, question, sql, result, tree=None, display=None, interpretation=None):
-        """{"answer", "mode", "usage", "grounding"}."""
+    def compose(self, question, sql, result, tree=None, display=None, interpretation=None, deterministic=False):
+        """{"answer", "mode", "usage", "grounding"}. deterministic=True (contradicted interpretation)
+        avoids a fluent model text that could convey unjustified certainty (Paso 7.2.1)."""
         display = display or {"columns": result["columns"], "rows": result["rows"]}
         ranking = ranking_of(tree)
         literal = literal_indicator_answer(sql, result, None, tree) if (tree is not None and result["rows"]) else None
         fallback = literal or deterministic_answer(result, self.max_rows, display, ranking)
-        usable = interpretation if interpretation and interpretation.get("usable") else None
-        if usable and usable["declared"]["supuestos"] and result["rows"] and not result["truncated"] and not literal:
-            fallback += " Supuesto aplicado: " + usable["declared"]["supuestos"][0].rstrip(".") + "."
+        # Paso 7.2.1: interpretation and assumptions are not sent to the answer model; they are notes.
         if literal and result["truncated"]:
             fallback += "\n\n" + truncation_message(self.max_rows)
         usage = _usage()
-        if self.llm is None or self.mode == "determinista" or not result["rows"] or result["truncated"] or literal:
+        if (self.llm is None or self.mode == "determinista" or deterministic or not result["rows"] or result["truncated"]
+                or literal):
             return {"answer": fallback, "mode": "determinista", "usage": usage, "grounding": None}
         from langchain_core.messages import HumanMessage, SystemMessage
         facts = computed_facts(display)
         payload = {"pregunta": question, "consulta_ejecutada": sql, "columnas": display["columns"],
                    "filas": display["rows"][:MAX_ROWS_SENT], "filas_totales": result["row_count"],
                    "filas_enviadas": min(result["row_count"], MAX_ROWS_SENT), "hechos_calculados": facts,
-                   "ranking": ranking,
-                   "interpretacion_declarada": {k: usable["declared"][k] for k in ("unidad", "poblacion", "periodo", "supuestos")}
-                   if usable else None}
+                   "ranking": ranking}
         messages = [SystemMessage(content=SYSTEM_PROMPT),
                     HumanMessage(content=json.dumps(payload, ensure_ascii=False, default=str))]
         try:
@@ -280,7 +276,7 @@ class ResponseComposer:
         except Exception as exc:                       # provider failure: the result is still valid
             return {"answer": fallback, "mode": "determinista", "usage": usage, "grounding": {"llm_error": type(exc).__name__}}
         facts_rows = [{"v": facts["mayor"]["valor"]}, {"v": facts["menor"]["valor"]}] if facts else []
-        context_text = sql + " " + (json.dumps(payload["interpretacion_declarada"], ensure_ascii=False) if usable else "")
+        context_text = sql
         missing = unsupported_numbers(answer, result, question, context_text, {"rows": display["rows"] + facts_rows}) if answer else ["<vacío>"]
         problems = style_problems(answer)
         if reproduces_rows(answer, display, facts):

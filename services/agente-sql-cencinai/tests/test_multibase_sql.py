@@ -41,7 +41,7 @@ def ctx(graph, *tables, **kwargs):
 def test_full_schema_context_contains_every_eligible_entity_column_and_relation(graph, full):
     assert len(full.entities) == 55 and full.databases() == ["SIA_CENCINAI", "SIDINACC_LOCAL"]
     assert sum(len(e["columns"]) for e in full.entities.values()) == 419
-    assert len(full.relationships) == 96
+    assert len(full.relationships) == 100          # 96 + 4 territorial relations (Paso 7.2.1)
     assert sum(1 for r in full.relationships if r.get("collation")) == 2
     assert max(len(r["column_pairs"]) for r in full.relationships) == 4
 
@@ -51,10 +51,11 @@ def test_build_context_rejects_unknown_ineligible_or_invented_elements(graph):
     for tables in ([S + "no_existe"], ["dbo.caso_ai"], []):
         with pytest.raises(ContextError):
             ctx(graph, *tables)
-    invented = {"from_table": CASE, "to_table": REGION, "constraint_name": None,
-                "column_pairs": [{"from_column": "region_id", "to_column": "CAT_idRegion", "ordinal": 1}]}
+    # Paso 7.2.1: caso_ai.region_id is approved; an invented relation uses a still-unapproved column
+    invented = {"from_table": S + "caso_cierre", "to_table": REGION, "constraint_name": None,
+                "column_pairs": [{"from_column": "destino_region_id", "to_column": "CAT_idRegion", "ordinal": 1}]}
     with pytest.raises(ContextError):
-        ctx(graph, CASE, REGION, relationships=[invented])
+        ctx(graph, S + "caso_cierre", REGION, relationships=[invented])
     with pytest.raises(ContextError):
         ctx(graph, CASE, strategy="otra")
     with pytest.raises(ContextError):
@@ -101,7 +102,7 @@ def test_compact_payload_keeps_columns_composites_collate_and_rules_once(graph, 
     payload = compact_payload(full)
     text = serialize(payload)
     assert sum(len(e["columns"]) for e in payload["entities"]) == 419
-    assert len(payload["relationships"]) == 96
+    assert len(payload["relationships"]) == 100
     joins = [r["join"] for r in payload["relationships"]]
     assert sum(f"COLLATE {COLLATE}" in j for j in joins) == 2
     assert any(j.count(" AND ") == 3 for j in joins), "four-column composite kept whole"
@@ -140,7 +141,8 @@ INVALID = {
     "wrong COLLATE": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona COLLATE Modern_Spanish_CI_AS = c.per_id_persona", "COLLATE"),
     "partial composite": (f"SELECT COUNT(*) FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
     "composite mixed with another relation": (f"SELECT COUNT(*) FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id AND a.estrategia_catalogo = i.codigo_catalogo", "relación aprobada"),
-    "unapproved territorial relation": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.region_id", "relación aprobada"),
+    # Paso 7.2.1: caso_ai.region_id is now approved; caso_cierre.destino_region_id is still not.
+    "unapproved territorial relation": (f"SELECT COUNT(*) FROM {S}caso_cierre AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.destino_region_id", "relación aprobada"),
     "columns swapped": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}RCS_ESTABLECIMIENTO AS e ON e.CAT_idOficinaLocal = c.establecimiento_id", "relación aprobada"),
     "comma join": (f"SELECT COUNT(*) FROM {S}caso_ai AS c, {D}CAF_PERSONA AS p", "cartesianos"),
     "cross join": (f"SELECT COUNT(*) FROM {S}caso_ai AS c CROSS JOIN {D}CAF_PERSONA AS p", "cartesianos"),

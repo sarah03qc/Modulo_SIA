@@ -117,6 +117,15 @@ def show_response(data):
     status = data["status"]
     if status == "exito":
         st.markdown(data["message"])
+        notes = data.get("notes") or []
+        if notes:
+            # Paso 7.2.1: the figure comes from the executed query; the reading and assumptions are the
+            # model's declaration (not verified institutional facts); warnings flag contradictions.
+            labels = {"interpretacion": "Interpretación de la consulta", "supuesto": "Supuesto no verificado",
+                      "advertencia": "⚠️ Advertencia"}
+            lines = [f"**{labels.get(n['kind'], n['kind'])}:** {n['text']}" for n in notes]
+            st.caption("La cifra proviene de la consulta ejecutada. Lo siguiente lo declaró el modelo y no está verificado como hecho institucional.")
+            st.markdown("  \n".join(lines))
         table = data.get("table")
         # A single value is already in the answer; empty results need no table. Truncation is
         # explained once, in the answer, and summarized in the caption.

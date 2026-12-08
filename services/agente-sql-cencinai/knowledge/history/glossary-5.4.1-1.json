@@ -1,0 +1,587 @@
+{
+ "version": "5.4.1-1",
+ "description": "Glosario institucional SIA-CENCINAI: conceptos del dominio y expresiones naturales equivalentes. Conocimiento complementario reutilizable (generador ahora; recuperador en el futuro). Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
+ "usage_rules": [
+  "Una equivalencia identifica un concepto o entidad; nunca es por sí sola un filtro SQL.",
+  "Una lectura dependiente del contexto solo se aplica si la pregunta expresa esa condición y una columna del contexto documenta el valor.",
+  "Una expresión ambigua que cambia el resultado se aclara (campo error); no se adivina.",
+  "identifiers: columnas que, presentes en una entidad del contexto, hacen pertinente el concepto aunque su entidad principal no esté."
+ ],
+ "concepts": [
+  {
+   "id": "programa_ai",
+   "scope": "global",
+   "concept": "Atención Interdisciplinaria (A.I.), proceso operativo registrado en SIA_CENCINAI",
+   "entities": [],
+   "equivalents": [
+    "Atención Interdisciplinaria",
+    "AI",
+    "A.I.",
+    "equipo de apoyo",
+    "equipo interdisciplinario",
+    "SIA"
+   ]
+  },
+  {
+   "id": "red_cen_cinai",
+   "scope": "global",
+   "concept": "Red CEN-CINAI y su registro institucional en SIDINACC_LOCAL",
+   "entities": [],
+   "equivalents": [
+    "CEN-CINAI",
+    "la red",
+    "red de cuido",
+    "registro institucional",
+    "registro de la red",
+    "SIDINACC"
+   ]
+  },
+  {
+   "id": "caso",
+   "concept": "Caso o expediente operativo de A.I. (una fila por caso y persona)",
+   "entities": [
+    "SIA_CENCINAI.dbo.caso_ai"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.caso_ai.caso_id",
+   "equivalents": [
+    "caso",
+    "expediente",
+    "expediente de A.I.",
+    "expediente del equipo de apoyo"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "abierto",
+      "sigue abierto",
+      "en seguimiento ahora",
+      "que acompaña ahora",
+      "actualmente atendido por el equipo"
+     ],
+     "reading": "caso con estado vigente ACTIVO (caso_ai.estado documenta ACTIVO o CERRADO)",
+     "caution": "Solo en preguntas sobre casos de A.I.; no aplica a personas, familias ni establecimientos de SIDINACC."
+    },
+    {
+     "expressions": [
+      "cerrado",
+      "egresado",
+      "ya no está en seguimiento"
+     ],
+     "reading": "caso con estado CERRADO; el motivo y la fecha están en caso_cierre"
+    }
+   ],
+   "identifiers": [
+    "caso_id"
+   ]
+  },
+  {
+   "id": "cierre",
+   "concept": "Cierre de un caso con motivo y fecha funcional",
+   "entities": [
+    "SIA_CENCINAI.dbo.caso_cierre"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.caso_cierre.caso_id",
+   "equivalents": [
+    "cierre",
+    "cierre de caso",
+    "motivo de cierre"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "traslado",
+      "trasladado a otro establecimiento"
+     ],
+     "reading": "cierre con motivo TRASLADO (motivo_codigo documenta CIERRE_SATISFACTORIO, TRASLADO y OTRO)",
+     "caution": "Traslado no equivale a cierre satisfactorio."
+    },
+    {
+     "expressions": [
+      "alta",
+      "terminó el proceso",
+      "cumplió objetivos"
+     ],
+     "reading": "posible CIERRE_SATISFACTORIO",
+     "caution": "Lectura no confirmada; aclarar si determina el resultado."
+    }
+   ],
+   "identifiers": [
+    "cierre_caso_id"
+   ]
+  },
+  {
+   "id": "referencia",
+   "concept": "Referencia formal a Atención Interdisciplinaria (distinta de sugerencia y de caso)",
+   "entities": [
+    "SIA_CENCINAI.dbo.ref_referencia"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.ref_referencia.referencia_id",
+   "equivalents": [
+    "referencia",
+    "referido",
+    "referida a A.I.",
+    "enviado al equipo de apoyo",
+    "derivado",
+    "remitido"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "admitido",
+      "aceptado por el equipo"
+     ],
+     "reading": "referencia con estado ADMITIDA_AI",
+     "caution": "'Referido', 'enviado' o 'derivado' incluyen cualquier estado; filtrar por estado solo si la pregunta menciona admisión, revisión o rechazo."
+    }
+   ],
+   "identifiers": [
+    "referencia_id"
+   ]
+  },
+  {
+   "id": "posible_referencia",
+   "concept": "Alerta o sugerencia de posible referencia, independiente de la referencia formal",
+   "entities": [
+    "SIA_CENCINAI.dbo.ref_posible"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.ref_posible.posible_id",
+   "equivalents": [
+    "posible referencia",
+    "alerta",
+    "sugerencia de referencia"
+   ],
+   "identifiers": [
+    "posible_id"
+   ]
+  },
+  {
+   "id": "atencion_individual",
+   "concept": "Atención individual efectivamente realizada a una persona dentro de su caso",
+   "entities": [
+    "SIA_CENCINAI.dbo.ate_individual"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.ate_individual.atencion_individual_id",
+   "equivalents": [
+    "atención individual",
+    "seguimiento uno a uno",
+    "atención personalizada",
+    "sesión individual",
+    "consulta individual"
+   ],
+   "identifiers": [
+    "atencion_individual_id"
+   ]
+  },
+  {
+   "id": "atencion_grupal",
+   "concept": "Atención grupal: evento (taller, charla u otra intervención) y sus participantes",
+   "entities": [
+    "SIA_CENCINAI.dbo.ate_grupal",
+    "SIA_CENCINAI.dbo.ate_grupal_participante"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.ate_grupal.atencion_grupal_id",
+   "equivalents": [
+    "atención grupal",
+    "taller",
+    "charla",
+    "actividad grupal",
+    "actividad en grupo"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "chicos que fueron a talleres",
+      "participantes",
+      "asistentes"
+     ],
+     "reading": "personas en ate_grupal_participante con asistencia efectiva (asistio=1, documentado)"
+    }
+   ],
+   "identifiers": [
+    "atencion_grupal_id"
+   ]
+  },
+  {
+   "id": "plan",
+   "concept": "Plan de abordaje de un caso (versionado; vigente por es_vigente o plan_vigente_id)",
+   "entities": [
+    "SIA_CENCINAI.dbo.caso_plan"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.caso_plan.plan_id",
+   "equivalents": [
+    "plan de abordaje",
+    "plan de trabajo",
+    "plan del caso"
+   ],
+   "identifiers": [
+    "plan_vigente_id",
+    "plan_id"
+   ]
+  },
+  {
+   "id": "valoracion",
+   "concept": "Valoración profesional de riesgo, protección y prioridad (SIA)",
+   "entities": [
+    "SIA_CENCINAI.dbo.ses_valoracion"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.ses_valoracion.valoracion_id",
+   "equivalents": [
+    "valoración",
+    "valoración de riesgo",
+    "prioridad del caso"
+   ],
+   "identifiers": [
+    "valoracion_vigente_id",
+    "valoracion_id"
+   ]
+  },
+  {
+   "id": "programacion",
+   "concept": "Actividad prevista en agenda; no acredita atención realizada",
+   "entities": [
+    "SIA_CENCINAI.dbo.prog_actividad",
+    "SIA_CENCINAI.dbo.prog_persona"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.prog_actividad.actividad_id",
+   "equivalents": [
+    "actividad programada",
+    "agenda",
+    "cita programada"
+   ],
+   "identifiers": [
+    "actividad_id"
+   ]
+  },
+  {
+   "id": "coordinacion",
+   "concept": "Coordinación interinstitucional de un caso",
+   "entities": [
+    "SIA_CENCINAI.dbo.doc_coordinacion"
+   ],
+   "count_unit": "SIA_CENCINAI.dbo.doc_coordinacion.coordinacion_id",
+   "equivalents": [
+    "coordinación",
+    "gestión con otra institución",
+    "contrarreferencia"
+   ],
+   "identifiers": [
+    "coordinacion_id"
+   ]
+  },
+  {
+   "id": "persona",
+   "concept": "Persona del registro institucional de la red (identificador PER_idPersona)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_PERSONA",
+    "SIA_CENCINAI.dbo.vinculo_persona"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona",
+   "equivalents": [
+    "persona",
+    "persona registrada en la red",
+    "persona institucional"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "chicos",
+      "niños",
+      "niñas",
+      "chiquitos"
+     ],
+     "reading": "uso coloquial: las personas del conjunto del que habla la pregunta (con caso, referencia, atención o servicio)",
+     "caution": "No es una restricción demográfica ni implica que toda persona vinculada a un caso sea menor de edad. Restringir por edad solo si la pregunta lo expresa (p. ej. 'menores de 5 años'), calculando la edad desde CAF_PERSONA.PER_fechaNacimiento."
+    },
+    {
+     "expressions": [
+      "beneficiario",
+      "persona beneficiaria"
+     ],
+     "reading": "persona que recibe servicios o atención de la red",
+     "caution": "CAF_PERSONA.PER_beneficiario no tiene significado confirmado; no filtrar por esa columna."
+    }
+   ],
+   "identifiers": [
+    "per_id_persona",
+    "PER_idPersona"
+   ]
+  },
+  {
+   "id": "edad",
+   "concept": "Edad actual en años cumplidos a partir de CAF_PERSONA.PER_fechaNacimiento",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_PERSONA"
+   ],
+   "equivalents": [
+    "edad",
+    "años cumplidos"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "edad",
+      "qué edad tienen",
+      "cuántos años tienen"
+     ],
+     "reading": "años cumplidos a la fecha de ejecución: DATEDIFF(YEAR, nacimiento, GETDATE()) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, nacimiento, GETDATE()), nacimiento) > GETDATE() THEN 1 ELSE 0 END",
+     "caution": "DATEDIFF(YEAR, ...) solo cuenta cambios de año calendario, no años cumplidos. La edad de ref_contexto es una instantánea, no el dato institucional."
+    }
+   ],
+   "identifiers": [
+    "PER_fechaNacimiento"
+   ]
+  },
+  {
+   "id": "sexo",
+   "concept": "Sexo registrado (CAF_PERSONA.CAT_idSexo y descripción en CAF_CAT_SEXO)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO"
+   ],
+   "equivalents": [
+    "sexo",
+    "hombres y mujeres",
+    "niños y niñas",
+    "varones y mujeres"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "hombres y mujeres",
+      "niños y niñas"
+     ],
+     "reading": "distribución por descripción de sexo; mostrar todas las categorías registradas",
+     "caution": "No equiparar con identidad de género."
+    }
+   ],
+   "identifiers": [
+    "CAT_idSexo"
+   ]
+  },
+  {
+   "id": "menor",
+   "concept": "Registro de menores por período en SIDINACC (no es un caso SIA)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_MENOR"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_MENOR.PER_idPersona",
+   "equivalents": [
+    "menor registrado",
+    "registro de menores",
+    "niños inscritos"
+   ],
+   "identifiers": [
+    "MEN_idRegistroMenor"
+   ]
+  },
+  {
+   "id": "familia",
+   "concept": "Familia y su detalle historizado por período",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_FAMILIA",
+    "SIDINACC_LOCAL.dbo.CAF_FAMILIA_DETALLE"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_FAMILIA.FAM_idFamilia",
+   "equivalents": [
+    "familia",
+    "hogar",
+    "núcleo familiar",
+    "detalle familiar"
+   ],
+   "identifiers": [
+    "FAM_idFamilia"
+   ]
+  },
+  {
+   "id": "servicio",
+   "concept": "Servicio de la red y su recepción por personas (CAF_SERVICIO_CLIENTE)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_SERVICIO",
+    "SIDINACC_LOCAL.dbo.CAF_SERVICIO_CLIENTE"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_SERVICIO.SER_idServicio",
+   "equivalents": [
+    "servicio",
+    "servicio de CEN-CINAI",
+    "ayuda",
+    "beneficio",
+    "prestación"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "ayudas",
+      "beneficios"
+     ],
+     "reading": "servicios recibidos según CAF_SERVICIO_CLIENTE",
+     "caution": "Solo si el contexto contiene servicios; no inventar subsidios o transferencias inexistentes."
+    }
+   ],
+   "identifiers": [
+    "SER_idServicio"
+   ]
+  },
+  {
+   "id": "evaluacion_nutricional",
+   "concept": "Evaluación nutricional/antropométrica de menores (SIDINACC)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_EVALUACION_MENOR"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_EVALUACION_MENOR.EVM_idEvaluacionMenor",
+   "equivalents": [
+    "evaluación nutricional",
+    "peso y talla",
+    "medición",
+    "control de crecimiento",
+    "estado nutricional"
+   ],
+   "identifiers": [
+    "EVM_idEvaluacionMenor"
+   ]
+  },
+  {
+   "id": "establecimiento",
+   "concept": "Establecimiento de la red CEN-CINAI",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO.EST_idEstablecimiento",
+   "equivalents": [
+    "establecimiento",
+    "centro",
+    "CEN",
+    "CINAI",
+    "centro de la red",
+    "centro infantil"
+   ],
+   "context_dependent": [
+    {
+     "expressions": [
+      "el centro del chico",
+      "su centro"
+     ],
+     "reading": "establecimiento registrado del caso (caso_ai.establecimiento_id, única columna de SIA con relación autorizada a RCS_ESTABLECIMIENTO); los identificadores de establecimiento de otras entidades SIA no tienen relación autorizada"
+    }
+   ],
+   "identifiers": [
+    "establecimiento_id",
+    "EST_idEstablecimiento",
+    "EST_idEstablecimientoActual",
+    "destino_establecimiento_id"
+   ]
+  },
+  {
+   "id": "oficina_local",
+   "concept": "Oficina local que agrupa establecimientos",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_CAT_OFICINA_LOCAL"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_CAT_OFICINA_LOCAL.CAT_idOficinaLocal",
+   "equivalents": [
+    "oficina local",
+    "oficina"
+   ],
+   "identifiers": [
+    "oficina_local_id",
+    "CAT_idOficinaLocal"
+   ]
+  },
+  {
+   "id": "region",
+   "concept": "Región institucional",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.CAF_CAT_REGION"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.CAF_CAT_REGION.CAT_idRegion",
+   "equivalents": [
+    "región",
+    "dirección regional"
+   ],
+   "identifiers": [
+    "region_id",
+    "CAT_idRegion"
+   ]
+  },
+  {
+   "id": "periodo",
+   "concept": "Período de referencia de SIDINACC (sin regla de período vigente)",
+   "entities": [
+    "SIDINACC_LOCAL.dbo.RCS_PERIODO"
+   ],
+   "count_unit": "SIDINACC_LOCAL.dbo.RCS_PERIODO.RCS_idPeriodo",
+   "equivalents": [
+    "período",
+    "periodo",
+    "corte"
+   ],
+   "identifiers": [
+    "RCS_idPeriodo"
+   ]
+  }
+ ],
+ "temporal": [
+  {
+   "expressions": [
+    "este año",
+    "en lo que va del año",
+    "en lo que va de <año>"
+   ],
+   "reading": "año calendario indicado o el de la fecha de ejecución, sobre la fecha funcional de la entidad (fecha_atencion, fecha_referencia, fecha_cierre, fecha_apertura)",
+   "caution": "No usar RCS_idPeriodo ni MAX(RCS_idPeriodo) como período actual."
+  },
+  {
+   "expressions": [
+    "el año pasado"
+   ],
+   "reading": "año calendario anterior al de la fecha de ejecución, sobre la fecha funcional"
+  },
+  {
+   "expressions": [
+    "período actual",
+    "período vigente"
+   ],
+   "reading": "ambigua: no hay regla de período vigente; pedir aclaración"
+  }
+ ],
+ "ambiguous": [
+  {
+   "expressions": [
+    "activo",
+    "vigente",
+    "activa"
+   ],
+   "applies_to": "personas, familias, establecimientos u otros registros de SIDINACC",
+   "reason": "Los indicadores BIT_eliminado, FAD_inActiva y EST_inActivo no tienen significado confirmado."
+  },
+  {
+   "expressions": [
+    "región del caso"
+   ],
+   "applies_to": "casos SIA",
+   "reason": "caso_ai.region_id no tiene relación aprobada; la región institucional se obtiene por establecimiento → oficina local → región. Si la pregunta no indica la vía, aclarar."
+  },
+  {
+   "expressions": [
+    "evaluación",
+    "evaluaciones"
+   ],
+   "applies_to": "preguntas sin calificativo",
+   "reason": "Puede referirse a la valoración profesional de SIA o a la evaluación nutricional de SIDINACC; resolver por el contexto de la pregunta o aclarar."
+  },
+  {
+   "expressions": [
+    "atendidos",
+    "recibieron atención"
+   ],
+   "applies_to": "A.I.",
+   "reason": "Puede incluir atención individual, grupal o ambas; si la pregunta no lo indica y las entidades del contexto no lo resuelven, aclarar."
+  },
+  {
+   "expressions": [
+    "eliminados",
+    "dados de baja"
+   ],
+   "applies_to": "registros con BIT_eliminado",
+   "reason": "Significado de 0, 1 y NULL no confirmado."
+  }
+ ]
+}

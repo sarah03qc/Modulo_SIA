@@ -32,9 +32,14 @@ MODEL_FORMAT_ERRORS = ("El modelo no usó la herramienta entregar_sql", "El mode
 # Paso 7.1: requests to change data are answered without calling the generator (imperative verbs
 # at the start of the request), and generator abstentions that cite write operations get the same
 # friendly explanation. Neither replaces the validator, which still blocks any write SQL.
+# Paso 7.2.1: also plural and quantified objects ("Cierra todos los casos", "Registra dos referencias").
+_WRITE_OBJECT = (r"(?:(?:todos|todas)\s+(?:los|las)\s+|(?:el|la|los|las|un|una|unos|unas|este|esta|estos|estas|ese|esa|esos|esas)\s+"
+                 r"|(?:\d+|dos|tres|cuatro|cinco|varios|varias)\s+)?(?:\w+\s+)?"
+                 r"(?:casos?|expedientes?|registros?|referencias?|personas?|atenci[oó]n|atenciones|sesi[oó]n|sesiones|"
+                 r"valoraci[oó]n|valoraciones|planes|plan|familias?|cierres?|ni[nñ]os?|ni[nñ]as?)\b")
 WRITE_REQUEST = re.compile(r"^\s*(?:por favor[,\s]+)?(?:elimin|borr|actualiz|modific|insert|anul|desactiv)[a-záéíóú]*\b"
-                           r"|^\s*(?:por favor[,\s]+)?(?:cierra|cerrar|registra|registrar|crea|crear) (?:el|la|los|las|un|una) "
-                           r"(?:caso|expediente|registro|referencia|persona|atenci[oó]n)", re.I)
+                           r"|^\s*(?:por favor[,\s]+)?(?:cierra|cierren|cerrar|registra|registren|registrar|crea|creen|crear|"
+                           r"reabre|reabrir|reactiva|reactivar|archiva|archivar|asigna|asignar|traslada|trasladar)\s+" + _WRITE_OBJECT, re.I)
 WRITE_TEXT = re.compile(r"\b(DELETE|INSERT|UPDATE|MERGE|DROP|eliminaci[oó]n|escritura|modificaci[oó]n de (datos|registros)|"
                         r"solo lectura|solo se permiten consultas)\b", re.I)
 CLARIFICATION_HINT = re.compile(r"ambig|aclar|precis|especifi|indique|indica |a qué te refieres|cuál de|qué tipo de", re.I)
@@ -53,8 +58,52 @@ MESSAGES = {
 }
 
 
+MATERIAL = {"unidad", "filtros", "periodo"}
+SHAPE_WARNINGS = {
+    "RANKING_SHAPE": "La consulta no aplicó el ranking pedido; el resultado puede incluir más o menos elementos de los solicitados.",
+    "DISTRIBUTION_SHAPE": "La consulta devolvió registros individuales en lugar de una distribución agrupada.",
+    "PERSONAL_IDENTIFIER": "La consulta incluye identificadores personales que no se pidieron.",
+}
+
+
+def transparency_notes(interpretation, shape_problem):
+    """Visible notes, apart from the verified result (Paso 7.2.1): the declared reading of the
+    query and its assumptions (claims of the model, not institutional facts) and warnings for
+    contradictions or an unmet query shape."""
+    notes = []
+    if interpretation:
+        declared = interpretation["declared"]
+        contradicted = [a for a in interpretation["contradicted"] if a in MATERIAL]
+        if contradicted:
+            names = {"unidad": "la unidad contada", "filtros": "los filtros", "periodo": "el período"}
+            notes.append({"kind": "advertencia", "text": "La interpretación declarada no coincide con la consulta ejecutada en "
+                          + " y ".join(names[a] for a in contradicted) + ". Verifica la cifra antes de usarla."})
+        elif declared.get("supuestos"):
+            parts = [p for p in (declared.get("unidad"), declared.get("poblacion")) if p]
+            if declared.get("periodo"):
+                parts.append("período: " + declared["periodo"])
+            if parts:
+                notes.append({"kind": "interpretacion", "text": "; ".join(parts)})
+            notes += [{"kind": "supuesto", "text": s} for s in declared["supuestos"][:3]]
+    if shape_problem and shape_problem.get("code") in SHAPE_WARNINGS:
+        notes.append({"kind": "advertencia", "text": SHAPE_WARNINGS[shape_problem["code"]]})
+    return notes
+
+
 class PipelineInitError(RuntimeError):
     """Start-up verification failed; message is safe to show."""
+
+
+def provider_code(exc):
+    """Provider error code only (for example 'tool_use_failed'); never the message body, which can
+    echo prompt or data fragments (Paso 7.2.1)."""
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        error = body.get("error", body)
+        if isinstance(error, dict) and isinstance(error.get("code"), str):
+            return error["code"][:60]
+    match = re.search(r"'code':\s*'([a-z_]{3,60})'", str(exc))
+    return match.group(1) if match else None
 
 
 class RecordingLLM:
@@ -70,7 +119,7 @@ class RecordingLLM:
             response = self.llm.invoke(messages, *args, **kwargs)
         except Exception as exc:
             call.update(seconds=round(time.perf_counter() - started, 3), error=type(exc).__name__,
-                        http_status=getattr(exc, "status_code", None))
+                        http_status=getattr(exc, "status_code", None), provider_code=provider_code(exc))
             self.calls.append(call)
             raise
         meta = getattr(response, "usage_metadata", None) or {}
@@ -161,7 +210,10 @@ class MultibasePipeline:
         except ValueError:
             raise PipelineInitError("El grafo multibase no coincide con su manifiesto; no se inicia el servicio.") from None
         from src import ambiguity
+        from src import catalog_values
         problems = semantic_knowledge.validate(graph) + semantic_overlay.validate(graph) + ambiguity.validate()
+        if config.catalog_values and catalog_values.available():
+            problems += catalog_values.validate(graph)
         if problems:
             raise PipelineInitError(f"El conocimiento semántico no es coherente con el grafo ({len(problems)} problemas).")
         context = FullSchemaProvider(graph).build("")
@@ -231,14 +283,19 @@ class MultibasePipeline:
             technical["code"] = f"QUESTION_{problem.upper()}"
             return respond("aclaracion", MESSAGES[problem])
 
-        record = generate_with_autocorrection(self.generator, question, self.context, self.autocorrection)
+        shape = None
+        if self.config.shape_checks:
+            from src.query_shape import ShapeCheck
+            shape = ShapeCheck(question, self.context)
+            technical["shape_intent"] = shape.spec
+        record = generate_with_autocorrection(self.generator, question, self.context, self.autocorrection, shape=shape)
         usage["generacion"] = self._usage("generacion", record["first"])
         if record["correction"] is not None:
             usage["correccion"] = self._usage("correccion", record["correction"])
         first_diag = record["first"].get("diagnostic") or {}
         final = record["final"]
         auto = Autocorrection(enabled=self.autocorrection.enabled, attempted=record["corrections_attempted"] > 0,
-                              recovered=final["status"] == "valid_after_correction",
+                              recovered=final["status"] in ("valid_after_correction", "valid_after_shape_correction"),
                               first_code=None if first_diag.get("ok", True) else first_diag.get("code"),
                               final_status=final["status"])
         technical.update(final_status=final["status"], first_code=auto.first_code,
@@ -277,7 +334,13 @@ class MultibasePipeline:
         source = record["correction"] if final["source"] == "correction" else record["first"]
         declared = normalize_declared(source.get("interpretation"))
         interpretation = summarize(declared, check_interpretation(declared, tree, sql)) if declared else None
-        composed = self.composer.compose(question, sql, result, tree, display_table(table), interpretation)
+        first_shape = (record["first"].get("shape") or {}).get("code")
+        remaining = (final.get("shape_problem") or {})
+        technical["shape"] = {"first": first_shape, "final": remaining.get("code"), "details": remaining.get("details")}
+        notes = transparency_notes(interpretation, remaining)
+        contradicted = bool(interpretation and set(interpretation["contradicted"]) & MATERIAL)
+        composed = self.composer.compose(question, sql, result, tree, display_table(table), interpretation,
+                                         deterministic=contradicted)
         u = composed["usage"]
         usage["respuesta"] = self._synthesis_usage(u)
         if composed["grounding"]:
@@ -285,11 +348,16 @@ class MultibasePipeline:
         sources = sources_from_tree(tree, self.context)
         return respond("exito", composed["answer"], table=table, sources=sources,
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
-                       answer_mode=composed["mode"], interpretation=interpretation)
+                       answer_mode=composed["mode"], interpretation=interpretation, notes=notes)
 
     def _failure(self, record, final, auto, provider_failed, technical, respond, question, usage):
         status = final["status"]
         if provider_failed and status in ("abstention_or_generation_error", "correction_declined_or_failed"):
+            # Paso 7.2.1: HTTP 400 tool_use_failed means the model produced an invalid tool call,
+            # not an unavailable service (lesson of Paso 5.3.2).
+            if any(c.get("provider_code") == "tool_use_failed" for c in self.recorder.calls if "error" in c):
+                technical["code"] = "MODEL_FORMAT_ERROR"
+                return respond("error_controlado", MESSAGES["model_format"], autocorrection=auto)
             technical["code"] = "PROVIDER_ERROR"
             return respond("error_controlado", MESSAGES["provider"], autocorrection=auto)
         if status == "abstention_or_generation_error":

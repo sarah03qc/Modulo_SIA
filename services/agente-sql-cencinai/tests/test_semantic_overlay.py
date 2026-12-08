@@ -43,7 +43,7 @@ def test_historical_artifacts_are_untouched(graph):
 def test_overlay_is_bound_to_the_current_descriptions_and_documented(graph):
     assert O.validate(graph) == []
     overlay = O.load()
-    assert overlay["version"] == "5.4.1-1" and overlay["corrections"]
+    assert overlay["version"] == "7.2.1-1" and overlay["corrections"]           # 5.4.1-1 kept in knowledge/history
     for fix in overlay["corrections"]:
         assert fix["old"] != fix["new"] and fix["justification"] and fix["evidence"] in ("verificado", "inferencia")
 
@@ -56,7 +56,7 @@ def test_overlay_is_reproducible_from_the_graph(graph):
 
 def test_previous_glossary_is_preserved():
     history = json.loads((K.KNOWLEDGE_DIR / "history" / "glossary-5.3.1-1.json").read_text(encoding="utf-8"))
-    assert history["version"] == "5.3.1-1" and K.load()[0]["version"] == "5.4.1-1"
+    assert history["version"] == "5.3.1-1" and K.load()[0]["version"] == "7.2.1-1"
     est = next(c for c in history["concepts"] if c["id"] == "establecimiento")
     assert "o de la referencia" in est["context_dependent"][0]["reading"]
 
@@ -148,7 +148,7 @@ def test_compact_context_distinguishes_relations_composites_collate_and_cardinal
     from src.multibase_context import compact_payload_v2
     payload = compact_payload_v2(corrected)
     joins = payload["relationships"]
-    assert len(joins) == 96 and all(r.get("card") for r in joins)
+    assert len(joins) == 100 and all(r.get("card") for r in joins)      # + 4 territorial (Paso 7.2.1)
     assert sum("COLLATE Latin1_General_100_CI_AS" in r["join"] for r in joins) == 2
     assert sum(" AND " in r["join"] for r in joins) == 31
     assert {r.get("kind") for r in joins} == {None, "inferred", "verified_logical"}
@@ -171,4 +171,4 @@ def test_generator_applies_the_overlay_and_the_identity_rule(full):
     growth = sum(len(m.content) for m in with_layer) / sum(len(m.content) for m in without)
     assert growth < 1.07, "the overlay must not enlarge the context considerably"
     meta = generator.prompt_metadata()
-    assert meta["semantic_overlay"]["overlay"] == "5.4.1-1" and meta["knowledge"]["glossary"] == "5.4.1-1"
+    assert meta["semantic_overlay"]["overlay"] == "7.2.1-1" and meta["knowledge"]["glossary"] == "7.2.1-1"

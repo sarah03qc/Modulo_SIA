@@ -17,7 +17,10 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MB = ROOT / "artifacts" / "multibase"
+# Paso 7.2.1: the frozen 4.4 explorer / local retriever are tested on the graph they were evaluated
+# with (archived before the territorial relations were enabled); the current graph is covered by
+# the architecture-A tests.
+MB = ROOT / "artifacts" / "multibase" / "history" / "pre-7.2.1"
 SIA, SID = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
 CASE, PERSON, LINK = SIA + "caso_ai", SID + "CAF_PERSONA", SIA + "vinculo_persona"
 FILES = ("catalog_pending.json", "semantic_relationships.json", "graph.pkl",
@@ -43,7 +46,7 @@ def local_index():
 
 
 @pytest.fixture
-def explorer(local_index):
+def explorer(local_index, copied_artifacts):      # Paso 7.2.1: archived pre-7.2.1 artifacts
     from src.explorador import Explorer
 
     vector = local_index["table_embeddings"][local_index["table_names"].index(CASE)]
@@ -51,7 +54,7 @@ def explorer(local_index):
 
 
 @pytest.fixture
-def vector_explorer(local_index):
+def vector_explorer(local_index, copied_artifacts):
     """The original vector combination, kept as a configurable alternative."""
     from src.explorador import Explorer
 

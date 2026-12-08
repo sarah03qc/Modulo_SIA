@@ -15,7 +15,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-VERSION = "5.4.1-1"
+VERSION = "7.2.1-1"          # 5.4.1-1 kept in knowledge/history/semantic_overlay-5.4.1-1.json
 S, D = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
 PERSON = D + "CAF_PERSONA"
 SCOPE_TARGETS = {"establecimiento_id": D + "RCS_ESTABLECIMIENTO", "oficina_local_id": D + "CAF_CAT_OFICINA_LOCAL",
@@ -151,6 +151,15 @@ def build(graph):
                 target = SCOPE_TARGETS[base]
                 prefix = "Destino del traslado: identificador" if name.startswith("destino_") else "Identificador"
                 kind = {"establecimiento_id": "establecimiento", "oficina_local_id": "oficina local", "region_id": "región"}[base]
+                from src.territorial_relations import DESCRIPTIONS as REGISTERED
+                if (_short(table), name) in REGISTERED and target in partners:
+                    # Paso 7.2.1: approved territorial scope registered at referral time
+                    add("relacion_registrada", "column", table, name, old, REGISTERED[(_short(table), name)],
+                        "Relación verified_logical aprobada en el Paso 7.2.1: el backend copia al caso el ámbito de la "
+                        "referencia, tomado de SIDINACC al referir. Significa el ámbito registrado, no necesariamente la "
+                        "ubicación actual (establecimiento → oficina local → región). Evidencia: "
+                        "docs/PASO-7.2-REFINAMIENTO-FUNCIONAL.md §2.")
+                    continue
                 if target in partners:
                     new = f"{prefix} de {kind} del ámbito operativo; relación autorizada con {_short(target)}."
                 else:
@@ -158,9 +167,10 @@ def build(graph):
                 if new != old:
                     add("identificador_sin_relacion" if target not in partners else "relacion_explicita", "column",
                         table, name, old, new,
-                        "Mismo concepto que la clave del catálogo de SIDINACC, pero el grafo solo habilita la relación "
-                        "caso_ai.establecimiento_id → RCS_ESTABLECIMIENTO; la oficina y la región institucionales se "
-                        "obtienen por establecimiento → oficina local → región.")
+                        "Mismo concepto que la clave del catálogo de SIDINACC; el grafo habilita caso_ai.establecimiento_id "
+                        "→ RCS_ESTABLECIMIENTO y, desde el Paso 7.2.1, la oficina y la región registradas de caso_ai y "
+                        "ref_referencia. En las demás entidades la oficina y la región institucionales se obtienen por "
+                        "establecimiento → oficina local → región.")
     # C3 descriptions that deny relations approved in the graph
     reviewed = {
         (D + "CAF_CAT_OFICINA_LOCAL", "CAT_idRegion"):
@@ -210,7 +220,9 @@ def build(graph):
                           "fechas funcionales de SIA (fecha_atencion, fecha_referencia)."},
     ]
     return {"version": VERSION, "description": "Capa semántica versionada: corrige descripciones que contradicen las "
-            "relaciones habilitadas del grafo. No crea ni habilita relaciones.", "corrections": corrections, "rules": rules}
+            "relaciones habilitadas del grafo. No crea ni habilita relaciones. 7.2.1-1: describe el ámbito registrado "
+            "(oficina_local_id, region_id) de caso_ai y ref_referencia con su relación aprobada en el Paso 7.2.1.",
+            "corrections": corrections, "rules": rules}
 
 
 def _key(table):

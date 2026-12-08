@@ -29,6 +29,8 @@ Environment variables (all optional in development):
   SIA_RESOLVER_ETIQUETAS     1 | 0 (default 1; Paso 7.1 catalog descriptions for identifiers)
   SIA_PROMPT_GENERADOR       7.2 | 5.4.1 (default 7.2: declared interpretation, rankings, distributions)
   SIA_ACLARACION_GLOSARIO    1 | 0 (default 1; Paso 7.2 deterministic check of documented ambiguities)
+  SIA_VALORES_CATALOGO       1 | 0 (default 1; Paso 7.2.1 verified catalog values in the 7.2 context)
+  SIA_FORMA_CONSULTA         1 | 0 (default 1; Paso 7.2.1 ranking/distribution shape checks)
   SIA_PRODUCCION_AUTORIZADA  must be 1 to start the produccion profile
 """
 from dataclasses import dataclass, field, asdict
@@ -81,6 +83,8 @@ class InferenceConfig:
     resolve_labels: bool = True
     prompt_version: str = "7.2"
     glossary_clarification: bool = True
+    catalog_values: bool = True
+    shape_checks: bool = True
     generator_max_tokens: int = GENERATOR_MAX_TOKENS
     synthesis_max_tokens: int = SYNTHESIS_MAX_TOKENS
     timeout: int = TIMEOUT_SECONDS
@@ -103,6 +107,8 @@ class InferenceConfig:
             resolve_labels=flag("SIA_RESOLVER_ETIQUETAS", "1"),
             prompt_version=env.get("SIA_PROMPT_GENERADOR", "7.2").strip(),
             glossary_clarification=flag("SIA_ACLARACION_GLOSARIO", "1"),
+            catalog_values=flag("SIA_VALORES_CATALOGO", "1"),
+            shape_checks=flag("SIA_FORMA_CONSULTA", "1"),
             production_authorized=env.get("SIA_PRODUCCION_AUTORIZADA", "0").strip() == "1",
             sql_host=env.get("SQLSERVER_HOST", "localhost").strip(),
             api_key_env="SIA_INFERENCIA_API_KEY" if env.get("SIA_INFERENCIA_API_KEY") else "",
@@ -186,6 +192,7 @@ class InferenceConfig:
         generator = SQLQueryGeneratorAgent.__new__(SQLQueryGeneratorAgent)
         generator.provider, generator.model_name = self.provider, self.generator_model
         generator.prompt_version = self.prompt_version
+        generator.catalog_values = self.catalog_values
         generator.llm = self.build_chat_model("generator").bind_tools([delivery_tool(self.prompt_version)],
                                                                       tool_choice="entregar_sql")
         return generator

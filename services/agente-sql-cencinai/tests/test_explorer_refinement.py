@@ -14,7 +14,10 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-MB = ROOT / "artifacts" / "multibase"
+# Paso 7.2.1: the frozen 4.4 explorer / local retriever are tested on the graph they were evaluated
+# with (archived before the territorial relations were enabled); the current graph is covered by
+# the architecture-A tests.
+MB = ROOT / "artifacts" / "multibase" / "history" / "pre-7.2.1"
 SIA, SID = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
 CASE, PERSON, SEX = SIA + "caso_ai", SID + "CAF_PERSONA", SID + "CAF_CAT_SEXO"
 REGION, OFFICE, ESTABLISHMENT = SID + "CAF_CAT_REGION", SID + "CAF_CAT_OFICINA_LOCAL", SID + "RCS_ESTABLECIMIENTO"
@@ -169,7 +172,7 @@ import json, pickle, sys
 from types import SimpleNamespace
 sys.path.insert(0, ".")
 from src.services.explorer_tools import find_join_path, prepare_multibase_context, _multibase_hit
-g = pickle.load(open("artifacts/multibase/graph.pkl", "rb"))
+g = pickle.load(open("artifacts/multibase/history/pre-7.2.1/graph.pkl", "rb"))
 ex = SimpleNamespace(graph=g, multibase=True)
 S, D = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
 pairs = [(S + "caso_ai", D + "CAF_MENOR"), (S + "caso_ai", D + "CAF_CAT_REGION"),

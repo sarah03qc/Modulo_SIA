@@ -128,35 +128,40 @@ def test_interpretation_checks(full):
     assert not summary["usable"] and set(summary["contradicted"]) == {"unidad", "filtros", "periodo"}
 
 
-def test_declared_interpretation_reaches_the_contract_and_the_answer(full):
-    synthesis = SynthesisChat("Consideré la familia registrada actualmente en SIDINACC: 379 familias tuvieron expedientes cerrados por traslado.")
+def test_declared_assumptions_are_visible_notes_apart_from_the_result(full):
+    """Paso 7.2.1: interpretation and assumptions are shown as notes, never left to the answer model."""
+    synthesis = SynthesisChat("379 familias tuvieron expedientes cerrados por traslado.")
     pipeline, db = make_pipeline(full, [{"sql": TRASLADO_SQL, "interpretacion": DECLARED}],
                                  FakeDatabase(rows=[{"familias": 379}]), mode="auto", synthesis=synthesis, prompt_version="7.2")
     response = pipeline.run("¿Cuántas familias cambiaron de centro y por eso se cerró su expediente?")
     assert response.status == "exito" and response.interpretation["usable"]
-    assert response.interpretation["declared"]["unidad"] == "familias distintas"
+    assert response.notes[0] == {"kind": "interpretacion", "text": "familias distintas; familias de personas con expedientes "
+                                 "cerrados por traslado; período: sin restricción"}
+    assert {"kind": "supuesto", "text": DECLARED["supuestos"][0]} in response.notes
     payload = json.loads(synthesis.messages[0][1].content)
-    assert payload["interpretacion_declarada"]["supuestos"] == DECLARED["supuestos"]
-    assert response.answer_mode == "llm" and response.message.startswith("Consideré")
-    assert response.to_dict()["interpretation"]["checks"]["unidad"] == "coherente"
+    assert "interpretacion_declarada" not in payload and response.message == "379 familias tuvieron expedientes cerrados por traslado."
+    assert response.to_dict()["notes"] == response.notes
     assert pipeline.recorder.llm.messages[0][0].content.count("Reglas adicionales (7.2)") == 1
 
 
-def test_contradicted_interpretation_is_never_used_to_phrase_the_answer(full):
+def test_contradicted_interpretation_gets_a_warning_and_no_fluent_answer(full):
     wrong = dict(DECLARED, filtros=[], poblacion="familias con expedientes cerrados")
     synthesis = SynthesisChat("Hay 379 familias.")
     pipeline, _ = make_pipeline(full, [{"sql": TRASLADO_SQL, "interpretacion": wrong}], FakeDatabase(rows=[{"familias": 379}]),
                                 mode="auto", synthesis=synthesis, prompt_version="7.2")
     response = pipeline.run("¿Cuántas familias se trasladaron?")
     assert not response.interpretation["usable"] and response.interpretation["checks"]["filtros_no_declarados"] == ["TRASLADO"]
-    assert json.loads(synthesis.messages[0][1].content)["interpretacion_declarada"] is None
+    assert synthesis.calls == 0 and response.answer_mode == "determinista"
+    assert response.notes == [{"kind": "advertencia", "text": "La interpretación declarada no coincide con la consulta ejecutada "
+                               "en los filtros. Verifica la cifra antes de usarla."}]
 
 
-def test_deterministic_text_states_the_assumption(full):
-    pipeline, _ = make_pipeline(full, [{"sql": TRASLADO_SQL, "interpretacion": DECLARED}], FakeDatabase(rows=[{"familias": 379}]),
+def test_no_notes_without_assumptions(full):
+    declared = {"unidad": "familias distintas", "periodo": "sin restricción", "filtros": ["motivo de cierre TRASLADO"], "supuestos": []}
+    pipeline, _ = make_pipeline(full, [{"sql": TRASLADO_SQL, "interpretacion": declared}], FakeDatabase(rows=[{"familias": 379}]),
                                 prompt_version="7.2")
-    message = pipeline.run("¿Cuántas familias se trasladaron?").message
-    assert "**379**" in message and message.endswith("Supuesto aplicado: Se usa la familia registrada actualmente en SIDINACC.")
+    response = pipeline.run("¿Cuántas familias se trasladaron?")
+    assert response.notes == [] and response.message == "Según los registros consultados, el resultado para «Familias» es **379**."
 
 
 def test_interpretation_comes_from_the_approved_correction(full):
