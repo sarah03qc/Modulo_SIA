@@ -4,11 +4,16 @@
     Authorization: SIA-Contexto <signed context>      (Ed25519, from apps/api, 60 s, one question)
     X-Solicitud-Id: <request id>                      (equals the context jti and the body)
     Content-Type: application/json
-    {"pregunta": "...", "solicitud_id": "..."}
+    {"pregunta": "...", "solicitud_id": "...", "memoria": "<JSON text>"}   (memoria optional, Paso 8.1)
   -> 200 {"contrato": "sia-agente-respuesta/1", "respuesta": ChatResponse.public_dict()}
   -> 401 same shape with status contexto_invalido (absent, altered, expired, replayed context)
   -> 400 / 413 / 415 {"error": code} for malformed requests; 500 {"error": "ERROR_INTERNO"}
   GET /v1/salud -> 200 {"estado": "ok", ...}  (no configuration details)
+
+Paso 8.1: "memoria" is the conversation memory selected by Node (src/conversation_memory.py). It is
+accepted only if the signed context carries conversacion.memoria_sha256 equal to its SHA-256; a
+context that announces memory that did not arrive, or memory without that binding, is rejected
+(AUTH_MEMORY_MISMATCH). Well-bound but malformed memory is discarded and the turn proceeds without it.
 
 Listens only on the loopback interface: the browser never reaches this service; Node is the only
 client. Standard library only (http.server); one question at a time (the pipeline lock).
@@ -26,11 +31,12 @@ import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from src.authorization.contract import AuthorizationContextError, ReplayCache, verify_token
+from src.authorization.contract import AuthorizationContextError, ReplayCache, sha256_text, verify_token
+from src.conversation_memory import MemoryRejected, parse as parse_memory
 from src.chat_contract import ChatResponse
 
 RESPONSE_CONTRACT = "sia-agente-respuesta/1"
-MAX_BODY_BYTES = 16384
+MAX_BODY_BYTES = 32768
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 CONTEXT_MESSAGE = ("No se pudo verificar la autorización de esta consulta. Vuelve a intentarlo desde SIA; "
                    "no se ejecutó ninguna consulta.")
@@ -67,8 +73,9 @@ class AgentService:
             data = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             return 400, {"error": "SOLICITUD_INVALIDA"}
-        if (not isinstance(data, dict) or set(data) != {"pregunta", "solicitud_id"}
-                or not isinstance(data["pregunta"], str) or not isinstance(data["solicitud_id"], str)):
+        if (not isinstance(data, dict) or set(data) not in ({"pregunta", "solicitud_id"}, {"pregunta", "solicitud_id", "memoria"})
+                or not isinstance(data["pregunta"], str) or not isinstance(data["solicitud_id"], str)
+                or not isinstance(data.get("memoria", ""), str)):
             return 400, {"error": "SOLICITUD_INVALIDA"}
         question, request_id = data["pregunta"], data["solicitud_id"]
         if headers.get("x-solicitud-id") != request_id:
@@ -82,7 +89,23 @@ class AgentService:
                                    environment=self.environment, replay=self.replay, now=self.clock())
         except AuthorizationContextError as exc:
             return self._context_invalid(exc.code, question, request_id)
-        response = self.pipeline.run(question, context)
+        memory_text = data.get("memoria")
+        conversation = context.extra.get("conversacion")
+        announced = conversation.get("memoria_sha256") if conversation else None
+        if (memory_text is None) != (announced is None) or (
+                memory_text is not None and sha256_text(memory_text) != announced):
+            return self._context_invalid("AUTH_MEMORY_MISMATCH", question, request_id)
+        memory, discarded = None, False
+        if memory_text is not None:
+            try:
+                memory = parse_memory(memory_text)
+            except MemoryRejected:
+                discarded = True                   # bound but malformed: never used, the turn is independent
+        response = self.pipeline.run(question, context) if memory is None else self.pipeline.run(question, context, memory)
+        if discarded:
+            response.technical.setdefault("memoria", {})["descartada"] = "MEMORY_INVALID"
+            if response.memory is not None:
+                response.memory["motivo_memoria"] = "MEMORY_INVALID"
         return 200, {"contrato": RESPONSE_CONTRACT, "respuesta": response.public_dict(self.environment)}
 
 

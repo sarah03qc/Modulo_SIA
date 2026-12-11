@@ -246,7 +246,10 @@ describe('configuración', () => {
     const base = EntornoValido();
     expect(CargarConfiguracion(base).assistant).toBeNull();
     const ok = CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://127.0.0.1:8765', ASSISTANT_SIGNING_KEY_FILE: 'k.pem' });
-    expect(ok.assistant).toEqual({ serviceUrl: 'http://127.0.0.1:8765', signingKeyFile: 'k.pem', timeoutMs: 45000, technicalDetails: false });
+    expect(ok.assistant).toEqual({
+      serviceUrl: 'http://127.0.0.1:8765', signingKeyFile: 'k.pem', timeoutMs: 45000, technicalDetails: false,
+      memory: { enabled: true, ttlMs: 1800000, maxStates: 3, maxConversations: 500 }
+    });
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://10.0.0.5:8765', ASSISTANT_SIGNING_KEY_FILE: 'k.pem' })).toThrow();
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://127.0.0.1:8765' })).toThrow();
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://127.0.0.1:8765/v1', ASSISTANT_SIGNING_KEY_FILE: 'k.pem' })).toThrow();

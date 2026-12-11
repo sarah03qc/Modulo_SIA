@@ -34,7 +34,8 @@ def _attempt(result, diagnostic, seconds):
     return {"generated": result["success"], "sql": result["sql"], "generator_error": result["error"],
             "usage": result.get("usage", {}), "seconds": round(seconds, 3), "diagnostic": diagnostic,
             "valid": bool(diagnostic and diagnostic["ok"]),
-            "interpretation": result.get("interpretation")}       # Paso 7.2 (prompt 7.2 only)
+            "interpretation": result.get("interpretation"),       # Paso 7.2 (prompt 7.2 only)
+            "interaction": result.get("interaction"), "resolved_question": result.get("resolved_question")}  # Paso 8.1
 
 
 def generate_with_autocorrection(generator, question, context, config=AutocorrectionConfig(), shape=None, diagnose=None):

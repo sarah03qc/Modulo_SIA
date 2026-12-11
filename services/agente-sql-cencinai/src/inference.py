@@ -32,6 +32,10 @@ Environment variables (all optional in development):
   SIA_VALORES_CATALOGO       1 | 0 (default 1; Paso 7.2.1 verified catalog values in the 7.2 context)
   SIA_FORMA_CONSULTA         1 | 0 (default 1; Paso 7.2.1 ranking/distribution shape checks)
   SIA_PRODUCCION_AUTORIZADA  must be 1 to start the produccion profile
+  SIA_MEMORIA                1 | 0 (default 1; Paso 8.1 conversational memory sent by Node, prompt 7.2 only;
+                             0 answers every question independently, authorization unchanged)
+  SIA_MEMORIA_TOKENS         memory budget added to the generation prompt (default 512, 64..1024)
+  SIA_MEMORIA_SQL            1 | 0 (default 0; include the previous validated SQL as an editing reference)
 """
 from dataclasses import dataclass, field, asdict
 import ipaddress
@@ -52,6 +56,13 @@ GROQ_PRICES = {
     "openai/gpt-oss-120b": {"input_per_million": 0.33, "output_per_million": 0.71},
     "openai/gpt-oss-20b": {"input_per_million": 0.17, "output_per_million": 0.36},
 }
+
+
+def _int(value):
+    try:
+        return int(str(value).strip())
+    except ValueError:
+        return -1
 
 
 class InferenceConfigError(RuntimeError):
@@ -90,6 +101,9 @@ class InferenceConfig:
     timeout: int = TIMEOUT_SECONDS
     production_authorized: bool = False
     sql_host: str = "localhost"
+    memory: bool = True
+    memory_tokens: int = 512
+    memory_sql: bool = False
     api_key_env: str = field(default="", repr=False)
 
     @classmethod
@@ -111,6 +125,9 @@ class InferenceConfig:
             shape_checks=flag("SIA_FORMA_CONSULTA", "1"),
             production_authorized=env.get("SIA_PRODUCCION_AUTORIZADA", "0").strip() == "1",
             sql_host=env.get("SQLSERVER_HOST", "localhost").strip(),
+            memory=flag("SIA_MEMORIA", "1"),
+            memory_tokens=_int(env.get("SIA_MEMORIA_TOKENS", "512")),
+            memory_sql=flag("SIA_MEMORIA_SQL", "0"),
             api_key_env="SIA_INFERENCIA_API_KEY" if env.get("SIA_INFERENCIA_API_KEY") else "",
         )
 
@@ -123,6 +140,8 @@ class InferenceConfig:
             raise InferenceConfigError(f"SIA_PROVEEDOR_INFERENCIA debe ser uno de {PROVIDERS}.")
         if self.prompt_version not in ("5.4.1", "7.2"):
             raise InferenceConfigError("SIA_PROMPT_GENERADOR debe ser 7.2 o 5.4.1.")
+        if not 64 <= self.memory_tokens <= 1024:
+            raise InferenceConfigError("SIA_MEMORIA_TOKENS debe estar entre 64 y 1024.")
         if self.synthesis_mode not in SYNTHESIS_MODES:
             raise InferenceConfigError(f"SIA_RESPUESTA_NATURAL debe ser uno de {SYNTHESIS_MODES}.")
         if self.provider != "groq" and not self.base_url:

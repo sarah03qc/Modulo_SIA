@@ -24,7 +24,7 @@ const NO_DISPONIBLE = 'El Asistente de datos no está disponible en este momento
 /*
   Propósito: crear el cliente
   Entrada: url base (http://127.0.0.1:puerto), tiempo máximo y fetch opcional (pruebas)
-  Salida: { Consultar({ token, solicitudId, pregunta }) } que resuelve con la respuesta del agente
+  Salida: { Consultar({ token, solicitudId, pregunta, memoria? }) } que resuelve con la respuesta del agente
 */
 function CrearClienteAgente(opciones) {
   const base = opciones.url.replace(/\/+$/, '');
@@ -43,7 +43,9 @@ function CrearClienteAgente(opciones) {
           Authorization: `SIA-Contexto ${solicitud.token}`,
           'X-Solicitud-Id': solicitud.solicitudId
         },
-        body: JSON.stringify({ pregunta: solicitud.pregunta, solicitud_id: solicitud.solicitudId }),
+        body: JSON.stringify(solicitud.memoria === undefined
+          ? { pregunta: solicitud.pregunta, solicitud_id: solicitud.solicitudId }
+          : { pregunta: solicitud.pregunta, solicitud_id: solicitud.solicitudId, memoria: solicitud.memoria }),
         signal: control.signal
       });
     } catch (error) {

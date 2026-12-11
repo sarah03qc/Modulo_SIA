@@ -626,7 +626,7 @@ def test_service_rejects_contexts_and_answers_only_verified_requests(full, key):
             (headers, json.dumps({"pregunta": question, "solicitud_id": jti, "nivel": "NACIONAL"}).encode(), 400),
             ({**headers, "X-Solicitud-Id": "otra-solicitud"}, body, 400),
             ({k: v for k, v in headers.items() if k != "Authorization"}, body, 401),
-            (headers, b"x" * 20000, 413)):
+            (headers, b"x" * 40000, 413)):
         assert service.consult(bad_headers, bad_body)[0] == expected
     assert len(db.calls) == 1
 

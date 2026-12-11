@@ -253,13 +253,13 @@ describe('respuestas', () => {
     expect(within(detalles).getByText('Se consideran casos con estado ACTIVO.')).toBeInTheDocument();
   });
 
-  test('aclaración: orienta a reformular y no reenvía sola', async () => {
+  test('aclaración: invita a responder solo la precisión y no reenvía sola', async () => {
     const usuario = eventoUsuario.setup();
     const api = Api([Respuesta({ status: 'aclaracion', message: '¿Te refieres a casos activos o a todos los casos?', table: null, sources: [], databases: [] })]);
     render(<Pagina solicitarApi={api} />);
     await Preguntar(usuario, '¿Cuántos casos hubo?');
     expect(await pantalla.findByText('Se necesita precisar la pregunta')).toBeInTheDocument();
-    expect(pantalla.getByText(/escribe la pregunta completa/)).toBeInTheDocument();
+    expect(pantalla.getByText(/responder solo con lo que falta precisar/)).toBeInTheDocument();      // Paso 8.1: respuesta breve
     await usuario.click(pantalla.getByRole('button', { name: 'Editar la pregunta' }));
     expect(pantalla.getByLabelText('Pregunta para el Asistente de datos')).toHaveValue('¿Cuántos casos hubo?');
     expect(consultas(api)).toHaveLength(1);
@@ -324,6 +324,76 @@ describe('respuestas', () => {
     await usuario.click(pantalla.getByRole('button', { name: 'Copiar tabla' }));
     expect(escritura).toHaveBeenLastCalledWith("Nombre\tTotal\n'=SUMA(A1)\t3");
     expect(pantalla.getByText(/Tabla copiada/)).toBeInTheDocument();
+  });
+});
+
+describe('memoria conversacional (Paso 8.1)', () => {
+  const CONVERSACION = { id: 'conversacion-0001', reiniciada: false, motivo: null };
+
+  test('continúa la conversación con el identificador opaco del servidor y muestra la consulta interpretada', async () => {
+    const usuario = eventoUsuario.setup();
+    const api = Api([
+      Respuesta({ message: 'Hay 240 casos activos.', conversacion: CONVERSACION }),
+      Respuesta({ message: 'Por oficina local.', conversacion: CONVERSACION,
+        consulta_interpretada: 'Casos activos de Central Sur, agrupados por oficina local' })
+    ]);
+    render(<Pagina solicitarApi={api} />);
+    await Preguntar(usuario, '¿Cuántos casos activos hay en Central Sur?');
+    await pantalla.findByText('Hay 240 casos activos.');
+    expect(pantalla.queryByText('Consulta interpretada')).not.toBeInTheDocument();
+    await Preguntar(usuario, 'Ahora desglósalos por oficina local');
+    await pantalla.findByText('Por oficina local.');
+    expect(consultas(api)[0][2].json).toEqual({ pregunta: '¿Cuántos casos activos hay en Central Sur?' });
+    expect(consultas(api)[1][2].json).toEqual({ pregunta: 'Ahora desglósalos por oficina local', conversacion_id: 'conversacion-0001' });
+    const detalle = pantalla.getByText('Consulta interpretada').closest('details');
+    expect(detalle).not.toHaveAttribute('open');
+    expect(within(detalle).getByText('Casos activos de Central Sur, agrupados por oficina local')).toBeInTheDocument();
+    expect(pantalla.getByText(/preguntas de seguimiento/)).toBeInTheDocument();
+  });
+
+  test('Nueva conversación borra la memoria del servidor y la siguiente pregunta empieza sin contexto', async () => {
+    const usuario = eventoUsuario.setup();
+    const api = Api([Respuesta({ message: 'Primera.', conversacion: CONVERSACION }),
+      Respuesta({ message: 'Segunda.', conversacion: { ...CONVERSACION, id: 'conversacion-0002' } })]);
+    render(<Pagina solicitarApi={api} />);
+    await Preguntar(usuario, 'q');
+    await pantalla.findByText('Primera.');
+    await usuario.click(pantalla.getByRole('button', { name: 'Nueva conversación' }));
+    const borrado = api.mock.calls.find((c) => c[1] === '/api/asistente/conversaciones/conversacion-0001');
+    expect(borrado[2]).toEqual({ metodo: 'DELETE', identidad: 'dev-oficina-hatillo' });
+    await Preguntar(usuario, 'otra');
+    await pantalla.findByText('Segunda.');
+    expect(consultas(api)[1][2].json).toEqual({ pregunta: 'otra' });
+  });
+
+  test('avisa cuando el servidor reinició la conversación', async () => {
+    const usuario = eventoUsuario.setup();
+    const api = Api([Respuesta({ message: 'Hay 7.', conversacion: { id: 'conversacion-0003', reiniciada: true, motivo: 'expirada' } })]);
+    render(<Pagina solicitarApi={api} />);
+    await Preguntar(usuario, '¿Y esos?');
+    expect(await pantalla.findByText(/expiró por inactividad; esta pregunta se respondió sin el contexto anterior/)).toBeInTheDocument();
+  });
+
+  test('salir borra la memoria del servidor con la identidad saliente; nada se guarda en el navegador', async () => {
+    const usuario = eventoUsuario.setup();
+    const guardar = jest.spyOn(Storage.prototype, 'setItem');
+    const solicitarApi = jest.fn(async (_b, ruta) => {
+      if (ruta === '/api/proceso/contexto') return OFICINA;
+      if (ruta === '/api/asistente/disponibilidad') return { disponible: true };
+      if (ruta === '/api/asistente/consultas') return Respuesta({ message: 'Hay 7 casos.', conversacion: CONVERSACION });
+      return {};
+    });
+    render(<Aplicacion direccionApi="http://127.0.0.1:4000" ambiente="test"
+      consultarEstado={async () => ({ dependenciasDisponibles: true })} solicitarApi={solicitarApi} />);
+    await usuario.click(pantalla.getByRole('button', { name: 'Continuar' }));
+    await usuario.click(await pantalla.findByRole('button', { name: 'Asistente de datos' }));
+    await Preguntar(usuario, '¿Cuántos casos?');
+    await pantalla.findByText('Hay 7 casos.');
+    await usuario.click(pantalla.getByRole('button', { name: 'Salir' }));
+    const borrado = solicitarApi.mock.calls.find((c) => c[1] === '/api/asistente/conversaciones/conversacion-0001');
+    expect(borrado[2].identidad).toBe('dev-establecimiento-unico');
+    expect(guardar.mock.calls.filter(([clave]) => /asistente/i.test(String(clave)))).toHaveLength(0);
+    guardar.mockRestore();
   });
 });
 

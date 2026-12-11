@@ -5,12 +5,16 @@
  * Consultas en lenguaje natural sobre datos institucionales de solo lectura.
  * - Solo habla con la API de SIA (POST /api/asistente/consultas); nunca con el servicio Python.
  * - El ámbito y las capacidades los decide el servidor con la sesión; aquí no se eligen.
- * - Cada pregunta se responde por separado: el historial es visual, vive en memoria de la
- *   aplicación y se borra al salir o cambiar de identidad. No se guarda en el navegador.
+ * - Paso 8.1: admite preguntas de seguimiento. La memoria conversacional vive en el servidor;
+ *   aquí solo se conserva el historial visual y el identificador opaco de la conversación, en
+ *   memoria de la aplicación. Se borra con Nueva conversación, al salir o al cambiar de identidad.
+ *   No se guarda en el navegador.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Aviso } from '../../componentes/interfaz';
-import { ConsultarAsistente, ConsultarDisponibilidad, MAX_PREGUNTA, NormalizarPregunta } from './cliente-asistente';
+import {
+  ConsultarAsistente, ConsultarDisponibilidad, ConversacionActual, EliminarConversacion, MAX_PREGUNTA, NormalizarPregunta
+} from './cliente-asistente';
 import { SugerenciasPara } from './presentacion';
 import RespuestaAsistente from './RespuestaAsistente';
 import './asistente.css';
@@ -63,7 +67,7 @@ function Compositor({ valor, alCambiar, alEnviar, ocupado, bloqueado, referencia
         </button>
       </div>
       <p id="asistente-datos-ayuda" className="asistente-datos-ayuda">
-        Cada pregunta se responde por separado: incluye el período, el lugar o el estado que necesites.
+        Puedes hacer preguntas de seguimiento sobre la consulta anterior, por ejemplo «ahora por región».
         {' '}Enter envía; Mayús + Enter agrega una línea.
         {restante <= 200 ? <span className="asistente-datos-contador">{` Quedan ${restante} caracteres.`}</span> : null}
       </p>
@@ -123,7 +127,8 @@ export default function AsistenteDatosPagina({
     const id = `${Date.now()}-${secuencia}`;
     alActualizar((anterior) => [...anterior, { id, pregunta, pendiente: true, resultado: null }]);
     establecerBorrador('');
-    const resultado = await ConsultarAsistente({ direccionApi, identidad, pregunta, solicitarApi });
+    const conversacionId = ConversacionActual(conversacion);
+    const resultado = await ConsultarAsistente({ direccionApi, identidad, pregunta, conversacionId, solicitarApi });
     alActualizar((anterior) => anterior.map((e) => (e.id === id ? { ...e, pendiente: false, resultado } : e)));
     if (resultado.tipo === 'error' && resultado.codigo === 'HTTP_503') {
       establecerDisponible(false);
@@ -148,6 +153,7 @@ export default function AsistenteDatosPagina({
   }
 
   function Nueva() {
+    EliminarConversacion({ direccionApi, identidad, conversacionId: ConversacionActual(conversacion), solicitarApi });
     alActualizar(() => []);
     establecerBorrador('');
     if (campo.current) {

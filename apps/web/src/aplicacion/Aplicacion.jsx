@@ -27,6 +27,7 @@ import ListaReferencias from '../funcionalidades/referencias/ListaReferencias';
 import PosiblesReferenciasPagina from '../funcionalidades/posibles/PosiblesReferenciasPagina';
 import SesionesPagina from '../funcionalidades/sesiones/SesionesPagina';
 import AsistenteDatosPagina from '../funcionalidades/asistente/AsistenteDatosPagina';
+import { ConversacionActual, EliminarConversacion } from '../funcionalidades/asistente/cliente-asistente';
 import { IDENTIDADES_DESARROLLO } from './identidades-desarrollo';
 import { SolicitarApi } from '../servicios/cliente-api';
 
@@ -96,6 +97,8 @@ export default function Aplicacion({
   const sesionAsistente = useRef(0);
 
   function ReiniciarAsistente() {
+    // Paso 8.1: la limpieza visual también borra la memoria del servidor (con la identidad saliente)
+    EliminarConversacion({ direccionApi, identidad, conversacionId: ConversacionActual(conversacionAsistente), solicitarApi });
     sesionAsistente.current += 1;
     establecerConversacionAsistente([]);
   }

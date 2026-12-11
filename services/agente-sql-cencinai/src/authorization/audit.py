@@ -24,7 +24,8 @@ from datetime import datetime, timezone
 
 FIELDS = ("event", "time", "request_id", "principal_ref", "identity_source", "origin", "capability", "level",
           "scope_sha256", "authorization", "status", "code", "entities", "matrix", "seconds", "row_count",
-          "question_fingerprint")
+          "question_fingerprint", "conversation_ref", "memory_version", "interaction", "memory_tokens",
+          "memory_pending", "memory_action")          # Paso 8.1: metadata only, never the memory content
 
 
 class AuditLog:

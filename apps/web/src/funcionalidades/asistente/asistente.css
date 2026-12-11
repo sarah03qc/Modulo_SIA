@@ -546,3 +546,32 @@
     max-width: 92%;
   }
 }
+
+/* Paso 8.1: lectura contextual de la pregunta y aviso de conversación reiniciada */
+.asistente-datos-interpretada {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.asistente-datos-interpretada summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.asistente-datos-interpretada summary:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.asistente-datos-interpretada p {
+  margin: 0.3rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--borde-suave);
+}
+
+.asistente-datos-reinicio {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}

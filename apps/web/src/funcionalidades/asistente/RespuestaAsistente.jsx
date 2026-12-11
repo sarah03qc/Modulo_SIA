@@ -209,6 +209,41 @@ function Copiar({ texto, etiqueta, confirmacion, alAvisar }) {
   return <button type="button" className="secundario asistente-datos-accion" onClick={Ejecutar}>{etiqueta}</button>;
 }
 
+/**
+ * Paso 8.1: lectura de la pregunta cuando el contexto la completó o la modificó.
+ * Solo la pregunta resuelta; nunca la memoria interna, el SQL anterior ni la autorización.
+ */
+function ConsultaInterpretada({ texto }) {
+  if (typeof texto !== 'string' || !texto.trim()) {
+    return null;
+  }
+  return (
+    <details className="asistente-datos-interpretada">
+      <summary>Consulta interpretada</summary>
+      <p>{texto}</p>
+    </details>
+  );
+}
+
+const MOTIVOS_REINICIO = {
+  expirada: 'La conversación anterior expiró por inactividad',
+  permisos_cambiados: 'Tus permisos o tu ámbito cambiaron',
+  ajena: 'La conversación anterior no está disponible'
+};
+
+function AvisoConversacion({ datos }) {
+  const conversacion = datos.conversacion;
+  if (!conversacion || !conversacion.reiniciada) {
+    return null;
+  }
+  const motivo = MOTIVOS_REINICIO[conversacion.motivo] || 'La conversación anterior no está disponible';
+  return (
+    <p className="asistente-datos-reinicio">
+      {`${motivo}; esta pregunta se respondió sin el contexto anterior.`}
+    </p>
+  );
+}
+
 const TITULOS = {
   aclaracion: 'Se necesita precisar la pregunta',
   abstencion: 'No es posible responder con los datos disponibles',
@@ -251,9 +286,10 @@ export default function RespuestaAsistente({ resultado, pregunta, alReintentar, 
         <TextoRespuesta texto={datos.message} />
         {datos.status === 'aclaracion' ? (
           <p className="asistente-datos-orientacion">
-            Cada pregunta se responde por separado: escribe la pregunta completa con la precisión indicada.
+            Puedes responder solo con lo que falta precisar o escribir de nuevo la pregunta completa.
           </p>
         ) : null}
+        <AvisoConversacion datos={datos} />
         {reintentar || editar ? (
           <div className="asistente-datos-acciones">
             {editar ? <button type="button" className="secundario asistente-datos-accion" onClick={() => alEditar(pregunta)}>Editar la pregunta</button> : null}
@@ -267,6 +303,8 @@ export default function RespuestaAsistente({ resultado, pregunta, alReintentar, 
   const hayTabla = tabla && !unico && tabla.display && tabla.display.rows.length > 0;
   return (
     <div className="asistente-datos-respuesta estado-exito">
+      <AvisoConversacion datos={datos} />
+      <ConsultaInterpretada texto={datos.consulta_interpretada} />
       {unico ? <ValorDestacado etiqueta={unico.etiqueta} valor={unico.valor} /> : null}
       <TextoRespuesta texto={datos.message} />
       {hayTabla ? <TablaResultados tabla={tabla} titulo={`Resultados de: ${pregunta}`} /> : null}

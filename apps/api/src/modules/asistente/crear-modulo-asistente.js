@@ -9,6 +9,8 @@ const fs = require('fs');
 const { CrearEmisorContexto } = require('./contexto-asistente');
 const { CrearClienteAgente } = require('./cliente-agente');
 const { CrearServicioAsistente } = require('./servicio-asistente');
+const { CrearAlmacenConversaciones } = require('./memoria-conversacional');
+const { HuellaCatalogoCapacidades } = require('./contexto-asistente');
 
 /*
   Compone el módulo del asistente.
@@ -32,14 +34,26 @@ function CrearModuloAsistente(dependencias) {
   if (asistente && !cliente) {
     cliente = CrearClienteAgente({ url: asistente.serviceUrl, timeoutMs: asistente.timeoutMs });
   }
+  // Paso 8.1: memoria conversacional temporal, propiedad de Node
+  let memoria = dependencias.memoria || null;
+  const configMemoria = asistente && asistente.memory;
+  if (!memoria && configMemoria && configMemoria.enabled) {
+    memoria = CrearAlmacenConversaciones({
+      ttlMs: configMemoria.ttlMs,
+      maxEstados: configMemoria.maxStates,
+      maxGlobal: configMemoria.maxConversations,
+      huellaPolitica: `${HuellaCatalogoCapacidades()}|periodo:${config.sidinaccPeriodId}`
+    });
+  }
   const servicio = CrearServicioAsistente({
     emisor,
     cliente,
+    memoria,
     logger,
     exponerTecnico: Boolean(asistente && asistente.technicalDetails && config.nodeEnv === 'development'),
     nuevoId: dependencias.nuevoId
   });
-  return { servicio, configurado: Boolean(emisor && cliente) };
+  return { servicio, memoria, configurado: Boolean(emisor && cliente) };
 }
 
 module.exports = { CrearModuloAsistente };

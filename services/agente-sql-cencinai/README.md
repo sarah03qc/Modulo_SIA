@@ -98,3 +98,7 @@ Cada pregunta se responde dentro del ámbito del usuario autenticado en SIA. Det
 ## Asistente de datos en SIA (Paso 8)
 
 La interfaz de uso ordinario es **Análisis → Asistente de datos** en la aplicación web (requiere `assistant.query`). React llama solo a `POST /api/asistente/consultas` (y `GET /api/asistente/disponibilidad`); nunca a este servicio. `npm run dev` en la raíz inicia este servicio si existe `.venv`; `npm run dev:asistente` lo inicia solo. La interfaz Streamlit queda como herramienta de desarrollo. Detalle en `docs/PASO-8-INTEGRACION-INTERFAZ.md`.
+
+## Memoria conversacional (Paso 8.1)
+
+Preguntas de seguimiento («ahora por oficina local», «¿y los cerrados?») con memoria semántica compacta: Node guarda en memoria del proceso hasta 3 estados por conversación (ligados al principal y a la huella de su acceso, 30 min de inactividad) y envía la porción seleccionada firmada en el contexto Ed25519; este servicio la valida, la limita a `SIA_MEMORIA_TOKENS` (512) y la usa en la misma llamada de generación. Cada pregunta se vuelve a generar, validar, autorizar y ejecutar. Desactivar: `SIA_MEMORIA=0` aquí o `ASSISTANT_MEMORY=false` en `apps/api`. Detalle y evaluación en `docs/PASO-8.1-MEMORIA-CONVERSACIONAL.md`.

@@ -17,6 +17,8 @@ const { TieneCapacidad } = require('../../infrastructure/auth/authorization-poli
 
   Formato: JWS compacto con Ed25519 (alg EdDSA). Vida de 60 segundos,
   ligado a una sola pregunta (pregunta_sha256) y a una sola solicitud (jti).
+  Paso 8.1: si la pregunta pertenece a una conversación, el bloque opcional conversacion
+  liga además el identificador, la versión y el sha256 exacto de la memoria enviada.
   La clave privada vive fuera del repositorio; Python solo tiene la pública.
 */
 
@@ -130,6 +132,14 @@ function CrearEmisorContexto(opciones) {
       datos: { periodoSidinacc },
       politica: { catalogoCapacidades: catalogo }
     };
+    if (solicitud.conversacion) {
+      const { id, version, memoriaSha256 } = solicitud.conversacion;
+      if (typeof id !== 'string' || !Number.isInteger(version) || version < 0
+        || !(memoriaSha256 === null || /^[0-9a-f]{64}$/.test(memoriaSha256))) {
+        throw new Error('La conversación del asistente no es válida.');
+      }
+      contenido.conversacion = { id, version, memoria_sha256: memoriaSha256 };
+    }
     const cuerpo = Base64Url(JSON.stringify(contenido));
     const firma = crypto.sign(null, Buffer.from(`${encabezado}.${cuerpo}`, 'ascii'), clavePrivada);
     return `${encabezado}.${cuerpo}.${Base64Url(firma)}`;

@@ -168,7 +168,33 @@ function CargarAsistente(env) {
   const technicalDetails = definida(env.ASSISTANT_TECHNICAL_DETAILS)
     ? ExigirBooleano(env, 'ASSISTANT_TECHNICAL_DETAILS')
     : false;
-  return { serviceUrl: parsed.origin, signingKeyFile, timeoutMs, technicalDetails };
+  return { serviceUrl: parsed.origin, signingKeyFile, timeoutMs, technicalDetails, memory: CargarMemoriaAsistente(env, definida) };
+}
+
+/**
+ * Memoria conversacional del Asistente de datos (Paso 8.1), en memoria del proceso
+ *
+ * ASSISTANT_MEMORY=false la desactiva: cada pregunta se responde de forma independiente.
+ * La autorización no depende de esta configuración
+ */
+function CargarMemoriaAsistente(env, definida) {
+  const enabled = definida(env.ASSISTANT_MEMORY) ? ExigirBooleano(env, 'ASSISTANT_MEMORY') : true;
+  const rango = (clave, porDefecto, minimo, maximo) => {
+    if (!definida(env[clave])) {
+      return porDefecto;
+    }
+    const valor = ExigirEnteroPositivo(env, clave);
+    if (valor < minimo || valor > maximo) {
+      throw new ErrorConfiguracion(`${clave} debe estar entre ${minimo} y ${maximo}.`);
+    }
+    return valor;
+  };
+  return {
+    enabled,
+    ttlMs: rango('ASSISTANT_MEMORY_TTL_MINUTES', 30, 1, 240) * 60 * 1000,
+    maxStates: rango('ASSISTANT_MEMORY_MAX_STATES', 3, 1, 3),
+    maxConversations: rango('ASSISTANT_MEMORY_MAX_CONVERSATIONS', 500, 10, 5000)
+  };
 }
 
 /**

@@ -143,6 +143,32 @@ def entregar_sql_interpretado(sql: str = "", error: str = "", interpretacion: di
     return "entregado"
 
 
+# Paso 8.1: contextual delivery, used only on turns that carry conversational memory (prompt 7.2). Two flat
+# string fields are added to the same tool (no nested state object): the interaction type and the
+# autonomous question actually answered. The declared interpretation above is reused as semantic state.
+class EntregaSQLContextual(EntregaSQL):
+    tipo: str = Field("independiente", description="independiente, continuacion, modificacion, aclaracion o recuperacion.")
+    pregunta_resuelta: str = Field("", description="Pregunta autónoma completa que se responde, sin pronombres ni elipsis.")
+
+
+@tool("entregar_sql", args_schema=EntregaSQLContextual)
+def entregar_sql_contextual(sql: str = "", error: str = "", interpretacion: dict | None = None, tipo: str = "independiente",
+                            pregunta_resuelta: str = "") -> str:
+    """Entrega el resultado final del Generador con contexto conversacional (Paso 8.1). Llena EXACTAMENTE uno de
+    sql o error; con sql, incluye interpretacion. Incluye siempre tipo y pregunta_resuelta."""
+    return "entregado"
+
+
+def _memory_version():
+    from src.conversation_memory import MEMORY_VERSION
+    return MEMORY_VERSION
+
+
+def contextual_tools():
+    from langchain_core.utils.function_calling import convert_to_openai_tool
+    return [convert_to_openai_tool(entregar_sql_contextual)]
+
+
 def delivery_tool(prompt_version):
     return entregar_sql_interpretado if prompt_version == PROMPT_VERSION_7_2 else entregar_sql
 
@@ -256,7 +282,7 @@ con lo mostrado."""
             return {"success": False, "sql": "", "error": "El modelo no entregó SQL ni error"}
         return {"success": True, "sql": sql, "error": ""}
 
-    def build_multibase_messages(self, question, context, knowledge=True, overlay=True):
+    def build_multibase_messages(self, question, context, knowledge=True, overlay=True, memory_text=None):
         """Prompt for a MultibaseContext; independent of how the context was obtained.
         knowledge=True adds the complementary glossary and granularity selected for the
         context entities (src/semantic_knowledge); False reproduces the context-only prompt."""
@@ -280,6 +306,11 @@ con lo mostrado."""
                        + render(select(context)))
         text = (f"Pregunta del usuario: {question}\n\n"
                 f"Contexto multibase (JSON compacto, estrategia {context.strategy}):\n{serialize(payload)}")
+        if memory_text and self.prompt_version == PROMPT_VERSION_7_2:
+            # Paso 8.1: rules and memory only on turns with memory; turns without it keep the 7.2 prompt unchanged.
+            from src.conversation_memory import MEMORY_RULES
+            system += "\n" + MEMORY_RULES
+            text = f"{memory_text}\n\nPregunta actual del usuario: {question}\n\n" + text.split("\n\n", 1)[1]
         return [SystemMessage(content=system), HumanMessage(content=text)]
 
     def prompt_metadata(self):
@@ -290,20 +321,25 @@ con lo mostrado."""
         from src import catalog_values
         values = catalog_values.version() if (self.prompt_version == PROMPT_VERSION_7_2 and self.catalog_values) else None
         return {"prompt_version": self.prompt_version, "catalog_values": values, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
-                "semantic_overlay": overlay_version()}
+                "semantic_overlay": overlay_version(), "memory_rules": _memory_version()}
 
-    def generate_from_context(self, question, context):
-        """Generate T-SQL from a MultibaseContext. Validation happens outside the generator."""
-        return self._invoke_sql_tool(self.build_multibase_messages(question, context), context.strategy)
+    def generate_from_context(self, question, context, memory_text=None):
+        """Generate T-SQL from a MultibaseContext. Validation happens outside the generator.
+        memory_text (Paso 8.1): rendered conversational memory; enables the contextual delivery."""
+        contextual = bool(memory_text) and self.prompt_version == PROMPT_VERSION_7_2
+        return self._invoke_sql_tool(self.build_multibase_messages(question, context, memory_text=memory_text),
+                                     context.strategy, contextual=contextual)
 
-    def build_correction_messages(self, question, context, rejected_sql, diagnostic, routes):
+    def build_correction_messages(self, question, context, rejected_sql, diagnostic, routes, memory_text=None, resolved=None):
         """Single correction request (Paso 5.4.2): the same system prompt and authorized context,
         plus the rejected SQL, the structured diagnostic and the pertinent authorized routes.
         Provider-agnostic: one system and one user message."""
-        messages = self.build_multibase_messages(question, context)
+        messages = self.build_multibase_messages(question, context, memory_text=memory_text)
         block = {"sql_rechazado": rejected_sql,
                  "diagnostico": {k: diagnostic.get(k) for k in ("code", "message", "details")},
                  "rutas_autorizadas_pertinentes": routes}
+        if memory_text and resolved:            # Paso 8.1: keep the contextual reading of the first attempt
+            block["pregunta_resuelta"] = resolved
         details = diagnostic.get("details") or {}
         if diagnostic.get("code") in SHAPE_CODES:
             instructions = SHAPE_CORRECTION_INSTRUCTIONS
@@ -315,14 +351,17 @@ con lo mostrado."""
                 + json.dumps(block, ensure_ascii=False, default=str, separators=(",", ":")))
         return [messages[0], HumanMessage(content=text)]
 
-    def correct_from_diagnostic(self, question, context, rejected_sql, diagnostic, routes):
+    def correct_from_diagnostic(self, question, context, rejected_sql, diagnostic, routes, memory_text=None, resolved=None):
         """One additional call; the caller validates the result again before any execution."""
-        return self._invoke_sql_tool(self.build_correction_messages(question, context, rejected_sql, diagnostic, routes),
-                                     context.strategy)
+        contextual = bool(memory_text) and self.prompt_version == PROMPT_VERSION_7_2
+        return self._invoke_sql_tool(self.build_correction_messages(question, context, rejected_sql, diagnostic, routes,
+                                                                    memory_text, resolved),
+                                     context.strategy, contextual=contextual)
 
-    def _invoke_sql_tool(self, messages, strategy):
+    def _invoke_sql_tool(self, messages, strategy, contextual=False):
         try:
-            response = invoke_with_backoff(self.llm, messages)
+            # Paso 8.1: same bound model; the contextual tool replaces the bound one for this call only
+            response = self.llm.invoke(messages, tools=contextual_tools()) if contextual else invoke_with_backoff(self.llm, messages)
         except Exception:
             return {"success": False, "sql": "", "error": "No se pudo generar la consulta con el proveedor. Revisa la clave, el modelo y su disponibilidad."}
         usage = getattr(response, "usage_metadata", None) or {}
@@ -333,6 +372,9 @@ con lo mostrado."""
         args = response.tool_calls[0]["args"]
         error = (args.get("error") or "").strip()
         sql = _clean_sql(args.get("sql") or "")
+        if contextual:
+            result["interaction"] = args.get("tipo") if isinstance(args.get("tipo"), str) else ""
+            result["resolved_question"] = args.get("pregunta_resuelta") if isinstance(args.get("pregunta_resuelta"), str) else ""
         if error:
             return dict(result, error=error)
         if not sql:

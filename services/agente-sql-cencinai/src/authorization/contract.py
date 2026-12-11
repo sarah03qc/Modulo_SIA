@@ -8,6 +8,10 @@ from roles. Anything that does not verify fails closed with a stable code.
 Token: compact JWS, header {"alg": "EdDSA", "typ": "sia-agente-ctx+jws", "kid"}; payload
 "sia-agente-autorizacion/1" (see apps/api/src/modules/asistente/contexto-asistente.js).
 
+Paso 8.1: the payload may carry an optional claim "conversacion" {id, version, memoria_sha256} that binds
+the request to one conversation of the Node memory store and to the exact memory text sent with it
+(memoria_sha256 is null when no memory is sent). It is context, never a permission.
+
 The Node catalog of capabilities, the grant per role and the synthetic development identities
 come from knowledge/authorization/node_contract.json, exported by
 `node scripts/asistente-exportar-contrato.js`; it is a generated copy, not a second role system.
@@ -36,13 +40,16 @@ MAX_ESTABLISHMENTS = 500
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 _PAYLOAD_KEYS = {"contrato", "iss", "aud", "iat", "exp", "jti", "entorno", "pregunta_sha256", "principal",
                  "acceso", "datos", "politica"}
+_CONVERSATION_KEYS = {"id", "version", "memoria_sha256"}
+_CONVERSATION_ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _ACCESS_KEYS = {"nivel", "regionId", "oficinaLocalId", "establecimientoIds", "ambitoConfirmado", "roles", "capacidades"}
 
 # Codes are stable; user messages never name capabilities, entities or scopes of others.
 CONTEXT_CODES = ("AUTH_CONTEXT_MISSING", "AUTH_CONTEXT_MALFORMED", "AUTH_SIGNATURE_INVALID", "AUTH_CONTEXT_EXPIRED",
                  "AUTH_CONTEXT_REPLAYED", "AUTH_CONTEXT_MISMATCH", "AUTH_CONTRACT_UNKNOWN", "AUTH_SCOPE_UNCONFIRMED",
                  "AUTH_SCOPE_INVALID", "AUTH_CAPABILITY_UNKNOWN", "AUTH_CAPABILITY_MISSING", "AUTH_POLICY_MISMATCH",
-                 "AUTH_DEVELOPMENT_DISABLED")
+                 "AUTH_DEVELOPMENT_DISABLED", "AUTH_MEMORY_MISMATCH")
 
 
 class AuthorizationContextError(ValueError):
@@ -233,7 +240,15 @@ def verify_token(token, *, public_key, question, request_id, environment, replay
         payload = json.loads(_b64decode(body_b64))
     except (ValueError, UnicodeDecodeError):
         raise AuthorizationContextError("AUTH_CONTEXT_MALFORMED") from None
-    if not isinstance(payload, dict) or set(payload) != _PAYLOAD_KEYS:
+    if not isinstance(payload, dict) or set(payload) not in (_PAYLOAD_KEYS, _PAYLOAD_KEYS | {"conversacion"}):
+        raise AuthorizationContextError("AUTH_CONTEXT_MALFORMED")
+    conversation = payload.get("conversacion")
+    if conversation is not None and (
+            not isinstance(conversation, dict) or set(conversation) != _CONVERSATION_KEYS
+            or not isinstance(conversation["id"], str) or not _CONVERSATION_ID.fullmatch(conversation["id"])
+            or type(conversation["version"]) is not int or not 0 <= conversation["version"] < 10 ** 9
+            or not (conversation["memoria_sha256"] is None
+                    or (isinstance(conversation["memoria_sha256"], str) and _SHA256.fullmatch(conversation["memoria_sha256"])))):
         raise AuthorizationContextError("AUTH_CONTEXT_MALFORMED")
     if payload["contrato"] != CONTRACT:
         raise AuthorizationContextError("AUTH_CONTRACT_UNKNOWN")
@@ -269,7 +284,8 @@ def verify_token(token, *, public_key, question, request_id, environment, replay
                                 capabilities=capabilities, roles=roles, period_id=data["periodoSidinacc"],
                                 request_id=jti, question_sha256=payload["pregunta_sha256"], principal_ref=principal["ref"],
                                 identity_source=principal["fuente"], issued_at=iat, expires_at=exp, environment=environment,
-                                origin="firmado", capability_catalog=policy["catalogoCapacidades"])
+                                origin="firmado", capability_catalog=policy["catalogoCapacidades"],
+                                extra={"conversacion": dict(conversation)} if conversation else {})
 
 
 # ---- development (synthetic identities, no signature) ------------------------------------------

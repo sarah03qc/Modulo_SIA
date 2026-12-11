@@ -20,9 +20,16 @@ No explorer, no retriever and no embedding model on this path. The historical si
 flow (src/query_pipeline.py) is untouched and separate.
 
 Everything reusable (verified graph, semantic knowledge, overlay, context, generator,
-composer) is loaded and verified once in from_config(); run() handles one independent
-question and returns a ChatResponse (src/chat_contract.py). Rejected SQL is never executed
-and never returned.
+composer) is loaded and verified once in from_config(); run() handles one question and returns a
+ChatResponse (src/chat_contract.py). Rejected SQL is never executed and never returned.
+
+Paso 8.1 (conversational memory): run(question, authorization, memory) may receive the bounded memory
+that Node selected for this conversation (src/conversation_memory.py), already bound to the signed
+context. It is rendered within a token budget into the SAME generation call, which also declares the
+interaction type and the autonomous question it answered; no other model call is added. Every turn is
+generated, validated, authorized and executed again; the memory never authorizes anything. The
+response carries a proposal for Node: a new state only after a successful execution, derived from
+the executed SQL tree and the non-contradicted declaration (never from the answer text).
 """
 import hashlib
 import re
@@ -50,6 +57,17 @@ WRITE_REQUEST = re.compile(r"^\s*(?:por favor[,\s]+)?(?:elimin|borr|actualiz|mod
                            r"reabre|reabrir|reactiva|reactivar|archiva|archivar|asigna|asignar|traslada|trasladar)\s+" + _WRITE_OBJECT, re.I)
 WRITE_TEXT = re.compile(r"\b(DELETE|INSERT|UPDATE|MERGE|DROP|eliminaci[oó]n|escritura|modificaci[oó]n de (datos|registros)|"
                         r"solo lectura|solo se permiten consultas)\b", re.I)
+# Paso 8.1: contextual write requests ("Ahora ciérralos todos", "y bórralas"): enclitic pronouns after a connector.
+CONTEXTUAL_WRITE = re.compile(r"^\s*(?:(?:y|e|ahora|entonces|luego|tambi[eé]n|por favor)[,\s]+)*"
+                              r"(?:ci[eé]rr|cerr|b[oó]rr|elim[ií]n|actual[ií]z|modif[ií]c|an[uú]l|desact[ií]v|reabr|re[aá]br|arch[ií]v|"
+                              r"as[ií]gn|trasl[aá]d|registr|cr[eé])[a-záéíóú]*?(?:los|las|lo|la|les)\b", re.I)
+# Paso 8.1: a question that only points to a previous result ("¿Y esos por región?") cannot be resolved without
+# conversation memory; it is clarified deterministically instead of guessing a population (no model call).
+DANGLING_REFERENCE = re.compile(r"^(?:y|e|ahora|tambien|entonces)?\s*(?:(?:cuant[oa]s|cual(?:es)?|que)\s+de\s+)?"
+                                r"(?:esos|esas|ellos|ellas|aquellos|aquellas|los anteriores|las anteriores|el primero|la primera|"
+                                r"el anterior|la anterior|lo mismo)\b|^(?:volve|volver|regresa|regresar|vuelve)\s+a\s+la\s+consulta\b")
+DANGLING_MESSAGE = ("No hay una consulta anterior en esta conversación a la que pueda referirse la pregunta. "
+                    "Escribe la pregunta completa, por ejemplo: ¿cuántos casos activos hay por región?")
 CLARIFICATION_HINT = re.compile(r"ambig|aclar|precis|especifi|indique|indica |a qué te refieres|cuál de|qué tipo de", re.I)
 
 MESSAGES = {
@@ -148,18 +166,56 @@ class RecordingLLM:
 
 
 class _PhasedGenerator:
-    """Marks which phase each model call belongs to; behaviour of the generator is unchanged."""
+    """Marks which phase each model call belongs to; behaviour of the generator is unchanged.
+    Paso 8.1: on a turn with memory it passes the rendered memory to the generation and to the single
+    correction, and lets the turn observe the declared interaction and resolved question."""
 
     def __init__(self, generator, recorder):
         self.generator, self.recorder = generator, recorder
+        self.memory_text, self.turn = None, None
 
     def generate_from_context(self, question, context):
         self.recorder.phase = "generacion"
-        return self.generator.generate_from_context(question, context)
+        if self.memory_text:
+            result = self.generator.generate_from_context(question, context, memory_text=self.memory_text)
+        else:
+            result = self.generator.generate_from_context(question, context)
+        if self.turn is not None:
+            self.turn.observe(result)
+        return result
 
     def correct_from_diagnostic(self, *args, **kwargs):
         self.recorder.phase = "correccion"
-        return self.generator.correct_from_diagnostic(*args, **kwargs)
+        if self.memory_text:
+            kwargs.update(memory_text=self.memory_text, resolved=self.turn.resolved if self.turn else None)
+        result = self.generator.correct_from_diagnostic(*args, **kwargs)
+        if self.turn is not None and self.memory_text:
+            self.turn.observe(result, correction=True)
+        return result
+
+
+class _Turn:
+    """Contextual reading of one turn (Paso 8.1). Without memory it is the question itself."""
+
+    def __init__(self, question, shape, contextual):
+        self.question, self.resolved, self.interaction = question, question, "independiente"
+        self.shape, self.contextual = shape, contextual
+
+    def observe(self, result, correction=False):
+        from src.conversation_memory import clean, normalize_interaction
+        if not self.contextual or not isinstance(result, dict):
+            return
+        resolved = clean(result.get("resolved_question"), 400)
+        if correction and not resolved:
+            return
+        if result.get("interaction") or not correction:
+            self.interaction = normalize_interaction(result.get("interaction"))
+        if resolved:
+            self.resolved = resolved
+        if self.shape is not None and self.resolved != self.question:
+            # Shape intentions (ranking, distribution, detail) follow the resolved question
+            from src.query_shape import intent
+            self.shape.spec = intent(self.resolved)
 
 
 def normalize_question(question):
@@ -171,7 +227,7 @@ def normalize_question(question):
         return text, "empty"
     if len(text) > MAX_QUESTION_CHARS:
         return text, "too_long"
-    if WRITE_REQUEST.search(text):
+    if WRITE_REQUEST.search(text) or CONTEXTUAL_WRITE.search(text):
         return text, "write"
     return text, None
 
@@ -268,11 +324,13 @@ class MultibasePipeline:
                    audit=AuditLog.from_env())
 
     # ---- one question -----------------------------------------------------------------------
-    def run(self, question, authorization=None):
-        """One independent question under a verified AuthorizationContext (mandatory: without it
-        the answer is contexto_invalido and nothing is generated or executed)."""
+    def run(self, question, authorization=None, memory=None):
+        """One question under a verified AuthorizationContext (mandatory: without it the answer is
+        contexto_invalido and nothing is generated or executed). memory (Paso 8.1): None, or the
+        conversation memory of this request (conversation_memory.Memory, or TextualHistory in the
+        experiment), already validated and bound to the context by the caller."""
         with self._lock:
-            return self._run(question, authorization)
+            return self._run(question, authorization, memory)
 
     def _usage(self, phase, attempt):
         calls = [c for c in self.recorder.calls if c["phase"] == phase]
@@ -308,7 +366,7 @@ class MultibasePipeline:
             return self.execute(guarded, self.context, None)
         return lookup
 
-    def _run(self, raw_question, authorization):
+    def _run(self, raw_question, authorization, memory=None):
         from src.authorization.contract import ASSISTANT_CAPABILITY, AuthorizationContext
         from src.authorization.guard import MESSAGES as AUTH_MESSAGES, authorize_sql, diagnose_authorized, is_sealed
         from src.services.security_check import SecurityError
@@ -318,13 +376,19 @@ class MultibasePipeline:
         state = {"estado": "no_evaluada", "profile": None, "analysis": None, "rows": 0, "empty": False}
         verified = authorization if isinstance(authorization, AuthorizationContext) else None
         question = raw_question or ""
+        turn_box = {"turn": None}
+        self.generator.memory_text, self.generator.turn = None, None
 
         def respond(status, message, **kwargs):
             technical["provider_calls"] = list(self.recorder.calls)
             block = self._authorization_block(verified, state, status, technical.get("code"))
             extra = {"request_id": verified.request_id} if verified is not None else {}
+            turn = turn_box["turn"]
+            memory_out = self._memory_proposal(status, message, technical, turn, state, verified, question)
             response = ChatResponse(status, message, question=question, usage=usage, technical=technical,
                                     authorization=block, total_seconds=round(time.perf_counter() - started, 3),
+                                    resolved_question=turn.resolved if turn else None,
+                                    interaction=turn.interaction if turn else None, memory=memory_out,
                                     **extra, **kwargs)
             self._audit_response(response, verified, state, raw_question)
             return response
@@ -361,6 +425,14 @@ class MultibasePipeline:
         if problem == "write":
             technical["code"] = "WRITE_REQUEST"
             return respond("abstencion", WRITE_MESSAGE)
+        memory_text = None
+        if memory is not None and not problem:
+            memory_text = self._render_memory(memory, technical)
+        if not problem and self.config.memory and not memory_text:
+            from src.ambiguity import normalize
+            if DANGLING_REFERENCE.search(re.sub(r"[^\w\s]", " ", normalize(question)).strip()):
+                technical["code"] = "CONTEXT_REFERENCE_MISSING"
+                return respond("aclaracion", DANGLING_MESSAGE)
         if not problem and self.config.glossary_clarification:
             from src.ambiguity import check as ambiguity_check
             ambiguous = ambiguity_check(question)
@@ -376,11 +448,24 @@ class MultibasePipeline:
             from src.query_shape import ShapeCheck
             shape = ShapeCheck(question, self.context)
             technical["shape_intent"] = shape.spec
+        turn = _Turn(question, shape, contextual=bool(memory_text))
+        turn_box["turn"] = turn
+        self.generator.memory_text, self.generator.turn = memory_text, turn
         # RF-107: the generator only sees the profile's entities and columns; every attempt (first and
-        # correction) is diagnosed with the authorization-aware validator.
-        diagnose = lambda sql, _context, q: diagnose_authorized(sql, self.context, profile, q)  # noqa: E731
-        record = generate_with_autocorrection(self.generator, question, profile.context, self.autocorrection,
-                                              shape=shape, diagnose=diagnose)
+        # correction) is diagnosed with the authorization-aware validator (on the resolved question, 8.1).
+        diagnose = lambda sql, _context, q: diagnose_authorized(sql, self.context, profile, turn.resolved)  # noqa: E731
+        try:
+            record = generate_with_autocorrection(self.generator, question, profile.context, self.autocorrection,
+                                                  shape=shape, diagnose=diagnose)
+        finally:
+            self.generator.memory_text, self.generator.turn = None, None
+        if shape is not None and turn.resolved != question:
+            technical["shape_intent"] = shape.spec
+        if turn.contextual:
+            technical.update(interaction=turn.interaction)
+            if turn.resolved != question and (WRITE_REQUEST.search(turn.resolved) or CONTEXTUAL_WRITE.search(turn.resolved)):
+                technical["code"] = "WRITE_REQUEST"
+                return respond("abstencion", WRITE_MESSAGE)
         usage["generacion"] = self._usage("generacion", record["first"])
         if record["correction"] is not None:
             usage["correccion"] = self._usage("correccion", record["correction"])
@@ -395,7 +480,7 @@ class MultibasePipeline:
         provider_failed = any("error" in c for c in self.recorder.calls)
 
         if not final["valid"]:
-            return self._failure(record, final, auto, provider_failed, technical, respond, question, usage, state)
+            return self._failure(record, final, auto, provider_failed, technical, respond, turn.resolved, usage, state)
 
         sql = final["sql"]
         # ---- deterministic authorization of the final SQL, then the protected rewrite ------------
@@ -452,7 +537,9 @@ class MultibasePipeline:
             notes.append({"kind": "ambito", "text": SCOPE_EMPTY_NOTE.format(ambito=verified.scope_label())})
         contradicted = bool(interpretation and set(interpretation["contradicted"]) & MATERIAL)
         # Personal (C1) or sensitive (C4) data never reach the synthesis model: deterministic text.
-        composed = self.composer.compose(question, sql, result, tree, display_table(table), interpretation,
+        state["memory_state"] = self._memory_state(turn, interpretation, tree, sql, result, analysis)
+        # Paso 8.1: the answer is phrased for the resolved question; the history is never sent to the composer
+        composed = self.composer.compose(turn.resolved, sql, result, tree, display_table(table), interpretation,
                                          deterministic=contradicted or bool(analysis.exposed))
         u = composed["usage"]
         usage["respuesta"] = self._synthesis_usage(u)
@@ -462,6 +549,54 @@ class MultibasePipeline:
         return respond("exito", composed["answer"], table=table, sources=sources,
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
                        answer_mode=composed["mode"], interpretation=interpretation, notes=notes)
+
+    # ---- conversational memory (Paso 8.1) -------------------------------------------------------
+    def _render_memory(self, memory, technical):
+        """Rendered memory for the generation prompt, or None (memory disabled or empty)."""
+        from src.conversation_memory import MEMORY_RULES, estimate_tokens
+        from src.agent_generator_langchain import PROMPT_VERSION_7_2
+        if not self.config.memory or self.config.prompt_version != PROMPT_VERSION_7_2 or not memory:
+            technical["memoria"] = {"usada": False, "motivo": "deshabilitada" if not self.config.memory else "vacia"}
+            return None
+        text, meta = memory.render(self.config.memory_tokens, include_sql=self.config.memory_sql)
+        meta = dict(meta, usada=bool(text), presupuesto=self.config.memory_tokens,
+                    tokens_reglas=estimate_tokens(MEMORY_RULES))
+        technical["memoria"] = meta
+        return text or None
+
+    def _memory_state(self, turn, interpretation, tree, sql, result, analysis):
+        if not self.config.memory:
+            return None
+        from src.conversation_memory import build_state
+        try:
+            return build_state(question=turn.question, resolved=turn.resolved, interpretation=interpretation, tree=tree,
+                               sql=sql, sources=sources_from_tree(tree, self.context), row_count=result["row_count"],
+                               truncated=result["truncated"], exposed=bool(analysis.exposed), include_sql=self.config.memory_sql)
+        except Exception:                       # a state that cannot be built is not kept; the answer stays
+            return None
+
+    def _memory_proposal(self, status, message, technical, turn, state, verified, question):
+        """What Node should do with the conversation after this turn (None when memory is disabled)."""
+        if not self.config.memory:
+            return None
+        from src.conversation_memory import clean, proposal
+        conv = (verified.extra or {}).get("conversacion") if verified is not None else None
+        echo = {"id": conv["id"], "version": conv["version"]} if conv else None
+        code = technical.get("code")
+        interaction = turn.interaction if turn else "independiente"
+        # A failed provider call or an unverifiable context did not consume the pending clarification
+        pending = "mantener" if status == "contexto_invalido" or code in ("PROVIDER_ERROR", "MODEL_FORMAT_ERROR") else "descartar"
+        meta = technical.get("memoria")
+        if status == "exito" and state.get("memory_state"):
+            return proposal(action="actualizar", interaction=interaction, conversation=echo, state=state["memory_state"],
+                            pending="descartar", reason="exito", meta=meta)
+        if status == "aclaracion" and code in ("MODEL_CLARIFICATION", "GLOSSARY_AMBIGUITY"):
+            base = turn.resolved if turn else question
+            return proposal(action="aclaracion", interaction=interaction, conversation=echo, pending="descartar",
+                            clarification={"pregunta": clean(base, 300), "aclaracion": clean(message, 400)},
+                            reason=code, meta=meta)
+        return proposal(action="conservar", interaction=interaction, conversation=echo, pending=pending,
+                        reason=code or status, meta=meta)
 
     # ---- authorization outcome, block and audit -------------------------------------------------
     def _authorization_failure(self, exc, auto, respond, state):
@@ -491,6 +626,16 @@ class MultibasePipeline:
                          vacio_en_ambito=bool(state["empty"]))
         return block
 
+    def _memory_audit(self, response, verified):
+        """Paso 8.1: conversation metadata for the audit line (no memory content, no question)."""
+        conv = (verified.extra or {}).get("conversacion") if verified is not None else None
+        memory = response.memory or {}
+        meta = response.technical.get("memoria") or {}
+        return {"conversation_ref": self.audit.fingerprint("conversacion:" + conv["id"])[:24] if conv else None,
+                "memory_version": conv["version"] if conv else None, "interaction": response.interaction,
+                "memory_tokens": meta.get("tokens_estimados"), "memory_pending": meta.get("aclaracion"),
+                "memory_action": memory.get("accion")}
+
     def _audit_response(self, response, verified, state, raw_question):
         try:
             analysis = state.get("analysis")
@@ -504,7 +649,7 @@ class MultibasePipeline:
                 code=response.technical.get("code"), entities=list(analysis.entities) if analysis else None,
                 matrix=state["profile"].matrix_version if state.get("profile") else None,
                 seconds=response.total_seconds, row_count=state["rows"],
-                question_fingerprint=self.audit.fingerprint(raw_question))
+                question_fingerprint=self.audit.fingerprint(raw_question), **self._memory_audit(response, verified))
         except Exception:                                # the audit never changes the answer
             response.technical["audit_error"] = True
 

@@ -69,7 +69,7 @@ Se verificó en pruebas de API (`asistente.test.js`) y visualmente (la identidad
 
 - Vive solo en el estado de React (`Aplicacion.jsx`), por lo que se conserva al cambiar de vista dentro de la sesión.
 - Se borra con «Nueva conversación», al salir y al entrar con otra identidad; una respuesta tardía de una sesión anterior se descarta (contador de sesión).
-- No se usa `localStorage`, `sessionStorage`, IndexedDB, base institucional ni servicios externos. Cada pregunta se responde de forma independiente (el historial no se envía al agente).
+- No se usa `localStorage`, `sessionStorage`, IndexedDB, base institucional ni servicios externos. En el Paso 8 cada pregunta se respondía de forma independiente; desde el Paso 8.1 hay memoria conversacional acotada en el servidor (ver `PASO-8.1-MEMORIA-CONVERSACIONAL.md`).
 
 ## 8. Arranque
 

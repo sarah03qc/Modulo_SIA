@@ -34,6 +34,11 @@ from datetime import datetime, timezone
 import uuid
 
 CONTRACT_VERSION = "7.3"
+
+
+def _plain(text):
+    import re
+    return re.sub(r"[\W_]+", " ", (text or "").casefold()).strip()
 STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad", "no_autorizado",
             "contexto_invalido")
 COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "presentacion", "respuesta")
@@ -89,6 +94,10 @@ class ChatResponse:
     notes: list = field(default_factory=list)
     # 7.3 (Paso 7.3.1): verified authorization context and applied policy (never other scopes)
     authorization: dict | None = None
+    # 8.1 (Paso 8.1): contextual resolution and the memory proposal for Node (never sent to the browser)
+    resolved_question: str | None = None
+    interaction: str | None = None
+    memory: dict | None = None
     technical: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)         # component -> ComponentUsage
     total_seconds: float = 0.0
@@ -139,10 +148,17 @@ class ChatResponse:
                 "autocorrection": ({"attempted": self.autocorrection.attempted, "recovered": self.autocorrection.recovered}
                                    if self.autocorrection else None),
                 "answer_mode": self.answer_mode, "authorization": self.authorization, "total_seconds": self.total_seconds}
+        # Paso 8.1: the interpreted question is shown only when the memory was used and the resolved question
+        # differs from what the user wrote (the declared interaction type is not reliable enough to decide it)
+        if ((self.technical.get("memoria") or {}).get("usada") and self.resolved_question
+                and _plain(self.resolved_question) != _plain(self.question)):
+            data["consulta_interpretada"] = self.resolved_question
+        if self.memory is not None:
+            data["memoria"] = self.memory          # Node keeps it; it is not a public field
         if environment == "desarrollo":
             data["sql"] = self.sql
             data["technical"] = {k: self.technical.get(k) for k in ("code", "final_status", "first_code", "shape",
-                                                                     "authorization") if k in self.technical}
+                                                                     "authorization", "memoria") if k in self.technical}
         else:
             data["technical"] = {"code": self.technical.get("code")}
         return data

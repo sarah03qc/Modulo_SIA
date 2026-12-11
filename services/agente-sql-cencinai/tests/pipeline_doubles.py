@@ -30,10 +30,11 @@ class ScriptedChat:
     NOTOOL (no tool call) or an Exception (provider failure)."""
 
     def __init__(self, answers):
-        self.answers, self.messages = list(answers), []
+        self.answers, self.messages, self.kwargs = list(answers), [], []
 
     def invoke(self, messages, *args, **kwargs):
         self.messages.append(messages)
+        self.kwargs.append(kwargs)                     # Paso 8.1: contextual turns override the bound tool
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
@@ -120,10 +121,10 @@ def make_pipeline(context, answers, db=None, *, mode="determinista", synthesis=N
 
     class ScopedPipeline(MultibasePipeline):
         """run(question) without a context uses the synthetic identity `principal` (tests only)."""
-        def run(self, question, authorization=None):
+        def run(self, question, authorization=None, memory=None):
             if authorization is None:
                 authorization = dev_context(principal, question)
-            return super().run(question, authorization)
+            return super().run(question, authorization, memory)
 
     db = db or FakeDatabase()
     pipeline = ScopedPipeline(context=context, generator=real_generator(answers, prompt_version),
