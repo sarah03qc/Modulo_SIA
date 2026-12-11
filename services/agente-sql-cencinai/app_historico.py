@@ -4,6 +4,13 @@ import streamlit as st
 from src.project_paths import resolve_graph_path
 
 st.set_page_config(page_title='Consultas CEN-CINAI',page_icon='💬',layout='centered')
+# Paso 7.3.1: this historical flow applies no user scope; it only opens with the explicit
+# development configuration over synthetic data, never in produccion.
+from src.authorization.contract import development_enabled
+if not development_enabled():
+    st.error('La interfaz histórica no aplica ámbito territorial. Solo se abre con SIA_ENTORNO=desarrollo y '
+             'SIA_AUTORIZACION_DESARROLLO=1 sobre las bases sintéticas.')
+    st.stop()
 st.title('Consultas CEN-CINAI')
 st.caption('Conversa con la base de datos sintética.')
 if 'messages' not in st.session_state:

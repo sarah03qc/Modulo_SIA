@@ -8,6 +8,14 @@
                                   on both databases, bounded fetch
   6. presentation                 ResponseComposer, grounded only in the executed result
 
+Paso 7.3.1 (authorization): run(question, authorization) requires an AuthorizationContext
+verified from the Node.js backend (src/authorization/contract.py). The generator sees only the
+profile's entities and columns; every attempt is diagnosed with the authorization-aware validator
+(never auto-corrected on authorization); the final SQL is analyzed and rewritten so that every
+table instance is a protected source of the user scope; only that sealed GuardedQuery reaches the
+executor; label lookups take the same path; personal or sensitive results are never sent to the
+synthesis model; each request leaves one audit event.
+
 No explorer, no retriever and no embedding model on this path. The historical single-base
 flow (src/query_pipeline.py) is untouched and separate.
 
@@ -55,7 +63,14 @@ MESSAGES = {
     "database": "La consulta autorizada no pudo ejecutarse en SQL Server. No hay resultados que mostrar.",
     "configuration": "La conexión de solo lectura no está configurada correctamente. Revisa el diagnóstico de configuración.",
     "unexpected": "No se pudo completar la consulta por un error inesperado. No hay resultados que mostrar.",
+    "context_invalid": "No se pudo verificar la autorización de esta consulta. Vuelve a intentarlo desde SIA; "
+                       "no se ejecutó ninguna consulta.",
 }
+# Paso 7.3.1: only the user's own scope is named; nothing is said about other units.
+OUT_OF_SCOPE_MESSAGE = ("La información solicitada está fuera de su ámbito autorizado ({ambito}). "
+                        "No se ejecutó ninguna consulta.")
+SCOPE_EMPTY_NOTE = ("No hay registros que cumplan la consulta dentro de su ámbito autorizado ({ambito}). "
+                    "Este resultado no indica si existen registros fuera de ese ámbito.")
 
 
 MATERIAL = {"unidad", "filtros", "periodo"}
@@ -175,7 +190,7 @@ def sources_from_tree(tree, context):
 
 class MultibasePipeline:
     def __init__(self, *, context, generator, composer, config=None, autocorrection=None, execute=None,
-                 max_rows=None, info=None):
+                 max_rows=None, info=None, audit=None):
         from src.db import limits
         self.config = config or InferenceConfig()
         self.context, self.composer = context, composer
@@ -184,8 +199,14 @@ class MultibasePipeline:
         generator.llm = self.recorder
         self.generator = _PhasedGenerator(generator, self.recorder)
         if execute is None:
-            from src.agent_ejecutor import execute_multibase_query as execute
+            # Paso 7.3.1: the default executor only accepts sealed GuardedQuery objects
+            from src.agent_ejecutor import execute_guarded_query as execute
         self.execute = execute
+        if audit is None:
+            from src.authorization.audit import NullAudit
+            audit = NullAudit()
+        self.audit = audit
+        self._profiles = {}
         self.max_rows = max_rows or limits()[0]
         self.composer.max_rows = self.max_rows
         self.info = info or {}
@@ -217,6 +238,13 @@ class MultibasePipeline:
         if problems:
             raise PipelineInitError(f"El conocimiento semántico no es coherente con el grafo ({len(problems)} problemas).")
         context = FullSchemaProvider(graph).build("")
+        from src.authorization import matrix as authorization_matrix
+        try:
+            problems = authorization_matrix.validate(context)
+        except Exception:
+            problems = ["matriz o contrato de Node ilegibles"]
+        if problems:
+            raise PipelineInitError(f"La matriz de autorización no es coherente con el grafo ({len(problems)} problemas).")
         from src.result_presentation import load_catalogs, validate_catalogs
         problems = validate_catalogs(context)
         if problems:
@@ -232,14 +260,19 @@ class MultibasePipeline:
                 "graph_sha256": hashlib.sha256(graph_bytes).hexdigest()[:16],
                 "versions": dict(generator.prompt_metadata() if hasattr(generator, "prompt_metadata") else {},
                                  response_prompt=RESPONSE_PROMPT_VERSION, presentation_labels=load_catalogs()[0],
-                                 ambiguity_rules=ambiguity.load()[0]),
+                                 ambiguity_rules=ambiguity.load()[0],
+                                 authorization_matrix=authorization_matrix.load()["version"]),
                 "inference": config.public_summary(), "init_seconds": round(time.perf_counter() - started, 3)}
-        return cls(context=context, generator=generator, composer=composer, config=config, execute=execute, info=info)
+        from src.authorization.audit import AuditLog
+        return cls(context=context, generator=generator, composer=composer, config=config, execute=execute, info=info,
+                   audit=AuditLog.from_env())
 
     # ---- one question -----------------------------------------------------------------------
-    def run(self, question):
+    def run(self, question, authorization=None):
+        """One independent question under a verified AuthorizationContext (mandatory: without it
+        the answer is contexto_invalido and nothing is generated or executed)."""
         with self._lock:
-            return self._run(question)
+            return self._run(question, authorization)
 
     def _usage(self, phase, attempt):
         calls = [c for c in self.recorder.calls if c["phase"] == phase]
@@ -256,15 +289,70 @@ class MultibasePipeline:
                               output_tokens=u["output_tokens"], model=u["model"],
                               cost_usd=self.config.cost(u["model"], u["input_tokens"], u["output_tokens"]) if u["llm_calls"] else None)
 
-    def _run(self, raw_question):
+    def _profile(self, authorization):
+        """Profile (matrix x verified context), cached per scope and capabilities."""
+        from src.authorization.matrix import build_profile
+        key = authorization.scope_key()
+        if key not in self._profiles:
+            self._profiles[key] = build_profile(self.context, authorization)
+        return self._profiles[key]
+
+    def _guarded_lookup(self, profile):
+        """Label lookups (Paso 7.1) through the same authorization path as the main query."""
+        from src.authorization.guard import authorize_sql, is_sealed
+
+        def lookup(sql, context, question=None):
+            _, _, guarded = authorize_sql(sql, self.context, profile)
+            if not is_sealed(guarded):
+                raise RuntimeError("unguarded lookup")
+            return self.execute(guarded, self.context, None)
+        return lookup
+
+    def _run(self, raw_question, authorization):
+        from src.authorization.contract import ASSISTANT_CAPABILITY, AuthorizationContext
+        from src.authorization.guard import MESSAGES as AUTH_MESSAGES, authorize_sql, diagnose_authorized, is_sealed
+        from src.services.security_check import SecurityError
         started = time.perf_counter()
         self.recorder.calls = []
         usage, technical = {}, {"pipeline": "multibase", **{k: self.info.get(k) for k in ("architecture", "versions")}}
+        state = {"estado": "no_evaluada", "profile": None, "analysis": None, "rows": 0, "empty": False}
+        verified = authorization if isinstance(authorization, AuthorizationContext) else None
+        question = raw_question or ""
 
         def respond(status, message, **kwargs):
             technical["provider_calls"] = list(self.recorder.calls)
-            return ChatResponse(status, message, question=question, usage=usage, technical=technical,
-                                total_seconds=round(time.perf_counter() - started, 3), **kwargs)
+            block = self._authorization_block(verified, state, status, technical.get("code"))
+            extra = {"request_id": verified.request_id} if verified is not None else {}
+            response = ChatResponse(status, message, question=question, usage=usage, technical=technical,
+                                    authorization=block, total_seconds=round(time.perf_counter() - started, 3),
+                                    **extra, **kwargs)
+            self._audit_response(response, verified, state, raw_question)
+            return response
+
+        # ---- 0. verified authorization context (fail closed, before any model call) -------------
+        problem_code = None
+        if verified is None:
+            problem_code = "AUTH_CONTEXT_MISSING"
+        elif not verified.bound_to(raw_question or ""):
+            problem_code = "AUTH_CONTEXT_MISMATCH"
+        elif verified.environment != self.config.environment or (
+                verified.origin == "desarrollo" and self.config.environment != "desarrollo"):
+            problem_code = "AUTH_CONTEXT_MISMATCH"
+        elif not verified.scope_confirmed:
+            problem_code = "AUTH_SCOPE_UNCONFIRMED"
+        elif not verified.allows(ASSISTANT_CAPABILITY):
+            problem_code = "AUTH_CAPABILITY_MISSING"
+        if problem_code:
+            technical["code"] = problem_code
+            state["estado"] = "contexto_invalido"
+            return respond("contexto_invalido", MESSAGES["context_invalid"])
+        try:
+            profile = self._profile(verified)
+        except Exception:                               # matrix/profile problem: fail closed
+            technical["code"] = "AUTH_POLICY_MISMATCH"
+            state["estado"] = "contexto_invalido"
+            return respond("contexto_invalido", MESSAGES["context_invalid"])
+        state["profile"] = profile
 
         t = time.perf_counter()
         question, problem = normalize_question(raw_question)
@@ -288,7 +376,11 @@ class MultibasePipeline:
             from src.query_shape import ShapeCheck
             shape = ShapeCheck(question, self.context)
             technical["shape_intent"] = shape.spec
-        record = generate_with_autocorrection(self.generator, question, self.context, self.autocorrection, shape=shape)
+        # RF-107: the generator only sees the profile's entities and columns; every attempt (first and
+        # correction) is diagnosed with the authorization-aware validator.
+        diagnose = lambda sql, _context, q: diagnose_authorized(sql, self.context, profile, q)  # noqa: E731
+        record = generate_with_autocorrection(self.generator, question, profile.context, self.autocorrection,
+                                              shape=shape, diagnose=diagnose)
         usage["generacion"] = self._usage("generacion", record["first"])
         if record["correction"] is not None:
             usage["correccion"] = self._usage("correccion", record["correction"])
@@ -303,23 +395,41 @@ class MultibasePipeline:
         provider_failed = any("error" in c for c in self.recorder.calls)
 
         if not final["valid"]:
-            return self._failure(record, final, auto, provider_failed, technical, respond, question, usage)
+            return self._failure(record, final, auto, provider_failed, technical, respond, question, usage, state)
 
         sql = final["sql"]
+        # ---- deterministic authorization of the final SQL, then the protected rewrite ------------
+        try:
+            tree, analysis, guarded = authorize_sql(sql, self.context, profile, question)
+            if not is_sealed(guarded):
+                raise SecurityError(AUTH_MESSAGES["UNGUARDED_QUERY"], "UNGUARDED_QUERY")
+        except SecurityError as exc:
+            technical.update(code=exc.code, category=exc.category)
+            return self._authorization_failure(exc, auto, respond, state)
+        state.update(estado="concedida", analysis=analysis)
+        technical["authorization"] = {"matrix": profile.matrix_version, "level": verified.level,
+                                      "scope_sha256": verified.scope_sha256(), "entities": list(analysis.entities),
+                                      "guard_instances": len(guarded.plan),
+                                      "guarded_sha256": hashlib.sha256(str(guarded).encode("utf-8")).hexdigest()[:16],
+                                      "exposed": sorted(analysis.exposed)}
+        if self.config.environment == "desarrollo":
+            technical["sql_ejecutado"] = str(guarded)
         t = time.perf_counter()
         try:
-            result, tree = self.execute(sql, self.context, question)
+            result, _ = self.execute(guarded, self.context, question)
         except Exception as exc:                      # nothing is presented as a result
             usage["ejecucion"] = ComponentUsage(seconds=round(time.perf_counter() - t, 3))
-            return self._execution_failure(exc, sql, auto, technical, respond)
+            return self._execution_failure(exc, sql, auto, technical, respond, state)
         usage["ejecucion"] = ComponentUsage(seconds=round(time.perf_counter() - t, 3))
         technical["db_elapsed_ms"] = result.get("elapsed_ms")
+        state["rows"] = result["row_count"]
+        state["empty"] = result["row_count"] == 0
 
         presentation = {"labels": {}, "lookups": 0, "seconds": 0.0, "errors": [], "skipped": []}
         if self.config.resolve_labels:
             from src.result_presentation import resolve_labels
             try:
-                presentation = resolve_labels(result, tree, self.context, self.execute, question)
+                presentation = resolve_labels(result, tree, self.context, self._guarded_lookup(profile), question)
             except Exception as exc:              # display aid only; the answer stays valid
                 presentation["errors"] = [{"error": type(exc).__name__}]
         from src.result_presentation import display_table, value_labels
@@ -338,9 +448,12 @@ class MultibasePipeline:
         remaining = (final.get("shape_problem") or {})
         technical["shape"] = {"first": first_shape, "final": remaining.get("code"), "details": remaining.get("details")}
         notes = transparency_notes(interpretation, remaining)
+        if state["empty"] and verified.level != "NACIONAL":
+            notes.append({"kind": "ambito", "text": SCOPE_EMPTY_NOTE.format(ambito=verified.scope_label())})
         contradicted = bool(interpretation and set(interpretation["contradicted"]) & MATERIAL)
+        # Personal (C1) or sensitive (C4) data never reach the synthesis model: deterministic text.
         composed = self.composer.compose(question, sql, result, tree, display_table(table), interpretation,
-                                         deterministic=contradicted)
+                                         deterministic=contradicted or bool(analysis.exposed))
         u = composed["usage"]
         usage["respuesta"] = self._synthesis_usage(u)
         if composed["grounding"]:
@@ -350,8 +463,61 @@ class MultibasePipeline:
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
                        answer_mode=composed["mode"], interpretation=interpretation, notes=notes)
 
-    def _failure(self, record, final, auto, provider_failed, technical, respond, question, usage):
+    # ---- authorization outcome, block and audit -------------------------------------------------
+    def _authorization_failure(self, exc, auto, respond, state):
+        from src.authorization.guard import MESSAGES as AUTH_MESSAGES
+        if exc.category == "authorization":
+            state["estado"] = "denegada"
+            message = AUTH_MESSAGES.get(exc.code, AUTH_MESSAGES["UNAUTHORIZED_ENTITY"])
+            if exc.code == "OUT_OF_SCOPE_UNIT" and state.get("profile") is not None:
+                message = OUT_OF_SCOPE_MESSAGE.format(ambito=state["profile"].authorization.scope_label())
+            return respond("no_autorizado", message, autocorrection=auto)
+        state["estado"] = "denegada"
+        return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)
+
+    def _authorization_block(self, verified, state, status, code):
+        if verified is None or state["estado"] == "contexto_invalido":
+            return {"estado": "contexto_invalido", "codigo": code}
+        block = dict(verified.public(), estado=state["estado"])
+        profile, analysis = state.get("profile"), state.get("analysis")
+        if profile is not None:
+            block["matriz"] = profile.matrix_version
+        if state["estado"] == "denegada":
+            block["codigo"] = code
+        if analysis is not None and status == "exito":
+            block.update(entidades=list(analysis.entities),
+                         modo="agregado" if analysis.aggregate_only else "detalle",
+                         datos_personales="C1" in analysis.exposed, datos_sensibles="C4" in analysis.exposed,
+                         vacio_en_ambito=bool(state["empty"]))
+        return block
+
+    def _audit_response(self, response, verified, state, raw_question):
+        try:
+            analysis = state.get("analysis")
+            self.audit.record(
+                request_id=verified.request_id if verified else None,
+                principal_ref=verified.principal_ref if verified else None,
+                identity_source=verified.identity_source if verified else None,
+                origin=verified.origin if verified else None, capability="assistant.query",
+                level=verified.level if verified else None, scope_sha256=verified.scope_sha256() if verified else None,
+                authorization=(response.authorization or {}).get("estado"), status=response.status,
+                code=response.technical.get("code"), entities=list(analysis.entities) if analysis else None,
+                matrix=state["profile"].matrix_version if state.get("profile") else None,
+                seconds=response.total_seconds, row_count=state["rows"],
+                question_fingerprint=self.audit.fingerprint(raw_question))
+        except Exception:                                # the audit never changes the answer
+            response.technical["audit_error"] = True
+
+    def _failure(self, record, final, auto, provider_failed, technical, respond, question, usage, state):
         status = final["status"]
+        if status == "not_recoverable_authorization" or (
+                status == "rejected_after_correction" and (record["correction"].get("diagnostic") or {}).get("category")
+                == "authorization"):
+            from src.services.security_check import SecurityError
+            diagnostic = (record["correction"] or {}).get("diagnostic") if status == "rejected_after_correction" else None
+            code = (diagnostic or {}).get("code") or final.get("code")
+            technical.update(code=code, category="authorization")
+            return self._authorization_failure(SecurityError("", code), auto, respond, state)
         if provider_failed and status in ("abstention_or_generation_error", "correction_declined_or_failed"):
             # Paso 7.2.1: HTTP 400 tool_use_failed means the model produced an invalid tool call,
             # not an unavailable service (lesson of Paso 5.3.2).
@@ -395,12 +561,14 @@ class MultibasePipeline:
         return respond("error_controlado", controlled_error(record) if status != "autocorrection_disabled"
                        else MESSAGES["unbuildable"], autocorrection=auto)
 
-    def _execution_failure(self, exc, sql, auto, technical, respond):
+    def _execution_failure(self, exc, sql, auto, technical, respond, state):
         from src.db import ConfigurationError, DatabaseError
         from src.services.security_check import SecurityError
         technical["error_type"] = type(exc).__name__
         if isinstance(exc, SecurityError):
             technical.update(code=exc.code, category=exc.category)
+            if exc.category == "authorization":
+                return self._authorization_failure(exc, auto, respond, state)
             if exc.category == "security":
                 return respond("bloqueo_seguridad", MESSAGES["security"], autocorrection=auto)
             return respond("error_controlado", MESSAGES["unbuildable"], autocorrection=auto)

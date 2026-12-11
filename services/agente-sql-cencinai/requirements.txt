@@ -10,3 +10,5 @@ pymssql>=2.3,<3
 python-dotenv>=1.1,<2
 tenacity>=9,<10
 pytest>=8,<10
+# Paso 7.3.1: verificación Ed25519 del contexto firmado por la API de SIA
+cryptography>=44,<52

@@ -5,6 +5,7 @@
  * Modificación del 2026-11-16: registro de atenciones, ciclo, programación y reportería
  * Modificación del 2026-11-18: posibles referencias
  * Modificación del 2026-11-24: comentarios del armado HTTP y de la inyección
+ * Modificación del 2026-12-10: ruta interna del asistente conversacional (Paso 7.3.1)
  */
 'use strict';
 
@@ -29,6 +30,8 @@ const { CrearModuloReporteria } = require('./modules/reporteria/crear-modulo-rep
 const { CrearEnrutadorReporteria } = require('./modules/reporteria/rutas-reporteria');
 const { CrearModuloPosibles } = require('./modules/posibles-referencias/crear-modulo-posibles');
 const { CrearEnrutadorPosibles } = require('./modules/posibles-referencias/rutas-posibles');
+const { CrearModuloAsistente } = require('./modules/asistente/crear-modulo-asistente');
+const { CrearEnrutadorAsistente } = require('./modules/asistente/rutas-asistente');
 
 /**
  * Encabezados de cada respuesta, también de las que fallan después
@@ -152,6 +155,12 @@ function CrearAplicacion(dependencies) {
     logger
   });
   app.use('/api/posibles-referencias', CrearEnrutadorPosibles(posibles));
+  // Asistente: el navegador habla con Node; Node firma el ámbito y llama al servicio Python local
+  const asistente = dependencies.asistente || CrearModuloAsistente({
+    config: dependencies.config,
+    logger
+  });
+  app.use('/api/asistente', CrearEnrutadorAsistente(asistente));
   app.use(ResponderRutaNoEncontrada);
   // Cuatro argumentos: Express lo trata como manejador de errores
   app.use(CrearControlErrores(logger));

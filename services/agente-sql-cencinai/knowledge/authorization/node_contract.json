@@ -1,0 +1,546 @@
+{
+  "version": "sia-node-contrato-asistente/1",
+  "contrato_autorizacion": "sia-agente-autorizacion/1",
+  "origen": "apps/api/src/infrastructure/auth (capabilities.js, development-access.js, user-context.js)",
+  "catalogo_capacidades": {
+    "huella": "sha256:a91c277f80615712bc3c8e9f34db2d4e5cc90ca0591fcb055081b80c2be3285a",
+    "capacidades": [
+      "person.search",
+      "person.profile.read",
+      "territory.options.read",
+      "case.summary.read",
+      "referral.create",
+      "referral.read",
+      "referral.read.detail",
+      "referral.print",
+      "referral.import",
+      "session.manage",
+      "assessment.read",
+      "assessment.write",
+      "case.open",
+      "case.read",
+      "case.close",
+      "case.report.write",
+      "case.risk.read",
+      "case.protection.read",
+      "case.closure.read",
+      "plan.read",
+      "attention.detail.read",
+      "attention.write",
+      "document.read",
+      "document.write",
+      "coordination.read",
+      "coordination.write",
+      "transfer.read",
+      "scheduling.read",
+      "scheduling.manage",
+      "reporting.read",
+      "reporting.export",
+      "catalog.manage",
+      "assistant.query"
+    ]
+  },
+  "roles_capacidades": {
+    "ESTABLECIMIENTO": [
+      "person.search",
+      "person.profile.read",
+      "territory.options.read",
+      "case.summary.read",
+      "referral.create",
+      "referral.read",
+      "referral.read.detail",
+      "referral.print",
+      "referral.import",
+      "reporting.read",
+      "reporting.export",
+      "assistant.query"
+    ],
+    "OFICINA_LOCAL": [
+      "person.search",
+      "person.profile.read",
+      "territory.options.read",
+      "case.summary.read",
+      "referral.create",
+      "referral.read",
+      "referral.read.detail",
+      "referral.print",
+      "referral.import",
+      "reporting.read",
+      "reporting.export",
+      "assistant.query",
+      "session.manage",
+      "assessment.read",
+      "assessment.write",
+      "case.open",
+      "case.read",
+      "case.close",
+      "case.report.write",
+      "case.risk.read",
+      "case.protection.read",
+      "case.closure.read",
+      "plan.read",
+      "attention.detail.read",
+      "attention.write",
+      "document.read",
+      "document.write",
+      "coordination.read",
+      "coordination.write",
+      "transfer.read",
+      "scheduling.read",
+      "scheduling.manage",
+      "reporting.read",
+      "reporting.export"
+    ],
+    "REGION": [
+      "person.search",
+      "person.profile.read",
+      "territory.options.read",
+      "case.summary.read",
+      "case.read",
+      "assessment.read",
+      "case.risk.read",
+      "case.protection.read",
+      "case.closure.read",
+      "plan.read",
+      "attention.detail.read",
+      "document.read",
+      "coordination.read",
+      "transfer.read",
+      "scheduling.read",
+      "reporting.read",
+      "reporting.export",
+      "assistant.query"
+    ],
+    "NACIONAL": [
+      "person.search",
+      "person.profile.read",
+      "territory.options.read",
+      "case.summary.read",
+      "case.read",
+      "assessment.read",
+      "case.risk.read",
+      "case.protection.read",
+      "case.closure.read",
+      "plan.read",
+      "attention.detail.read",
+      "document.read",
+      "coordination.read",
+      "transfer.read",
+      "scheduling.read",
+      "reporting.read",
+      "reporting.export",
+      "assistant.query"
+    ]
+  },
+  "identidades_desarrollo": {
+    "dev-establecimiento-unico": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "ESTABLECIMIENTO",
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": [
+          1100102
+        ],
+        "ambitoConfirmado": true,
+        "roles": [
+          "ESTABLECIMIENTO"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-establecimiento-multiple": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "ESTABLECIMIENTO",
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": [
+          1100102,
+          1010320
+        ],
+        "ambitoConfirmado": true,
+        "roles": [
+          "ESTABLECIMIENTO"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-establecimientos-por-rol": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "ESTABLECIMIENTO",
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": [
+          1100102,
+          1010320
+        ],
+        "ambitoConfirmado": true,
+        "roles": [
+          "ESTABLECIMIENTO"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-oficina-hatillo": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "OFICINA_LOCAL",
+        "regionId": 1,
+        "oficinaLocalId": 101,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "OFICINA_LOCAL"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "session.manage",
+          "assessment.read",
+          "assessment.write",
+          "case.open",
+          "case.read",
+          "case.close",
+          "case.report.write",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "attention.write",
+          "document.read",
+          "document.write",
+          "coordination.read",
+          "coordination.write",
+          "transfer.read",
+          "scheduling.read",
+          "scheduling.manage",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-oficina-perez-zeledon": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "OFICINA_LOCAL",
+        "regionId": 5,
+        "oficinaLocalId": 501,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "OFICINA_LOCAL"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "session.manage",
+          "assessment.read",
+          "assessment.write",
+          "case.open",
+          "case.read",
+          "case.close",
+          "case.report.write",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "attention.write",
+          "document.read",
+          "document.write",
+          "coordination.read",
+          "coordination.write",
+          "transfer.read",
+          "scheduling.read",
+          "scheduling.manage",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-establecimiento-6080404": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "ESTABLECIMIENTO",
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": [
+          6080404
+        ],
+        "ambitoConfirmado": true,
+        "roles": [
+          "ESTABLECIMIENTO"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-oficina-504": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "OFICINA_LOCAL",
+        "regionId": 5,
+        "oficinaLocalId": 504,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "OFICINA_LOCAL"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "session.manage",
+          "assessment.read",
+          "assessment.write",
+          "case.open",
+          "case.read",
+          "case.close",
+          "case.report.write",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "attention.write",
+          "document.read",
+          "document.write",
+          "coordination.read",
+          "coordination.write",
+          "transfer.read",
+          "scheduling.read",
+          "scheduling.manage",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-region-central-sur": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "REGION",
+        "regionId": 1,
+        "oficinaLocalId": null,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "REGION"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "assessment.read",
+          "case.read",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "document.read",
+          "coordination.read",
+          "transfer.read",
+          "scheduling.read",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-region-brunca": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "REGION",
+        "regionId": 5,
+        "oficinaLocalId": null,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "REGION"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "assessment.read",
+          "case.read",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "document.read",
+          "coordination.read",
+          "transfer.read",
+          "scheduling.read",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-nacional": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": "NACIONAL",
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": null,
+        "ambitoConfirmado": true,
+        "roles": [
+          "NACIONAL"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "assessment.read",
+          "case.read",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "document.read",
+          "coordination.read",
+          "transfer.read",
+          "scheduling.read",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-roles-heterogeneos": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": null,
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": null,
+        "ambitoConfirmado": false,
+        "roles": [
+          "ESTABLECIMIENTO",
+          "NACIONAL"
+        ],
+        "capacidades": [
+          "person.search",
+          "person.profile.read",
+          "territory.options.read",
+          "case.summary.read",
+          "referral.create",
+          "referral.read",
+          "referral.read.detail",
+          "referral.print",
+          "referral.import",
+          "assessment.read",
+          "case.read",
+          "case.risk.read",
+          "case.protection.read",
+          "case.closure.read",
+          "plan.read",
+          "attention.detail.read",
+          "document.read",
+          "coordination.read",
+          "transfer.read",
+          "scheduling.read",
+          "reporting.read",
+          "reporting.export",
+          "assistant.query"
+        ]
+      }
+    },
+    "dev-sin-capacidades": {
+      "fuente": "SYNTHETIC_DEVELOPMENT",
+      "acceso": {
+        "nivel": null,
+        "regionId": null,
+        "oficinaLocalId": null,
+        "establecimientoIds": null,
+        "ambitoConfirmado": false,
+        "roles": [],
+        "capacidades": []
+      }
+    }
+  }
+}

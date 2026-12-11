@@ -14,7 +14,16 @@ Statuses:
   error_controlado   something failed (provider, database, unbuildable query); nothing is
                      presented as a result
   bloqueo_seguridad  the generated query violated a security policy and was not executed
+  no_autorizado      (7.3) the query is valid but the user context does not authorize it (entity,
+                     column, detail level or a territorial unit outside the scope); not executed
+  contexto_invalido  (7.3) the authorization context is absent, altered, expired or unusable;
+                     nothing was generated or executed
 Only `exito` carries a table, sources and SQL.
+
+7.3 (Paso 7.3.1): `authorization` describes the verified context and the applied policy
+(estado, nivel, ambito, matriz, entidades, modo, datos_personales, datos_sensibles,
+vacio_en_ambito, codigo). `sql` stays the validated model query; what ran is that query with
+every table replaced by its protected source (technical.authorization).
 
 6.1 (Paso 7.1): the table carries presentation aids (catalog descriptions for identifiers and
 readable labels for codes) next to the unaltered rows; src/result_presentation.display_table
@@ -24,8 +33,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import uuid
 
-CONTRACT_VERSION = "6.3"
-STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad")
+CONTRACT_VERSION = "7.3"
+STATUSES = ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad", "no_autorizado",
+            "contexto_invalido")
 COMPONENTS = ("validacion_pregunta", "contexto", "generacion", "correccion", "ejecucion", "presentacion", "respuesta")
 
 
@@ -77,6 +87,8 @@ class ChatResponse:
     # 6.3 (Paso 7.2.1): visible notes kept apart from the verified result:
     # [{"kind": "interpretacion" | "supuesto" | "advertencia", "text"}]
     notes: list = field(default_factory=list)
+    # 7.3 (Paso 7.3.1): verified authorization context and applied policy (never other scopes)
+    authorization: dict | None = None
     technical: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)         # component -> ComponentUsage
     total_seconds: float = 0.0
@@ -108,6 +120,32 @@ class ChatResponse:
         if self.table is not None:
             view["table"] = asdict(self.table)
         return view
+
+    def public_dict(self, environment="desarrollo"):
+        """Payload for the Node.js backend (Paso 7.3.1). Technical details and the SQL only in
+        desarrollo; elsewhere technical keeps the stable code. Usage, provider calls and prompt
+        versions are never sent."""
+        table = None
+        if self.table is not None:
+            # Presentation resolved here (Paso 7.3.1, for React): readable headers, catalog descriptions and
+            # code labels already applied by result_presentation.display_table; raw rows stay alongside.
+            from src.result_presentation import display_table, is_single_value, rows_caption
+            table = dict(asdict(self.table), display=display_table(self.table), single_value=is_single_value(self.table),
+                         caption=rows_caption(self.table))
+        data = {"contract_version": self.contract_version, "request_id": self.request_id, "created_at": self.created_at,
+                "status": self.status, "message": self.message,
+                "table": table, "notes": list(self.notes),
+                "sources": list(self.sources), "databases": list(self.databases),
+                "autocorrection": ({"attempted": self.autocorrection.attempted, "recovered": self.autocorrection.recovered}
+                                   if self.autocorrection else None),
+                "answer_mode": self.answer_mode, "authorization": self.authorization, "total_seconds": self.total_seconds}
+        if environment == "desarrollo":
+            data["sql"] = self.sql
+            data["technical"] = {k: self.technical.get(k) for k in ("code", "final_status", "first_code", "shape",
+                                                                     "authorization") if k in self.technical}
+        else:
+            data["technical"] = {"code": self.technical.get("code")}
+        return data
 
     def to_dict(self):
         data = asdict(self)

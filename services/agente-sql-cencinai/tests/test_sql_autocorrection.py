@@ -84,7 +84,8 @@ def test_existing_interface_and_messages_are_unchanged(full):
         validate_multibase_query(SECURITY["DELETE"][0], full)
     assert isinstance(info.value, ValueError) and info.value.code == "NOT_SINGLE_SELECT"
     assert SecurityError("x").category == "security", "unknown or default codes fail closed"
-    assert set(CODES.values()) == {"security", "recoverable", "internal"}
+    # Paso 7.3.1: 'authorization' (valid but not authorized for the user context) is never recoverable.
+    assert set(CODES.values()) == {"security", "recoverable", "internal", "authorization"}
 
 
 def test_internal_errors_are_diagnosed_and_fail_closed(full, monkeypatch):

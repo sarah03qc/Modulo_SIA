@@ -130,6 +130,48 @@ function CargarBaseDatos(env, prefix, expectedName) {
 }
 
 /**
+ * Configuración opcional del asistente conversacional (Paso 7.3.1 del agente SQL)
+ *
+ * Sin ASSISTANT_SERVICE_URL ni ASSISTANT_SIGNING_KEY_FILE el asistente queda sin
+ * configurar y su ruta responde 503. Si se define una, se exigen ambas.
+ * El servicio Python solo se admite en la máquina local: el navegador nunca lo alcanza.
+ * La clave privada Ed25519 vive en un archivo fuera del repositorio
+ */
+function CargarAsistente(env) {
+  const url = env.ASSISTANT_SERVICE_URL;
+  const keyFile = env.ASSISTANT_SIGNING_KEY_FILE;
+  const definida = (valor) => typeof valor === 'string' && valor.trim() !== '';
+  if (!definida(url) && !definida(keyFile)) {
+    return null;
+  }
+  const raw = ExigirTexto(env, 'ASSISTANT_SERVICE_URL');
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new ErrorConfiguracion('ASSISTANT_SERVICE_URL debe ser una URL absoluta.');
+  }
+  if (parsed.protocol !== 'http:' || !ALLOWED_HOSTS.has(parsed.hostname)) {
+    throw new ErrorConfiguracion('ASSISTANT_SERVICE_URL debe apuntar a http://127.0.0.1 o http://localhost.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+    throw new ErrorConfiguracion('ASSISTANT_SERVICE_URL debe ser solo el origen del servicio, sin ruta ni credenciales.');
+  }
+  const signingKeyFile = ExigirTexto(env, 'ASSISTANT_SIGNING_KEY_FILE');
+  let timeoutMs = 45000;
+  if (definida(env.ASSISTANT_TIMEOUT_MS)) {
+    timeoutMs = ExigirEnteroPositivo(env, 'ASSISTANT_TIMEOUT_MS');
+    if (timeoutMs < 1000 || timeoutMs > 120000) {
+      throw new ErrorConfiguracion('ASSISTANT_TIMEOUT_MS debe estar entre 1000 y 120000.');
+    }
+  }
+  const technicalDetails = definida(env.ASSISTANT_TECHNICAL_DETAILS)
+    ? ExigirBooleano(env, 'ASSISTANT_TECHNICAL_DETAILS')
+    : false;
+  return { serviceUrl: parsed.origin, signingKeyFile, timeoutMs, technicalDetails };
+}
+
+/**
  * Construye la configuración del proceso
  *
  * Recibe el entorno, normalmente process.env. Devuelve host, puertos,
@@ -174,7 +216,9 @@ function CargarConfiguracion(env) {
     // La comparación ignora mayúsculas; la advertencia sale en el arranque
     sameDatabaseUser: sia.user.toLowerCase() === sidinacc.user.toLowerCase(),
     // Periodo de lectura de la réplica. El cliente HTTP no puede cambiarlo
-    sidinaccPeriodId: ExigirEnteroPositivo(source, 'SIDINACC_PERIOD_ID')
+    sidinaccPeriodId: ExigirEnteroPositivo(source, 'SIDINACC_PERIOD_ID'),
+    // Opcional: null mientras el asistente no esté configurado
+    assistant: CargarAsistente(source)
   };
 }
 
@@ -191,7 +235,8 @@ function ResumenPublicoConfiguracion(config) {
     siaDatabase: config.sia.database,
     sidinaccDatabase: config.sidinacc.database,
     sameDatabaseUser: config.sameDatabaseUser,
-    sidinaccPeriodId: config.sidinaccPeriodId
+    sidinaccPeriodId: config.sidinaccPeriodId,
+    assistantConfigured: Boolean(config.assistant)
   };
 }
 

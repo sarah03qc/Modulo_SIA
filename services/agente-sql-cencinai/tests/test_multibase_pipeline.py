@@ -222,16 +222,17 @@ def test_real_executor_never_connects_for_rejected_sql(full, monkeypatch):
         raise DatabaseError("No se pudo completar la operación en SQL Server.", sql_error_number=208, category="invalid_object")
 
     monkeypatch.setattr(X, "connection", fake_connection)
-    from pipeline_doubles import real_generator
+    from pipeline_doubles import dev_context, real_generator
     from src.sql_autocorrection import AutocorrectionConfig
+    # Paso 7.3.1: the context is mandatory; the synthetic Nacional identity keeps the original purpose.
     for answers in ([DELETE], [UNAPPROVED, MISSING_COLLATE]):
         pipeline = MultibasePipeline(context=full, generator=real_generator(answers), composer=ResponseComposer("determinista"),
                                      config=InferenceConfig(), autocorrection=AutocorrectionConfig(True), max_rows=200)
-        assert pipeline.run("q").status in ("bloqueo_seguridad", "error_controlado")
+        assert pipeline.run("q", dev_context("dev-nacional", "q")).status in ("bloqueo_seguridad", "error_controlado")
     assert connections == []
     pipeline = MultibasePipeline(context=full, generator=real_generator([SIA_ONLY]), composer=ResponseComposer("determinista"),
                                  config=InferenceConfig(), max_rows=200)
-    response = pipeline.run("q")
+    response = pipeline.run("q", dev_context("dev-nacional", "q"))
     assert connections == [1], "only authorized SQL reaches the database"
     assert response.status == "error_controlado" and response.message == MESSAGES["database"]
     assert response.technical["sql_error_number"] == 208 and response.technical["sql_error_category"] == "invalid_object"
@@ -247,7 +248,11 @@ def test_configuration_error_from_database(full):
 
 # ---- contract ---------------------------------------------------------------------------------------
 def test_contract_rules():
-    assert STATUSES == ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad")
+    # Paso 7.3.1 adds the two authorization statuses; the earlier five keep their meaning.
+    assert STATUSES == ("exito", "aclaracion", "abstencion", "error_controlado", "bloqueo_seguridad", "no_autorizado",
+                        "contexto_invalido")
+    with pytest.raises(ValueError):
+        ChatResponse("no_autorizado", "x", sql="SELECT 1")
     with pytest.raises(ValueError):
         ChatResponse("abstencion", "x", table=TableResult(["n"], [], 0, False, 200))
     with pytest.raises(ValueError):
@@ -257,7 +262,7 @@ def test_contract_rules():
     response = ChatResponse("aclaracion", "Precisa la pregunta.")
     assert response.user_view() == {"status": "aclaracion", "message": "Precisa la pregunta."}
     data = response.to_dict()
-    assert data["contract_version"] == "6.3" and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
+    assert data["contract_version"] == "7.3" and data["authorization"] is None and data["totals"]["cost_usd"] is None and len(data["request_id"]) == 12
 
 
 # ---- start-up ----------------------------------------------------------------------------------------
@@ -267,12 +272,12 @@ def test_from_config_verifies_once_without_explorer_or_embeddings():
     code = (
         "import sys, json\n"
         "sys.path.insert(0, 'tests')\n"
-        "from pipeline_doubles import real_generator, FakeDatabase, SIA_ONLY\n"
+        "from pipeline_doubles import real_generator, FakeDatabase, SIA_ONLY, dev_context\n"
         "from src.inference import InferenceConfig\n"
         "from src.multibase_pipeline import MultibasePipeline\n"
         "p = MultibasePipeline.from_config(InferenceConfig(synthesis_mode='determinista'), generator=real_generator([SIA_ONLY]),"
         " execute=FakeDatabase())\n"
-        "r = p.run('q')\n"
+        "r = p.run('q', dev_context('dev-nacional', 'q'))\n"
         "bad = [m for m in ('sentence_transformers', 'torch', 'src.explorador', 'src.agent_explorador_langchain',"
         " 'src.services.lexical_retrieval') if m in sys.modules]\n"
         "print(json.dumps({'status': r.status, 'bad': bad, 'info': p.info}))\n")
@@ -285,6 +290,7 @@ def test_from_config_verifies_once_without_explorer_or_embeddings():
     assert info["architecture"] == "A" and info["strategy"] == "full_schema" and info["entities"] == 55
     assert info["relationships"] == 100 and info["versions"]["prompt_version"] == "5.4.1"
     assert "base_url" not in info["inference"] and "api_key_env" not in info["inference"]
+    assert info["versions"]["authorization_matrix"] == "7.3.1-1", "Paso 7.3.1: matrix verified at start-up"
 
 
 # ---- inference configuration --------------------------------------------------------------------------

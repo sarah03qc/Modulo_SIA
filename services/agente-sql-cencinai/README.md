@@ -82,3 +82,15 @@ Siguen pendientes las reglas de estado, eliminación, NULL y período vigente. L
 La evidencia de distribuciones está en `artifacts/semantic_evidence.json`. El modelo multilingüe se descargó por HTTPS en una revisión fija y se verificó su SHA-256; el manifiesto de aprobación registra las huellas de los artefactos. No se modificaron datos ni constraints de SQL Server. No hubo commit ni push.
 
 Para reproducir exactamente las versiones instaladas: `python -m pip install -r requirements.lock.txt` en un entorno virtual Python 3.12 de Windows.
+
+## Autorización (Paso 7.3.1)
+
+Cada pregunta se responde dentro del ámbito del usuario autenticado en SIA. Detalle en `docs/PASO-7.3.1-IMPLEMENTACION-AUTORIZACION.md`.
+
+- **Autoridad:** la API Node (`apps/api`) arma `req.acceso`, exige `assistant.query` y firma con Ed25519 un contexto de 60 s ligado a la pregunta (`POST /api/asistente/consultas`). Este servicio solo verifica la firma (`src/authorization/contract.py`).
+- **Datos:** `knowledge/authorization/matrix.json` clasifica las 55 entidades; P y `-` se deniegan. El generador solo ve las entidades y columnas del perfil.
+- **SQL:** cada tabla del SQL validado se sustituye por una fuente protegida con el predicado del ámbito (`src/authorization/guard.py`); el ejecutor solo acepta esa consulta sellada. Los errores de autorización no se autocorrigen.
+- **Servicio interno:** `python -m src.service_http` (solo 127.0.0.1, `SIA_AGENTE_CLAVE_PUBLICA_ARCHIVO`).
+- **Interfaz local:** `app.py` exige `SIA_ENTORNO=desarrollo`, `SIA_AUTORIZACION_DESARROLLO=1` y `SIA_PERIODO_SIDINACC`; usa las identidades sintéticas exportadas por Node (`node scripts/asistente-exportar-contrato.js`).
+- **Claves de desarrollo:** `node scripts/asistente-generar-claves.js` (escribe en `.local/asistente/`, ignorado por Git).
+- **Validación en SQL Server:** `results\run_paso731.cmd` (sin LLM, cuenta de solo lectura).

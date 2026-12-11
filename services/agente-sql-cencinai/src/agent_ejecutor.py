@@ -76,8 +76,15 @@ def verify_multibase_readonly(conn):
 
 def execute_multibase_query(sql, context, question=None, max_rows=None):
     """Validate against the MultibaseContext before connecting; then bounded execution
-    of one three-part-name T-SQL query in the same SQL Server instance."""
+    of one three-part-name T-SQL query in the same SQL Server instance.
+
+    Paso 7.3.1: this path has NO user scope. It remains only for maintenance and evaluation
+    scripts over the synthetic databases (catalog values, SQL controls, batteries) and is refused
+    outside SIA_ENTORNO=desarrollo. The chatbot pipeline uses execute_guarded_query."""
+    import os
     from src.services.multibase_validation import validate_multibase_query
+    if os.environ.get("SIA_ENTORNO", "desarrollo").strip().casefold() != "desarrollo":
+        raise SecurityError("Solo se ejecutan consultas con el ámbito autorizado aplicado.", "UNGUARDED_QUERY")
     tree = validate_multibase_query(sql, context, question)
     cap, timeout = limits()
     cap = min(cap, max_rows) if max_rows else cap
@@ -85,6 +92,22 @@ def execute_multibase_query(sql, context, question=None, max_rows=None):
     with connection() as conn:
         verify_multibase_readonly(conn)
         result = _bounded_fetch(conn, sql, cap, timeout, started)
+    return result, tree
+
+
+def execute_guarded_query(query, context, question=None, max_rows=None):
+    """Paso 7.3.1: the only executor of the chatbot. Accepts exclusively a GuardedQuery sealed by
+    src/authorization/guard.py (every table instance is a protected source with the scope
+    predicate of the verified context), verifies it again and runs it with the same read-only
+    checks and bounds. Returns (result, tree of the executed guarded SQL)."""
+    from src.authorization.guard import verify_for_execution
+    tree = verify_for_execution(query, context)
+    cap, timeout = limits()
+    cap = min(cap, max_rows) if max_rows else cap
+    started = time.perf_counter()
+    with connection() as conn:
+        verify_multibase_readonly(conn)
+        result = _bounded_fetch(conn, str(query), cap, timeout, started)
     return result, tree
 
 # Result-grounded answer prompt, shared by the historical executor and the multibase

@@ -1,0 +1,1463 @@
+{
+ "version": "7.3.1-1",
+ "descripcion": "Matriz de autorización del asistente SQL (Paso 7.3.1). Deriva del diagnóstico del Paso 7.3, §4; P y '-' se deniegan.",
+ "niveles": [
+  "ESTABLECIMIENTO",
+  "OFICINA_LOCAL",
+  "REGION",
+  "NACIONAL"
+ ],
+ "codigos_acceso": {
+  "D": "detalle dentro del ámbito",
+  "A": "solo agregado dentro del ámbito",
+  "-": "denegado",
+  "P": "pendiente de decisión funcional: denegado"
+ },
+ "clases_columnas": {
+  "excluidas": "C2 contacto, C3 texto libre, C5 usuario interno, C6 archivos y terceros: no existen en la fuente protegida",
+  "condicionadas": "solo con todas las capacidades indicadas",
+  "solo_relacion": "solo como clave de una relación aprobada",
+  "personales": "C1: exposición con person.search y acceso D; en A solo uniones y conteos",
+  "sensibles": "C4: nunca se envían al modelo de síntesis"
+ },
+ "decisiones_pendientes": {
+  "D1": "Pertenencia territorial de personas SIDINACC: detalle familiar del período configurado (personas, familias) y del período de la fila (servicios, menores). Regla del backend; falta confirmación funcional.",
+  "D2": "Referencias para Región y Nacional: solo agregadas con reporting.read.",
+  "D3": "Roles con assistant.query: concedida a los cuatro niveles de forma provisional, solo en development/test.",
+  "D4": "Identificadores personales y 'persona encargada' de RF-105: ref_contexto denegado; C1 sin envío al modelo de síntesis.",
+  "D5": "Estado nutricional (CAF_EVALUACION_MENOR): denegado.",
+  "D6": "Sesiones, situación y resolución para Región y Nacional: denegado.",
+  "D7": "Auditoría: huella de la pregunta, sin texto; retención según RNF-003.",
+  "D9": "Informes guardados (inf_*): fuera del asistente.",
+  "D10": "Documentos del expediente (doc_documento): denegado hasta decidir qué metadatos se pueden consultar."
+ },
+ "entidades": {
+  "SIA_CENCINAI.dbo.ate_grupal": {
+   "clase": "directa_parcial",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region_por_caso": true
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [
+    "tema",
+    "lugar",
+    "acciones",
+    "recomendaciones",
+    "digitador_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "nota": "Sin region_id: la región se resuelve por casos de la misma oficina, igual que ClausulaGrupal de reportería."
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_disciplina": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ate_grupal",
+    "pares": [
+     [
+      "atencion_grupal_id",
+      "atencion_grupal_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_participante": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ate_grupal",
+    "pares": [
+     [
+      "atencion_grupal_id",
+      "atencion_grupal_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.ate_grupal_profesional": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ate_grupal",
+    "pares": [
+     [
+      "atencion_grupal_id",
+      "atencion_grupal_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [
+    "profesional_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.ate_individual": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ],
+     [
+      "per_id_persona",
+      "per_id_persona"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [
+    "acciones",
+    "recomendaciones",
+    "proxima_accion",
+    "estrategia_otra_texto",
+    "profesional_usuario",
+    "digitador_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_ai": {
+   "clase": "directa",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "case.read",
+   "excluidas": [
+    "abierto_por"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": [],
+   "nota": "Establecimiento consulta casos solo por la vista caso_lista_establecimiento (case.summary.read)."
+  },
+  "SIA_CENCINAI.dbo.caso_cierre": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "case.closure.read",
+   "excluidas": [
+    "explicacion",
+    "destino_nombre",
+    "responsable_usuario"
+   ],
+   "condicionadas": {
+    "destino_establecimiento_id": [
+     "transfer.read"
+    ],
+    "destino_oficina_local_id": [
+     "transfer.read"
+    ],
+    "destino_region_id": [
+     "transfer.read"
+    ]
+   },
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_estado_historial": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "case.read",
+   "excluidas": [
+    "usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_lista_establecimiento": {
+   "clase": "directa",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "case.summary.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_plan": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "plan.read",
+   "excluidas": [
+    "responsable_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_plan_disciplina": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_plan",
+    "pares": [
+     [
+      "plan_id",
+      "plan_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "plan.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_plan_estrategia": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_plan",
+    "pares": [
+     [
+      "plan_id",
+      "plan_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "plan.read",
+   "excluidas": [
+    "estrategia_otra_texto"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.caso_plan_proposito": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_plan",
+    "pares": [
+     [
+      "plan_id",
+      "plan_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "plan.read",
+   "excluidas": [
+    "texto"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_categoria": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_factor": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_instrumento_version": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_item": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_matriz_prioridad": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.cat_version": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.doc_coordinacion": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "coordination.read",
+   "excluidas": [
+    "motivo",
+    "observaciones",
+    "institucion_texto",
+    "estado_texto",
+    "profesional_responsable",
+    "digitador_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.doc_coordinacion_evento": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.doc_coordinacion",
+    "pares": [
+     [
+      "coordinacion_id",
+      "coordinacion_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "coordination.read",
+   "excluidas": [
+    "estado_texto",
+    "usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.doc_documento": {
+   "clase": "pendiente",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.caso_ai",
+    "pares": [
+     [
+      "caso_id",
+      "caso_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "P",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "document.read",
+   "excluidas": [
+    "nombre_original",
+    "clave_almacen",
+    "hash_sha256",
+    "responsable_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D10"
+  },
+  "SIA_CENCINAI.dbo.inf_agregado": {
+   "clase": "pendiente",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.inf_visualizacion",
+    "pares": [
+     [
+      "visualizacion_id",
+      "visualizacion_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "P",
+    "OFICINA_LOCAL": "P",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "reporting.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D9"
+  },
+  "SIA_CENCINAI.dbo.inf_informe": {
+   "clase": "directa_especial",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "P",
+    "OFICINA_LOCAL": "P",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "reporting.read",
+   "excluidas": [
+    "clave_archivo",
+    "responsable_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D9",
+   "nota": "Ámbito exacto del informe (ambito_nivel + ids); fuera del asistente en esta fase (D9)."
+  },
+  "SIA_CENCINAI.dbo.inf_visualizacion": {
+   "clase": "pendiente",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.inf_informe",
+    "pares": [
+     [
+      "informe_id",
+      "informe_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "P",
+    "OFICINA_LOCAL": "P",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "reporting.read",
+   "excluidas": [
+    "analisis",
+    "imagen_png"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D9"
+  },
+  "SIA_CENCINAI.dbo.prog_actividad": {
+   "clase": "directa",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "scheduling.read",
+   "excluidas": [
+    "observaciones",
+    "motivo_vigente",
+    "creada_por"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.prog_cambio": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.prog_actividad",
+    "pares": [
+     [
+      "actividad_id",
+      "actividad_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "scheduling.read",
+   "excluidas": [
+    "motivo",
+    "usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.prog_persona": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.prog_actividad",
+    "pares": [
+     [
+      "actividad_id",
+      "actividad_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "scheduling.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.ref_contexto": {
+   "clase": "pendiente",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ref_referencia",
+    "pares": [
+     [
+      "referencia_id",
+      "referencia_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "P",
+    "OFICINA_LOCAL": "P",
+    "REGION": "-",
+    "NACIONAL": "-"
+   },
+   "capacidad": "referral.read",
+   "excluidas": [
+    "encargado_nombre",
+    "relacion_encargado",
+    "contacto",
+    "direccion",
+    "fecha_nacimiento_informada"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D4"
+  },
+  "SIA_CENCINAI.dbo.ref_motivo": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ref_referencia",
+    "pares": [
+     [
+      "referencia_id",
+      "referencia_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "A",
+    "NACIONAL": "A"
+   },
+   "capacidad": {
+    "ESTABLECIMIENTO": "referral.read",
+    "OFICINA_LOCAL": "referral.read",
+    "REGION": "reporting.read",
+    "NACIONAL": "reporting.read"
+   },
+   "excluidas": [
+    "especificacion"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D2"
+  },
+  "SIA_CENCINAI.dbo.ref_posible": {
+   "clase": "directa",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "-",
+    "NACIONAL": "-"
+   },
+   "capacidad": "referral.read",
+   "excluidas": [
+    "id_externo",
+    "sistema_origen"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": []
+  },
+  "SIA_CENCINAI.dbo.ref_referencia": {
+   "clase": "directa",
+   "ruta": {
+    "tipo": "directa",
+    "establecimiento": "establecimiento_id",
+    "oficina": "oficina_local_id",
+    "region": "region_id"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "A",
+    "NACIONAL": "A"
+   },
+   "capacidad": {
+    "ESTABLECIMIENTO": "referral.read",
+    "OFICINA_LOCAL": "referral.read",
+    "REGION": "reporting.read",
+    "NACIONAL": "reporting.read"
+   },
+   "excluidas": [
+    "responsable_usuario",
+    "acciones_previas",
+    "resultados_previos",
+    "informacion_complementaria",
+    "enviada_por",
+    "creada_por"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": [],
+   "decision": "D2"
+  },
+  "SIA_CENCINAI.dbo.ses_disciplina": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ses_sesion",
+    "pares": [
+     [
+      "sesion_id",
+      "sesion_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "session.manage",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D6"
+  },
+  "SIA_CENCINAI.dbo.ses_resolucion": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ref_referencia",
+    "pares": [
+     [
+      "referencia_id",
+      "referencia_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "assessment.read",
+   "excluidas": [
+    "justificacion",
+    "responsable_usuario"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D6"
+  },
+  "SIA_CENCINAI.dbo.ses_sesion": {
+   "clase": "directa_parcial",
+   "ruta": {
+    "tipo": "directa",
+    "oficina": "oficina_local_id",
+    "region_por_caso": true
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "session.manage",
+   "excluidas": [
+    "lugar",
+    "creada_por"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D6"
+  },
+  "SIA_CENCINAI.dbo.ses_situacion": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ref_referencia",
+    "pares": [
+     [
+      "referencia_id",
+      "referencia_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "assessment.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "decision": "D6"
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ref_referencia",
+    "pares": [
+     [
+      "referencia_id",
+      "referencia_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "assessment.read",
+   "excluidas": [
+    "responsable_usuario"
+   ],
+   "condicionadas": {
+    "riesgo_codigo": [
+     "case.risk.read"
+    ],
+    "proteccion_codigo": [
+     "case.protection.read"
+    ],
+    "prioridad_codigo": [
+     "case.risk.read",
+     "case.protection.read"
+    ]
+   },
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [
+    "riesgo_codigo",
+    "proteccion_codigo",
+    "prioridad_codigo"
+   ]
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion_categoria": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ses_valoracion",
+    "pares": [
+     [
+      "valoracion_id",
+      "valoracion_id"
+     ],
+     [
+      "instrumento_version_id",
+      "instrumento_version_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "assessment.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [
+    "respuesta"
+   ]
+  },
+  "SIA_CENCINAI.dbo.ses_valoracion_factor": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ses_valoracion_categoria",
+    "pares": [
+     [
+      "valoracion_id",
+      "valoracion_id"
+     ],
+     [
+      "categoria_id",
+      "categoria_id"
+     ],
+     [
+      "respuesta_enlace",
+      "respuesta"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "assessment.read",
+   "excluidas": [
+    "especificacion"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [
+    "respuesta_enlace"
+   ],
+   "personales": [],
+   "sensibles": [
+    "factor_id"
+   ]
+  },
+  "SIA_CENCINAI.dbo.vinculo_persona": {
+   "clase": "indirecta_persona",
+   "ruta": {
+    "tipo": "via_cualquiera",
+    "anclas": [
+     {
+      "destino": "SIA_CENCINAI.dbo.caso_ai",
+      "pares": [
+       [
+        "per_id_persona",
+        "per_id_persona"
+       ]
+      ]
+     },
+     {
+      "destino": "SIA_CENCINAI.dbo.ref_referencia",
+      "pares": [
+       [
+        "per_id_persona",
+        "per_id_persona"
+       ]
+      ]
+     },
+     {
+      "destino": "SIA_CENCINAI.dbo.ref_posible",
+      "pares": [
+       [
+        "per_id_persona",
+        "per_id_persona"
+       ]
+      ]
+     }
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.search",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "per_id_persona"
+   ],
+   "sensibles": [],
+   "nota": "Persona con caso o referencia del ámbito; solo cuentan las anclas que el perfil puede leer."
+  },
+  "SIDINACC_LOCAL.dbo.CAF_CAT_OFICINA_LOCAL": {
+   "clase": "catalogo_territorial",
+   "ruta": {
+    "tipo": "catalogo_oficina"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "territory.options.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_CAT_REGION": {
+   "clase": "catalogo_territorial",
+   "ruta": {
+    "tipo": "catalogo_region"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "territory.options.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_CAT_SEXO": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_CAT_TIPO_CLIENTE": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_EVALUACION_MENOR": {
+   "clase": "pendiente",
+   "ruta": {
+    "tipo": "sidinacc_persona_periodo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "P",
+    "OFICINA_LOCAL": "P",
+    "REGION": "P",
+    "NACIONAL": "P"
+   },
+   "capacidad": "person.profile.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "PER_idPersona"
+   ],
+   "sensibles": [
+    "EVM_estadoNutricionalPe",
+    "EVM_estadoNutricionalPt",
+    "EVM_estadoNutricionalTe",
+    "EVM_estadoNutricionalImc"
+   ],
+   "decision": "D5"
+  },
+  "SIDINACC_LOCAL.dbo.CAF_FAMILIA": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "sidinacc_familia"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.search",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "FAM_idFamilia"
+   ],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_FAMILIA_DETALLE": {
+   "clase": "directa_por_periodo",
+   "ruta": {
+    "tipo": "sidinacc_detalle_familiar"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.search",
+   "excluidas": [
+    "FAD_direccion",
+    "FAD_telefonoUno",
+    "FAD_telefonoDos"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "FAM_idFamilia"
+   ],
+   "sensibles": [],
+   "decision": "D1"
+  },
+  "SIDINACC_LOCAL.dbo.CAF_INDICADOR_ANTROPOMETRICO": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_MENOR": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "sidinacc_persona_periodo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.profile.read",
+   "excluidas": [
+    "MEN_idMadre",
+    "MEN_idPadre",
+    "MEN_idEncargado"
+   ],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "PER_idPersona"
+   ],
+   "sensibles": [],
+   "decision": "D1"
+  },
+  "SIDINACC_LOCAL.dbo.CAF_PERSONA": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "sidinacc_persona"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.search",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "PER_idPersona",
+    "PER_nombre",
+    "PER_apellidoUno",
+    "PER_apellidoDos",
+    "PER_fechaNacimiento",
+    "FAM_idFamilia",
+    "RCS_idPersona"
+   ],
+   "sensibles": [],
+   "decision": "D1"
+  },
+  "SIDINACC_LOCAL.dbo.CAF_PERSONA_DETALLE": {
+   "clase": "sin_clasificacion",
+   "ruta": {
+    "tipo": "ninguna"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "-",
+    "REGION": "-",
+    "NACIONAL": "-"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "nota": "EST_idEstablecimientoActual existe, pero el backend lo descarta para la ubicación (SIDINACC_LOCAL_REPLICA_SPEC §5.10)."
+  },
+  "SIDINACC_LOCAL.dbo.CAF_SERVICIO": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.CAF_SERVICIO_CLIENTE": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "sidinacc_persona_periodo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "person.profile.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [
+    "PER_idPersona"
+   ],
+   "sensibles": [],
+   "decision": "D1"
+  },
+  "SIDINACC_LOCAL.dbo.RCS_ESTABLECIMIENTO": {
+   "clase": "catalogo_territorial",
+   "ruta": {
+    "tipo": "catalogo_establecimiento"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "territory.options.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  },
+  "SIDINACC_LOCAL.dbo.RCS_PERIODO": {
+   "clase": "catalogo_no_territorial",
+   "ruta": {
+    "tipo": "catalogo"
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "D",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": null,
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": []
+  }
+ }
+}

@@ -22,6 +22,13 @@ const { ACCESS_LEVEL } = require('./institutional-roles');
   referral.read cubre el listado. referral.read.detail cubre la ficha.
   referral.print y referral.import cubren el documento y la plantilla.
   Establecimiento las recibe. Oficina Local las hereda. Región y Nacional no.
+
+  Asistente conversacional (RF-105 a RF-111, Paso 7.3.1 del agente SQL):
+  assistant.query habilita solo la operación de preguntar. No abre datos por sí misma:
+  cada entidad y columna que el asistente lee exige además la capacidad de lectura
+  ya existente para esa información, según la matriz del servicio del agente.
+  Se concede a los cuatro niveles de forma provisional (decisión D3 pendiente) y solo
+  existe en development y test, porque la configuración no admite otro entorno.
 */
 
 const CAPABILITY = Object.freeze({
@@ -56,7 +63,8 @@ const CAPABILITY = Object.freeze({
   SCHEDULING_MANAGE: 'scheduling.manage',
   REPORTING_READ: 'reporting.read',
   REPORTING_EXPORT: 'reporting.export',
-  CATALOG_MANAGE: 'catalog.manage'
+  CATALOG_MANAGE: 'catalog.manage',
+  ASSISTANT_QUERY: 'assistant.query'
 });
 
 const KNOWN_CAPABILITIES = Object.freeze(new Set(Object.values(CAPABILITY)));
@@ -76,7 +84,8 @@ const ESTABLISHMENT_CAPABILITIES = Object.freeze([
   CAPABILITY.REFERRAL_PRINT,
   CAPABILITY.REFERRAL_IMPORT,
   CAPABILITY.REPORTING_READ,
-  CAPABILITY.REPORTING_EXPORT
+  CAPABILITY.REPORTING_EXPORT,
+  CAPABILITY.ASSISTANT_QUERY
 ]);
 
 // La oficina local hereda la consulta y las referencias del establecimiento
@@ -121,7 +130,8 @@ const UPPER_LEVEL_CONSULTATION = Object.freeze([
   CAPABILITY.TRANSFER_READ,
   CAPABILITY.SCHEDULING_READ,
   CAPABILITY.REPORTING_READ,
-  CAPABILITY.REPORTING_EXPORT
+  CAPABILITY.REPORTING_EXPORT,
+  CAPABILITY.ASSISTANT_QUERY
 ]);
 
 const ROLE_CAPABILITIES = Object.freeze({

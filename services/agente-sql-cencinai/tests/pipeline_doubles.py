@@ -1,6 +1,13 @@
 """Test doubles for the multibase pipeline (Paso 6): scripted chat model behind the REAL
 generator (real prompt, forced tool call parsing) and a simulated SQL Server that validates
-exactly like execute_multibase_query before 'connecting'."""
+exactly like the real executor before 'connecting'.
+
+Paso 7.3.1: the simulated server, like execute_guarded_query, only accepts a GuardedQuery sealed
+by src/authorization/guard.py and verifies it again. `calls` keeps the logical (validated model)
+query that reached execution, so the assertions of earlier steps keep their purpose; `executed`
+keeps the guarded SQL that actually ran. make_pipeline builds a pipeline whose run() uses the
+synthetic Nacional identity of the Node contract by default (tests only); the production code
+requires the context."""
 from types import SimpleNamespace
 
 S, D = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
@@ -51,17 +58,24 @@ class FakeDatabase:
     """Records every SQL that reaches 'execution'; validates first, as the real executor does.
     `lookups` maps a catalog table to the rows returned by a presentation lookup on it."""
 
-    def __init__(self, rows=None, truncated=False, exc=None, lookups=None):
-        self.rows, self.truncated, self.exc, self.calls = rows, truncated, exc, []
-        self.lookups = lookups or {}
+    def __init__(self, rows=None, truncated=False, exc=None, lookups=None, require_guard=True):
+        self.rows, self.truncated, self.exc, self.calls, self.executed = rows, truncated, exc, [], []
+        self.lookups, self.require_guard = lookups or {}, require_guard
 
     def __call__(self, sql, context, question=None, max_rows=None):
+        from src.authorization.guard import GuardedQuery, verify_for_execution
         from src.services.multibase_validation import validate_multibase_query
-        tree = validate_multibase_query(sql, context, question)
-        self.calls.append(sql)
+        if isinstance(sql, GuardedQuery) or self.require_guard:
+            tree = verify_for_execution(sql, context)          # raises UNGUARDED_QUERY for plain text
+            logical = sql.source
+        else:
+            tree = validate_multibase_query(sql, context, question)
+            logical = sql
+        self.calls.append(logical)
+        self.executed.append(str(sql))
         if self.exc is not None:
             raise self.exc
-        catalog = next((t for t in self.lookups if f"FROM {t} AS t1 WHERE" in sql), None)
+        catalog = next((t for t in self.lookups if f"FROM {t} AS t1 WHERE" in logical), None)
         if catalog is not None:
             rows = self.lookups[catalog]
             return {"columns": ["clave", "etiqueta"], "rows": rows, "row_count": len(rows), "truncated": False,
@@ -87,14 +101,32 @@ class SynthesisChat:
         return SimpleNamespace(content=text, usage_metadata={"input_tokens": 300, "output_tokens": 40})
 
 
+DEV_ENVIRON = {"SIA_ENTORNO": "desarrollo", "SIA_AUTORIZACION_DESARROLLO": "1"}
+PERIOD = 2026
+
+
+def dev_context(principal, question, period_id=PERIOD):
+    """Verified-shape context of a synthetic Node identity, bound to the question (tests only)."""
+    from src.authorization.contract import development_context
+    return development_context(principal, question or "", period_id=period_id, environ=DEV_ENVIRON)
+
+
 def make_pipeline(context, answers, db=None, *, mode="determinista", synthesis=None, autocorrection=True, glossary=True,
-                  prompt_version="5.4.1"):
+                  prompt_version="5.4.1", principal="dev-nacional"):
     from src.inference import InferenceConfig
     from src.multibase_pipeline import MultibasePipeline
     from src.response_composer import ResponseComposer
     from src.sql_autocorrection import AutocorrectionConfig
+
+    class ScopedPipeline(MultibasePipeline):
+        """run(question) without a context uses the synthetic identity `principal` (tests only)."""
+        def run(self, question, authorization=None):
+            if authorization is None:
+                authorization = dev_context(principal, question)
+            return super().run(question, authorization)
+
     db = db or FakeDatabase()
-    pipeline = MultibasePipeline(context=context, generator=real_generator(answers, prompt_version),
+    pipeline = ScopedPipeline(context=context, generator=real_generator(answers, prompt_version),
                                  composer=ResponseComposer(mode, synthesis, "openai/gpt-oss-20b"),
                                  config=InferenceConfig(glossary_clarification=glossary, prompt_version=prompt_version),
                                  autocorrection=AutocorrectionConfig(autocorrection),

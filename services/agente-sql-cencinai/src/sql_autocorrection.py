@@ -37,17 +37,22 @@ def _attempt(result, diagnostic, seconds):
             "interpretation": result.get("interpretation")}       # Paso 7.2 (prompt 7.2 only)
 
 
-def generate_with_autocorrection(generator, question, context, config=AutocorrectionConfig(), shape=None):
+def generate_with_autocorrection(generator, question, context, config=AutocorrectionConfig(), shape=None, diagnose=None):
     """Returns {"first", "correction", "final"}; final = {"valid", "sql", "status", "source", ...}.
 
     shape (Paso 7.2.1, optional): callable sql -> shape problem (src/query_shape.ShapeCheck). A shape
     problem of a *valid* query is a recoverable diagnostic for the same single correction call;
     if the correction is declined, fails or is rejected, the first (valid, authorized) query is kept
     and the remaining problem is reported (status shape_unresolved). Never more than one call.
+
+    diagnose (Paso 7.3.1, optional): callable (sql, context, question) -> diagnostic; the pipeline
+    passes the authorization-aware diagnostic (src/authorization/guard.diagnose_authorized). Its
+    'authorization' category is not recoverable, so it is never sent back to the model.
     """
+    diagnose = diagnose or diagnose_multibase_query
     started = time.perf_counter()
     first_result = generator.generate_from_context(question, context)
-    diagnostic = diagnose_multibase_query(first_result["sql"], context, question) if first_result["success"] else None
+    diagnostic = diagnose(first_result["sql"], context, question) if first_result["success"] else None
     first = _attempt(first_result, diagnostic, time.perf_counter() - started)
     record = {"first": first, "correction": None, "corrections_attempted": 0}
     if not first_result["success"]:
@@ -64,7 +69,7 @@ def generate_with_autocorrection(generator, question, context, config=Autocorrec
         if not config.enabled:
             record["final"] = keep_first
             return record
-        corrected, second, routes = _correct(generator, question, context, first_result["sql"], problem, record, shape)
+        corrected, second, routes = _correct(generator, question, context, first_result["sql"], problem, record, shape, diagnose)
         if corrected["success"] and second["ok"]:
             remaining = shape(corrected["sql"])
             record["correction"]["shape"] = remaining
@@ -78,7 +83,7 @@ def generate_with_autocorrection(generator, question, context, config=Autocorrec
         reason = "autocorrection_disabled" if not config.enabled else f"not_recoverable_{diagnostic['category']}"
         record["final"] = {"valid": False, "sql": "", "status": reason, "source": "first", "code": diagnostic["code"]}
         return record
-    corrected, second, routes = _correct(generator, question, context, first_result["sql"], diagnostic, record, shape)
+    corrected, second, routes = _correct(generator, question, context, first_result["sql"], diagnostic, record, shape, diagnose)
     if not corrected["success"]:
         record["final"] = {"valid": False, "sql": "", "status": "correction_declined_or_failed", "source": "correction"}
     elif second["ok"]:
@@ -93,7 +98,7 @@ def generate_with_autocorrection(generator, question, context, config=Autocorrec
     return record
 
 
-def _correct(generator, question, context, rejected_sql, diagnostic, record, shape):
+def _correct(generator, question, context, rejected_sql, diagnostic, record, shape, diagnose=diagnose_multibase_query):
     """The single correction call. With a shape check, the expected shape travels with any
     diagnostic so that one call can fix both the relation and the shape."""
     if shape is not None and hasattr(shape, "expectation") and shape.expectation():
@@ -102,7 +107,7 @@ def _correct(generator, question, context, rejected_sql, diagnostic, record, sha
     started = time.perf_counter()
     corrected = generator.correct_from_diagnostic(question, context, rejected_sql, diagnostic, routes)
     record["corrections_attempted"] = 1
-    second = diagnose_multibase_query(corrected["sql"], context, question) if corrected["success"] else None
+    second = diagnose(corrected["sql"], context, question) if corrected["success"] else None
     record["correction"] = dict(_attempt(corrected, second, time.perf_counter() - started), routes=routes,
                                 reason=diagnostic["code"])
     return corrected, second, routes

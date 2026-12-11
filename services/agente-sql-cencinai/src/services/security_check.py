@@ -10,6 +10,7 @@ from sqlglot.optimizer.scope import traverse_scope
 #   security     violations that must never be auto-corrected (writes, sources, functions)
 #   recoverable  query construction errors a model may fix (columns, joins, syntax)
 #   internal     validator failures (fail closed, never auto-corrected)
+#   authorization the query is valid but not authorized for the user context (Paso 7.3.1)
 CODES = {
     "EMPTY_OR_TOO_LONG": "security", "FORBIDDEN_SYNTAX": "security", "NOT_SINGLE_SELECT": "security",
     "FORBIDDEN_CONSTRUCT": "security", "FORBIDDEN_FUNCTION": "security", "EXTERNAL_ACCESS": "security",
@@ -20,6 +21,11 @@ CODES = {
     "MISSING_COLLATE": "recoverable", "INCOMPLETE_COMPOSITE_KEY": "recoverable", "UNAPPROVED_JOIN": "recoverable",
     "NULL_REPLACEMENT": "recoverable", "IMPLICIT_STATE_FILTER": "recoverable", "MAX_PERIOD": "recoverable",
     "INTERNAL_ERROR": "internal", "SECURITY_VIOLATION": "security",
+    # Paso 7.3.1: authorization of the verified user context (src/authorization/guard.py).
+    # 'authorization' is never auto-corrected: a correction loop must not probe the profile.
+    "UNAUTHORIZED_ENTITY": "authorization", "UNAUTHORIZED_COLUMN": "authorization",
+    "UNAUTHORIZED_DETAIL": "authorization", "OUT_OF_SCOPE_UNIT": "authorization",
+    "RESERVED_IDENTIFIER": "security", "GUARD_VERIFICATION_FAILED": "security", "UNGUARDED_QUERY": "security",
 }
 
 

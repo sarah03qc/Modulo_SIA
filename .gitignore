@@ -7,6 +7,18 @@
 *.pfx
 *.p12
 
+# Agente SQL: entorno, cachés, catálogos generados y resultados locales
+services/agente-sql-cencinai/.venv/
+services/agente-sql-cencinai/.env
+services/agente-sql-cencinai/.env.*
+services/agente-sql-cencinai/.cache/
+services/agente-sql-cencinai/artifacts/
+services/agente-sql-cencinai/results/
+services/agente-sql-cencinai/reference/
+services/agente-sql-cencinai/.pytest_cache/
+services/agente-sql-cencinai/**/__pycache__/
+services/agente-sql-cencinai/*.log
+
 # Salidas locales; no excluir fuentes institucionales por extensión
 node_modules/
 dist/
@@ -18,3 +30,4 @@ coverage/
 TestResults/
 .DS_Store
 Thumbs.db
+services/agente-sql-cencinai/runtime.*

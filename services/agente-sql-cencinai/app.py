@@ -5,7 +5,14 @@ MultibasePipeline; the history is only visual (no conversational memory). The in
 the user part of each ChatResponse and, in an expandable section, the technical part. It never
 shows model reasoning, credentials, rejected SQL or server messages.
 The historical single-base interface is kept in app_historico.py.
+
+Paso 7.3.1: every question runs under an authorization context. This local tool uses the synthetic
+identities exported by Node (knowledge/authorization/node_contract.json) and only opens with the
+explicit development configuration SIA_ENTORNO=desarrollo, SIA_AUTORIZACION_DESARROLLO=1 and
+SIA_PERIODO_SIDINACC; it never signs contexts and is not the React integration (Paso 8).
 """
+import os
+
 import streamlit as st
 
 from src.result_presentation import display_table, is_single_value, rows_caption
@@ -29,6 +36,8 @@ STATUS_TITLES = {
     "abstencion": ("No puedo responder con los datos autorizados", "🚫"),
     "error_controlado": ("No se completó la consulta", "⚠️"),
     "bloqueo_seguridad": ("Consulta bloqueada por seguridad", "🔒"),
+    "no_autorizado": ("Información no disponible para este perfil", "🔐"),
+    "contexto_invalido": ("No se pudo verificar la autorización", "🔐"),
 }
 COMPONENT_LABELS = {"validacion_pregunta": "Validación de la pregunta", "contexto": "Contexto (esquema completo)",
                     "generacion": "Generación SQL", "correccion": "Autocorrección", "ejecucion": "Ejecución SQL",
@@ -55,11 +64,33 @@ def get_pipeline():
         return None, "No se pudo iniciar el servicio de consultas. Revisa la configuración con el diagnóstico."
 
 
+def development_authorization():
+    """(identities, period, problem). Synthetic identities only with explicit development settings."""
+    from src.authorization.contract import development_enabled, development_identities
+    if not development_enabled():
+        return [], None, ("La interfaz local requiere SIA_ENTORNO=desarrollo y SIA_AUTORIZACION_DESARROLLO=1 "
+                          "(identidades sintéticas, datos sintéticos).")
+    period = os.environ.get("SIA_PERIODO_SIDINACC", "").strip()
+    if not period.isdigit() or int(period) < 1:
+        return [], None, "Configura SIA_PERIODO_SIDINACC con el mismo período que SIDINACC_PERIOD_ID de la API."
+    try:
+        return development_identities(), int(period), None
+    except Exception:
+        return [], None, "No se pudo leer el contrato exportado por Node (knowledge/authorization/node_contract.json)."
+
+
 def show_technical(data):
     with st.expander("Detalles técnicos"):
         if data.get("sql"):
-            st.markdown("**SQL autorizado y ejecutado**")
+            st.markdown("**SQL validado del modelo**")
             st.code(data["sql"], language="sql")
+        executed = (data.get("technical") or {}).get("sql_ejecutado")
+        if executed:
+            st.markdown("**SQL ejecutado con el ámbito autorizado (solo desarrollo)**")
+            st.code(executed, language="sql")
+        authorization = data.get("authorization") or {}
+        if authorization:
+            st.markdown("**Autorización:** " + ", ".join(f"{k}: `{v}`" for k, v in authorization.items() if v not in (None, [], "")))
         if data.get("sources"):
             st.markdown("**Fuentes consultadas:** " + ", ".join(f"`{s}`" for s in data["sources"]))
         interpretation = data.get("interpretation")
@@ -117,7 +148,10 @@ def show_response(data):
     status = data["status"]
     if status == "exito":
         st.markdown(data["message"])
-        notes = data.get("notes") or []
+        notes = [n for n in data.get("notes") or [] if n["kind"] != "ambito"]
+        for note in data.get("notes") or []:
+            if note["kind"] == "ambito":
+                st.info(note["text"], icon="🗺️")
         if notes:
             # Paso 7.2.1: the figure comes from the executed query; the reading and assumptions are the
             # model's declaration (not verified institutional facts); warnings flag contradictions.
@@ -159,6 +193,13 @@ with st.sidebar:
             example = text
     info = getattr(pipeline, "info", {}) or {}
     inference = info.get("inference") or {}
+    st.divider()
+    identities, period, authorization_problem = development_authorization()
+    principal = None
+    if identities:
+        default = identities.index("dev-nacional") if "dev-nacional" in identities else 0
+        principal = st.selectbox("Identidad sintética (desarrollo)", identities, index=default, key="identidad")
+        st.caption(f"Período SIDINACC: {period}. El ámbito sale del contrato de Node; no se elige rol ni territorio.")
     if inference:
         st.divider()
         st.caption(f"Entorno: {inference.get('environment')} · datos sintéticos  \n"
@@ -173,6 +214,8 @@ st.markdown('<span class="sia-badge">Desarrollo</span><span class="sia-badge">Da
 st.caption("Pregunta sobre SIA-CENCINAI y SIDINACC. Cada pregunta se responde de forma independiente.")
 if init_error:
     st.info(init_error)
+if authorization_problem:
+    st.warning(authorization_problem)
 
 conversation = st.container()
 with conversation:
@@ -183,16 +226,19 @@ with conversation:
             else:
                 show_response(message["response"])
 
-question = st.chat_input("Escribe tu pregunta…", disabled=pipeline is None, max_chars=2000) or example
+chat_disabled = pipeline is None or principal is None
+question = st.chat_input("Escribe tu pregunta…", disabled=chat_disabled, max_chars=2000) or example
 
-if question and pipeline is not None:
+if question and not chat_disabled:
     st.session_state.messages.append({"role": "user", "content": question})
     with conversation.chat_message("user"):
         st.markdown(question)
     with conversation.chat_message("assistant"):
         with st.spinner("Consultando las bases de datos…"):
             try:
-                response = pipeline.run(question).to_dict()
+                from src.authorization.contract import development_context
+                context = development_context(principal, question, period_id=period)
+                response = pipeline.run(question, context).to_dict()
             except Exception:
                 response = {"status": "error_controlado", "message": "No se pudo completar la consulta por un error inesperado.",
                             "technical": {"code": "UNEXPECTED_ERROR"}}
