@@ -19,7 +19,7 @@ const { ErrorValidacion, ErrorInfraestructura } = require('../../common/errors')
 */
 
 const MAX_PREGUNTA = 2000;
-const NO_CONFIGURADO = 'El asistente conversacional no está disponible en este entorno.';
+const NO_CONFIGURADO = 'El Asistente de datos no está disponible en este entorno.';
 
 // Campos que el navegador recibe. technical y sql solo con detalle técnico habilitado
 const CAMPOS_PUBLICOS = Object.freeze([
@@ -118,7 +118,19 @@ function CrearServicioAsistente(dependencias) {
     return { solicitud_id: solicitudId, ...FiltrarRespuesta(respuesta, exponerTecnico) };
   }
 
-  return { Consultar };
+  /*
+    Propósito: informar si el Asistente de datos puede atender, para la interfaz
+    Salida: { disponible }. No revela configuración, direcciones ni motivos técnicos
+  */
+  async function Disponibilidad(acceso) {
+    ExigirCapacidad(acceso, CAPABILITY.ASSISTANT_QUERY);
+    if (!emisor || !cliente || typeof cliente.Disponible !== 'function') {
+      return { disponible: false };
+    }
+    return { disponible: await cliente.Disponible() };
+  }
+
+  return { Consultar, Disponibilidad };
 }
 
 module.exports = {

@@ -15,11 +15,11 @@ const { ErrorHttp, ErrorInfraestructura } = require('../../common/errors');
 
 class ErrorTiempoAgente extends ErrorHttp {
   constructor() {
-    super(504, 'ASSISTANT_TIMEOUT', 'El asistente no respondió a tiempo. No se mostró ningún resultado.');
+    super(504, 'ASSISTANT_TIMEOUT', 'El Asistente de datos no respondió a tiempo. No se mostró ningún resultado.');
   }
 }
 
-const NO_DISPONIBLE = 'El asistente conversacional no está disponible en este momento.';
+const NO_DISPONIBLE = 'El Asistente de datos no está disponible en este momento.';
 
 /*
   Propósito: crear el cliente
@@ -69,7 +69,24 @@ function CrearClienteAgente(opciones) {
     return datos.respuesta;
   }
 
-  return { Consultar };
+  /*
+    Propósito: saber si el servicio Python responde, sin llamar al modelo ni a SQL Server
+    Salida: true solo con 200 de /v1/salud en 3 segundos como máximo
+  */
+  async function Disponible() {
+    const control = new AbortController();
+    const temporizador = setTimeout(() => control.abort(), 3000);
+    try {
+      const respuesta = await fetchImpl(`${base}/v1/salud`, { signal: control.signal });
+      return respuesta.status === 200;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(temporizador);
+    }
+  }
+
+  return { Consultar, Disponible };
 }
 
 module.exports = {

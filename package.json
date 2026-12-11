@@ -15,6 +15,7 @@
     "dev": "node scripts/dev-environment.js start",
     "dev:api": "npm run dev -w @sia/api",
     "dev:web": "npm run dev -w @sia/web",
+    "dev:asistente": "node scripts/dev-environment.js asistente",
     "start:api": "npm run start -w @sia/api",
     "test": "npm run test --workspaces --if-present",
     "test:visual": "playwright test --config playwright.config.mjs",

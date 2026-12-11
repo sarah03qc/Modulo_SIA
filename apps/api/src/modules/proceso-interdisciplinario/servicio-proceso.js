@@ -905,7 +905,9 @@ function CrearServicioProceso(dependencias) {
           && (nivel === ACCESS_LEVEL.ESTABLISHMENT
             || nivel === ACCESS_LEVEL.LOCAL_OFFICE
             || nivel === ACCESS_LEVEL.REGION
-            || nivel === ACCESS_LEVEL.NATIONAL)
+            || nivel === ACCESS_LEVEL.NATIONAL),
+        // Asistente de datos (Paso 8). La ruta y el servicio vuelven a exigir assistant.query
+        puedeUsarAsistente: TieneCapacidad(acceso, CAPABILITY.ASSISTANT_QUERY)
       };
     },
 

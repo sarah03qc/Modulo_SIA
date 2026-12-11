@@ -18,6 +18,7 @@ const {
 } = require('../src/modules/asistente/contexto-asistente');
 const { CrearServicioAsistente, FiltrarRespuesta } = require('../src/modules/asistente/servicio-asistente');
 const { CrearClienteAgente } = require('../src/modules/asistente/cliente-agente');
+const { CrearServicioProceso } = require('../src/modules/proceso-interdisciplinario/servicio-proceso');
 
 const RESPUESTA_AGENTE = {
   contract_version: '7.3',
@@ -65,7 +66,10 @@ function CrearAplicacionAsistente(modulo, configOverrides = {}) {
 function ModuloConDobles(opciones = {}) {
   const { privateKey } = Claves();
   const emisor = CrearEmisorContexto({ clavePrivada: privateKey, nodeEnv: 'test', periodoSidinacc: 2026 });
-  const cliente = { Consultar: jest.fn(async () => opciones.respuesta || RESPUESTA_AGENTE) };
+  const cliente = {
+    Consultar: jest.fn(async () => opciones.respuesta || RESPUESTA_AGENTE),
+    Disponible: jest.fn(async () => opciones.disponible !== false)
+  };
   const logger = { error: jest.fn(), warn: jest.fn(), info: jest.fn() };
   const servicio = CrearServicioAsistente({
     emisor, cliente, logger, exponerTecnico: opciones.exponerTecnico === true, nuevoId: () => 'solicitud-0001'
@@ -246,5 +250,34 @@ describe('configuración', () => {
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://10.0.0.5:8765', ASSISTANT_SIGNING_KEY_FILE: 'k.pem' })).toThrow();
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://127.0.0.1:8765' })).toThrow();
     expect(() => CargarConfiguracion({ ...base, ASSISTANT_SERVICE_URL: 'http://127.0.0.1:8765/v1', ASSISTANT_SIGNING_KEY_FILE: 'k.pem' })).toThrow();
+  });
+});
+
+describe('Asistente de datos en la interfaz (Paso 8)', () => {
+  test('el contexto de la aplicación informa assistant.query sin ampliarlo', () => {
+    const proceso = CrearServicioProceso({});
+    expect(proceso.ObtenerContexto(Contexto('dev-oficina-hatillo')).puedeUsarAsistente).toBe(true);
+    expect(proceso.ObtenerContexto(Contexto('dev-establecimiento-unico')).puedeUsarAsistente).toBe(true);
+    expect(proceso.ObtenerContexto(Contexto('dev-sin-capacidades')).puedeUsarAsistente).toBe(false);
+    expect(proceso.ObtenerContexto(Contexto('dev-roles-heterogeneos')).puedeUsarAsistente).toBe(false);
+  });
+
+  test('disponibilidad: exige sesión y capacidad, y no revela configuración', async () => {
+    const { modulo, cliente } = ModuloConDobles();
+    const { app } = CrearAplicacionAsistente(modulo);
+    expect((await request(app).get('/api/asistente/disponibilidad')).status).toBe(401);
+    expect((await request(app).get('/api/asistente/disponibilidad')
+      .set('Authorization', 'Bearer dev-sin-capacidades')).status).toBe(403);
+    const ok = await request(app).get('/api/asistente/disponibilidad').set('Authorization', 'Bearer dev-nacional');
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ disponible: true });
+    expect(cliente.Consultar).not.toHaveBeenCalled();
+    const caido = ModuloConDobles({ disponible: false });
+    const otra = CrearAplicacionAsistente(caido.modulo).app;
+    expect((await request(otra).get('/api/asistente/disponibilidad').set('Authorization', 'Bearer dev-nacional')).body)
+      .toEqual({ disponible: false });
+    const sinConfigurar = CrearAplicacionAsistente(undefined).app;
+    expect((await request(sinConfigurar).get('/api/asistente/disponibilidad').set('Authorization', 'Bearer dev-nacional')).body)
+      .toEqual({ disponible: false });
   });
 });

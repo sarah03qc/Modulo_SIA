@@ -7,6 +7,42 @@ const path = require('path');
 const root = path.join(__dirname, '..');
 const pidFile = path.join(root, '.local', 'dev-processes.json');
 const envFile = path.join(root, 'apps', 'api', '.env');
+const agentDir = path.join(root, 'services', 'agente-sql-cencinai');
+
+/*
+  Asistente de datos (Paso 8): el servicio Python del agente es opcional.
+  Se inicia solo si existe su entorno virtual y la API tiene ASSISTANT_SERVICE_URL.
+  SIA_SIN_ASISTENTE=1 lo omite. Si falla, la API y la web siguen funcionando (la ruta responde 503).
+*/
+function PythonAsistente() {
+  if (process.env.SIA_SIN_ASISTENTE === '1') {
+    return null;
+  }
+  const python = process.platform === 'win32'
+    ? path.join(agentDir, '.venv', 'Scripts', 'python.exe')
+    : path.join(agentDir, '.venv', 'bin', 'python');
+  if (!fs.existsSync(python)) {
+    return null;
+  }
+  let config = '';
+  try {
+    config = fs.readFileSync(envFile, 'utf8');
+  } catch {
+    return null;
+  }
+  return /^ASSISTANT_SERVICE_URL=\S+/m.test(config) ? python : null;
+}
+
+function IniciarAsistente() {
+  const python = PythonAsistente();
+  if (!python) {
+    console.log(JSON.stringify({ asistente: 'omitido' }));
+    return null;
+  }
+  const child = spawn(python, ['-m', 'src.service_http'], { cwd: agentDir, stdio: 'inherit' });
+  child.on('error', () => console.log(JSON.stringify({ asistente: 'no_iniciado' })));
+  return child;
+}
 
 function readPids() {
   if (!fs.existsSync(pidFile)) {
@@ -66,6 +102,10 @@ function start() {
         pids.push(child.pid);
       }
     }
+    const asistente = IniciarAsistente();
+    if (asistente && asistente.pid) {
+      pids.push(asistente.pid);
+    }
     fs.writeFileSync(pidFile, JSON.stringify({ pids }));
     console.log(JSON.stringify({ status: 'started', pids }));
 
@@ -88,7 +128,12 @@ if (command === 'start') {
   start();
 } else if (command === 'stop') {
   stop();
+} else if (command === 'asistente') {
+  if (!IniciarAsistente()) {
+    console.error('El Asistente de datos requiere services/agente-sql-cencinai/.venv y ASSISTANT_SERVICE_URL en apps/api/.env.');
+    process.exitCode = 1;
+  }
 } else {
-  console.error('Uso: node scripts/dev-environment.js <start|stop>');
+  console.error('Uso: node scripts/dev-environment.js <start|stop|asistente>');
   process.exitCode = 1;
 }

@@ -33,6 +33,12 @@ Completar las contraseñas solo en `apps/api/.env`. Ese archivo no se versiona.
 Abrir `http://127.0.0.1:5174`. La API escucha en `http://127.0.0.1:3001`.
 Usar `127.0.0.1`, no `localhost`, para que el origen coincida con CORS.
 
+`npm run dev` también inicia el **Asistente de datos** (servicio Python en
+`127.0.0.1:8765`) si existe `services/agente-sql-cencinai/.venv` y
+`ASSISTANT_SERVICE_URL` está configurado; `SIA_SIN_ASISTENTE=1` lo omite y
+`npm run dev:asistente` lo inicia por separado. Detalle en
+[Paso 8](services/agente-sql-cencinai/docs/PASO-8-INTEGRACION-INTERFAZ.md).
+
 Las bases `SIA_CENCINAI` y `SIDINACC_LOCAL` ya deben existir. El arranque no
 migra, no siembra y no vacía datos. `SIDINACC_LOCAL` se consulta en solo lectura.
 

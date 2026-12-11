@@ -94,3 +94,7 @@ Cada pregunta se responde dentro del ámbito del usuario autenticado en SIA. Det
 - **Interfaz local:** `app.py` exige `SIA_ENTORNO=desarrollo`, `SIA_AUTORIZACION_DESARROLLO=1` y `SIA_PERIODO_SIDINACC`; usa las identidades sintéticas exportadas por Node (`node scripts/asistente-exportar-contrato.js`).
 - **Claves de desarrollo:** `node scripts/asistente-generar-claves.js` (escribe en `.local/asistente/`, ignorado por Git).
 - **Validación en SQL Server:** `results\run_paso731.cmd` (sin LLM, cuenta de solo lectura).
+
+## Asistente de datos en SIA (Paso 8)
+
+La interfaz de uso ordinario es **Análisis → Asistente de datos** en la aplicación web (requiere `assistant.query`). React llama solo a `POST /api/asistente/consultas` (y `GET /api/asistente/disponibilidad`); nunca a este servicio. `npm run dev` en la raíz inicia este servicio si existe `.venv`; `npm run dev:asistente` lo inicia solo. La interfaz Streamlit queda como herramienta de desarrollo. Detalle en `docs/PASO-8-INTEGRACION-INTERFAZ.md`.

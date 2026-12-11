@@ -42,6 +42,9 @@ export default function Icono({ nombre }) {
           <path d="M3.5 12h2.2M18.3 12h2.2M4.8 17.2l1.6-1.6M17.6 8.4l1.6-1.6" />
         </>
       ) : null}
+      {nombre === 'conversacion' ? (
+        <path d="M5 5.5h14v10H10l-4 3.5v-3.5H5z" />
+      ) : null}
       {nombre === 'aviso' ? (
         <>
           <path d="M12 4.5 20 19H4z" />

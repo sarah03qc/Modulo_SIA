@@ -9,8 +9,9 @@
  * Modificación: 2026-11-19. Logotipo oficial sobre el título del sistema.
  * Modificación: 2026-11-19. Título del módulo centrado en la columna.
  * Modificación: 2026-11-19. Iconos discretos en la navegación lateral.
+ * Modificación: 2026-12-10. Asistente de datos (Paso 8), con historial solo en memoria de la sesión.
  */
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import logoCenCinai from '../activos/logo-cen-cinai.png';
 import Icono from '../componentes/Icono';
 import { Aviso, Cargando } from '../componentes/interfaz';
@@ -25,6 +26,7 @@ import FormularioReferencia from '../funcionalidades/referencias/FormularioRefer
 import ListaReferencias from '../funcionalidades/referencias/ListaReferencias';
 import PosiblesReferenciasPagina from '../funcionalidades/posibles/PosiblesReferenciasPagina';
 import SesionesPagina from '../funcionalidades/sesiones/SesionesPagina';
+import AsistenteDatosPagina from '../funcionalidades/asistente/AsistenteDatosPagina';
 import { IDENTIDADES_DESARROLLO } from './identidades-desarrollo';
 import { SolicitarApi } from '../servicios/cliente-api';
 
@@ -88,12 +90,22 @@ export default function Aplicacion({
   const [contexto, establecerContexto] = useState(null);
   const [vista, establecerVista] = useState({ nombre: 'inicio', parametros: {} });
   const [error, establecerError] = useState('');
+  // Historial visual del Asistente de datos: solo en memoria, ligado a una sesión de uso.
+  // Cada entrada o salida abre una sesión nueva; una respuesta tardía de otra sesión se descarta.
+  const [conversacionAsistente, establecerConversacionAsistente] = useState([]);
+  const sesionAsistente = useRef(0);
+
+  function ReiniciarAsistente() {
+    sesionAsistente.current += 1;
+    establecerConversacionAsistente([]);
+  }
 
   async function Entrar(evento) {
     evento.preventDefault();
     establecerError('');
     try {
       const datos = await solicitarApi(direccionApi, '/api/proceso/contexto', { identidad: elegida });
+      ReiniciarAsistente();
       establecerIdentidad(elegida);
       establecerContexto(datos);
       establecerVista({ nombre: 'inicio', parametros: {} });
@@ -135,6 +147,13 @@ export default function Aplicacion({
         </form>
       </main>
     );
+  }
+
+  const sesionVigente = sesionAsistente.current;
+  function ActualizarAsistente(cambio) {
+    if (sesionAsistente.current === sesionVigente) {
+      establecerConversacionAsistente(cambio);
+    }
   }
 
   const propiedades = {
@@ -267,15 +286,26 @@ export default function Aplicacion({
               ) : null}
             </GrupoNav>
           ) : null}
-          {contexto.puedeConsultarReporteria ? (
+          {contexto.puedeConsultarReporteria || contexto.puedeUsarAsistente ? (
             <GrupoNav id="nav-analisis" titulo="Análisis">
-              <BotonNav
-                icono="grafico"
-                activa={VistaActiva(vista, 'reporteria')}
-                alActivar={() => Navegar('reporteria')}
-              >
-                Reportería
-              </BotonNav>
+              {contexto.puedeConsultarReporteria ? (
+                <BotonNav
+                  icono="grafico"
+                  activa={VistaActiva(vista, 'reporteria')}
+                  alActivar={() => Navegar('reporteria')}
+                >
+                  Reportería
+                </BotonNav>
+              ) : null}
+              {contexto.puedeUsarAsistente ? (
+                <BotonNav
+                  icono="conversacion"
+                  activa={VistaActiva(vista, 'asistente')}
+                  alActivar={() => Navegar('asistente')}
+                >
+                  Asistente de datos
+                </BotonNav>
+              ) : null}
             </GrupoNav>
           ) : null}
           <GrupoNav id="nav-sistema" titulo="Sistema">
@@ -299,7 +329,7 @@ export default function Aplicacion({
           <button
             type="button"
             className="secundario"
-            onClick={() => { establecerContexto(null); establecerIdentidad(''); }}
+            onClick={() => { ReiniciarAsistente(); establecerContexto(null); establecerIdentidad(''); }}
           >
             Salir
           </button>
@@ -329,6 +359,19 @@ export default function Aplicacion({
           <Suspense fallback={<Cargando texto="Cargando reportería." />}>
             <ReporteriaPagina {...propiedades} />
           </Suspense>
+        ) : null}
+        {vista.nombre === 'asistente' && contexto.puedeUsarAsistente ? (
+          <AsistenteDatosPagina
+            {...propiedades}
+            conversacion={conversacionAsistente}
+            alActualizar={ActualizarAsistente}
+          />
+        ) : null}
+        {vista.nombre === 'asistente' && !contexto.puedeUsarAsistente ? (
+          <>
+            <h1>Asistente de datos</h1>
+            <Aviso>Tu perfil no tiene acceso al Asistente de datos.</Aviso>
+          </>
         ) : null}
         {vista.nombre === 'tecnico' ? (
           <BienvenidaTecnica
