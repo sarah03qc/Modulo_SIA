@@ -2,12 +2,14 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-18.
  * Modificación: 2026-11-20. Selección de una categoría del gráfico.
+ * Modificación: 2026-12-12. Líneas y patrones accesibles para el Asistente de datos (Paso 8.2).
  * Integración modular de ECharts. La tabla equivalente vive fuera del gráfico.
  */
 import { useEffect, useRef } from 'react';
 import { init, use as registrarECharts } from 'echarts/core';
-import { BarChart, PieChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import {
+  AriaComponent,
   GridComponent,
   LegendComponent,
   TooltipComponent
@@ -15,7 +17,9 @@ import {
 import { SVGRenderer } from 'echarts/renderers';
 
 registrarECharts([
+  AriaComponent,
   BarChart,
+  LineChart,
   PieChart,
   GridComponent,
   LegendComponent,

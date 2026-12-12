@@ -9,6 +9,8 @@
  *   aquí solo se conserva el historial visual y el identificador opaco de la conversación, en
  *   memoria de la aplicación. Se borra con Nueva conversación, al salir o al cambiar de identidad.
  *   No se guarda en el navegador.
+ * - Paso 8.2: gráficos de la respuesta. Las órdenes solo visuales ("Mostrame la tabla", "Cambialo a
+ *   columnas") se aplican a la respuesta anterior sin llamar a la API ni ejecutar SQL.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Aviso } from '../../componentes/interfaz';
@@ -16,6 +18,7 @@ import {
   ConsultarAsistente, ConsultarDisponibilidad, ConversacionActual, EliminarConversacion, MAX_PREGUNTA, NormalizarPregunta
 } from './cliente-asistente';
 import { SugerenciasPara } from './presentacion';
+import { ComandoVisual, NOMBRES_TIPO, TipoCompatible } from './visualizacion';
 import RespuestaAsistente from './RespuestaAsistente';
 import './asistente.css';
 
@@ -119,12 +122,57 @@ export default function AsistenteDatosPagina({
     }
   }, [resueltas]);
 
+  function CambiarVista(id, vista) {
+    alActualizar((anterior) => anterior.map((e) => (e.id === id ? { ...e, vista } : e)));
+  }
+
+  /*
+    Orden visual sobre la última respuesta con tabla: se resuelve aquí, sin solicitud.
+    Devuelve true si la atendió.
+  */
+  function AplicarComandoVisual(pregunta, id) {
+    const comando = ComandoVisual(pregunta);
+    const ultima = [...conversacion].reverse().find((e) => !e.local && e.resultado && e.resultado.tipo === 'respuesta'
+      && e.resultado.datos.status === 'exito' && e.resultado.datos.table && e.resultado.datos.table.display
+      && e.resultado.datos.table.display.rows.length > 0);
+    if (!comando || !ultima) {
+      return false;
+    }
+    const especificacion = ultima.resultado.datos.visualization;
+    let mensaje;
+    let vista = null;
+    if (comando.vista === 'tabla') {
+      vista = { modo: 'tabla', tipo: ultima.vista ? ultima.vista.tipo : null };
+      mensaje = 'Muestro la tabla de la respuesta anterior, sin una nueva consulta.';
+    } else if (!especificacion || !especificacion.eligible) {
+      mensaje = (especificacion && especificacion.message) || 'Este resultado no tiene un gráfico adecuado; se mantiene la tabla.';
+    } else {
+      const tipo = TipoCompatible(especificacion, comando.tipo);
+      if (tipo) {
+        vista = { modo: 'grafico', tipo };
+        mensaje = `Muestro la respuesta anterior como gráfico de ${NOMBRES_TIPO[tipo].toLowerCase()}, sin una nueva consulta.`;
+      } else {
+        mensaje = `Ese tipo de gráfico no es adecuado para la respuesta anterior. Tipos disponibles: ${especificacion.alternatives
+          .map((t) => NOMBRES_TIPO[t].toLowerCase()).join(', ')}.`;
+      }
+    }
+    alActualizar((anterior) => [
+      ...anterior.map((e) => (vista && e.id === ultima.id ? { ...e, vista } : e)),
+      { id, pregunta, pendiente: false, local: true, mensaje }
+    ]);
+    establecerBorrador('');
+    return true;
+  }
+
   async function Preguntar(pregunta) {
     if (ocupado) {
       return;
     }
     secuencia += 1;
     const id = `${Date.now()}-${secuencia}`;
+    if (AplicarComandoVisual(pregunta, id)) {
+      return;
+    }
     alActualizar((anterior) => [...anterior, { id, pregunta, pendiente: true, resultado: null }]);
     establecerBorrador('');
     const conversacionId = ConversacionActual(conversacion);
@@ -236,12 +284,16 @@ export default function AsistenteDatosPagina({
                     <span className="puntos" aria-hidden="true"><span /><span /><span /></span>
                     Consultando los datos…
                   </p>
+                ) : entrada.local ? (
+                  <p className="asistente-datos-respuesta asistente-datos-local" role="status">{entrada.mensaje}</p>
                 ) : (
                   <RespuestaAsistente
                     resultado={entrada.resultado}
                     pregunta={entrada.pregunta}
                     alReintentar={Preguntar}
                     alEditar={Editar}
+                    vista={entrada.vista || null}
+                    alCambiarVista={(vista) => CambiarVista(entrada.id, vista)}
                   />
                 )}
               </li>

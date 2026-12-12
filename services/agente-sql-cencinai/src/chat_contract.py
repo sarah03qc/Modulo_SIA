@@ -98,6 +98,8 @@ class ChatResponse:
     resolved_question: str | None = None
     interaction: str | None = None
     memory: dict | None = None
+    # 8.2 (Paso 8.2): deterministic visualization spec referencing table.display (src/visualization.py)
+    visualization: dict | None = None
     technical: dict = field(default_factory=dict)
     usage: dict = field(default_factory=dict)         # component -> ComponentUsage
     total_seconds: float = 0.0
@@ -155,10 +157,13 @@ class ChatResponse:
             data["consulta_interpretada"] = self.resolved_question
         if self.memory is not None:
             data["memoria"] = self.memory          # Node keeps it; it is not a public field
+        if self.visualization is not None and table is not None:
+            data["visualization"] = self.visualization
         if environment == "desarrollo":
             data["sql"] = self.sql
             data["technical"] = {k: self.technical.get(k) for k in ("code", "final_status", "first_code", "shape",
-                                                                     "authorization", "memoria") if k in self.technical}
+                                                                     "authorization", "memoria", "visualizacion")
+                                 if k in self.technical}
         else:
             data["technical"] = {"code": self.technical.get("code")}
         return data

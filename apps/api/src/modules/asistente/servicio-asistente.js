@@ -9,6 +9,7 @@ const { CAPABILITY } = require('../../infrastructure/auth/capabilities');
 const { ExigirCapacidad } = require('../../infrastructure/auth/authorization-policy');
 const { ErrorValidacion, ErrorInfraestructura } = require('../../common/errors');
 const { ID_CONVERSACION } = require('./memoria-conversacional');
+const { ValidarVisualizacion } = require('./visualizacion-asistente');
 
 /*
   Servicio del asistente conversacional.
@@ -87,6 +88,13 @@ function FiltrarRespuesta(respuesta, exponerTecnico) {
   for (const campo of permitidos) {
     if (Object.prototype.hasOwnProperty.call(respuesta, campo)) {
       salida[campo] = respuesta[campo];
+    }
+  }
+  // Paso 8.2: la visualización solo pasa si cada referencia existe en la tabla autorizada que se envía
+  if (respuesta.visualization !== undefined && respuesta.status === 'exito' && respuesta.table) {
+    const visualizacion = ValidarVisualizacion(respuesta.visualization, respuesta.table);
+    if (visualizacion) {
+      salida.visualization = visualizacion;
     }
   }
   return salida;

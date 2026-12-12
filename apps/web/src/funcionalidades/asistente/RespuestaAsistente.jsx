@@ -5,6 +5,7 @@
  * convierte en elementos React (párrafos, listas y énfasis).
  */
 import { useState } from 'react';
+import VisualizacionResultado from './VisualizacionResultado';
 import {
   AgruparNotas, ColumnaNumerica, NombreBase, TablaATsv, TextoPlano, ValorUnico, ValorVisible
 } from './presentacion';
@@ -256,7 +257,7 @@ const TITULOS = {
 /**
  * Una respuesta del Asistente de datos (resultado de ConsultarAsistente).
  */
-export default function RespuestaAsistente({ resultado, pregunta, alReintentar, alEditar }) {
+export default function RespuestaAsistente({ resultado, pregunta, alReintentar, alEditar, vista = null, alCambiarVista = () => {} }) {
   const [aviso, establecerAviso] = useState('');
   if (resultado.tipo === 'error') {
     return (
@@ -306,8 +307,28 @@ export default function RespuestaAsistente({ resultado, pregunta, alReintentar, 
       <AvisoConversacion datos={datos} />
       <ConsultaInterpretada texto={datos.consulta_interpretada} />
       {unico ? <ValorDestacado etiqueta={unico.etiqueta} valor={unico.valor} /> : null}
+      {unico && datos.visualization && datos.visualization.message ? (
+        <p className="asistente-datos-visual-aviso">{datos.visualization.message}</p>
+      ) : null}
       <TextoRespuesta texto={datos.message} />
-      {hayTabla ? <TablaResultados tabla={tabla} titulo={`Resultados de: ${pregunta}`} /> : null}
+      {hayTabla && datos.visualization && datos.visualization.eligible ? (
+        <VisualizacionResultado
+          especificacion={datos.visualization}
+          tabla={tabla}
+          vista={vista}
+          alCambiarVista={alCambiarVista}
+          titulo={pregunta}
+          tablaRenderizada={<TablaResultados tabla={tabla} titulo={`Resultados de: ${pregunta}`} />}
+        />
+      ) : null}
+      {hayTabla && !(datos.visualization && datos.visualization.eligible) ? (
+        <>
+          {datos.visualization && datos.visualization.message ? (
+            <p className="asistente-datos-visual-aviso">{datos.visualization.message}</p>
+          ) : null}
+          <TablaResultados tabla={tabla} titulo={`Resultados de: ${pregunta}`} />
+        </>
+      ) : null}
       <Notas notas={datos.notes} />
       <div className="asistente-datos-pie">
         <div className="asistente-datos-acciones">

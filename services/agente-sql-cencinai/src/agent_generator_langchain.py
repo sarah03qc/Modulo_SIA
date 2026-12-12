@@ -118,6 +118,8 @@ GENERATION_RULES_7_2 = """Reglas adicionales (7.2):
   entregada (no de tu razonamiento): unidad contada, población, periodo ("sin restricción" si no
   hay), fuente (bases o entidades principales), filtros aplicados en palabras y supuestos necesarios
   (lista vacía si no hubo). Cada filtro del SQL debe figurar en filtros; no declares lo que el SQL no hace.
+- Presentación (8.2): pedir un gráfico, una tabla o un tipo de gráfico no cambia la consulta ni es motivo de
+  abstención; genera el SQL de los datos pedidos (el sistema decide y dibuja la presentación).
 """
 
 
@@ -321,7 +323,8 @@ con lo mostrado."""
         from src import catalog_values
         values = catalog_values.version() if (self.prompt_version == PROMPT_VERSION_7_2 and self.catalog_values) else None
         return {"prompt_version": self.prompt_version, "catalog_values": values, "payload_version": PAYLOAD_VERSION, "knowledge": load()[2],
-                "semantic_overlay": overlay_version(), "memory_rules": _memory_version()}
+                "semantic_overlay": overlay_version(), "memory_rules": _memory_version(),
+                "presentation_rule": "8.2"}
 
     def generate_from_context(self, question, context, memory_text=None):
         """Generate T-SQL from a MultibaseContext. Validation happens outside the generator.

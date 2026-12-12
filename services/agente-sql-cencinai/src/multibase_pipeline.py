@@ -538,6 +538,7 @@ class MultibasePipeline:
         contradicted = bool(interpretation and set(interpretation["contradicted"]) & MATERIAL)
         # Personal (C1) or sensitive (C4) data never reach the synthesis model: deterministic text.
         state["memory_state"] = self._memory_state(turn, interpretation, tree, sql, result, analysis)
+        visualization = self._visualization(table, tree, analysis, turn, shape, memory, technical, state)
         # Paso 8.1: the answer is phrased for the resolved question; the history is never sent to the composer
         composed = self.composer.compose(turn.resolved, sql, result, tree, display_table(table), interpretation,
                                          deterministic=contradicted or bool(analysis.exposed))
@@ -548,7 +549,47 @@ class MultibasePipeline:
         sources = sources_from_tree(tree, self.context)
         return respond("exito", composed["answer"], table=table, sources=sources,
                        databases=sorted({s.split(".")[0] for s in sources}), sql=sql, autocorrection=auto,
-                       answer_mode=composed["mode"], interpretation=interpretation, notes=notes)
+                       answer_mode=composed["mode"], interpretation=interpretation, notes=notes,
+                       visualization=visualization)
+
+    # ---- visualization (Paso 8.2) --------------------------------------------------------------
+    def _visualization(self, table, tree, analysis, turn, shape, memory, technical, state):
+        """Deterministic chart spec of the executed, authorized result; never a reason to fail the answer."""
+        from src.result_presentation import display_table
+        from src.visualization import VERSION, build, preference_of
+        started = time.perf_counter()
+        previous = None
+        if memory is not None and getattr(memory, "states", None):
+            previous = (memory.states[0].get("presentacion") or {}).get("tipo")
+        try:
+            spec = build(table=table, display=display_table(table), tree=tree, exposed=self._chart_exposure(tree, analysis),
+                         question=turn.question, resolved=turn.resolved, shape_spec=shape.spec if shape else None,
+                         preference=previous)
+        except Exception as exc:                  # fallback: the table and the text stay
+            spec = {"version": VERSION, "eligible": False, "reason": "ERROR", "message": None, "error": type(exc).__name__}
+        technical["visualizacion"] = {"ms": round((time.perf_counter() - started) * 1000, 2), "tipo": spec.get("type"),
+                                      "elegible": spec["eligible"], "motivo": spec.get("reason")}
+        # The preference persists across turns until the user asks for another presentation
+        preference = preference_of(spec) or ({"tipo": previous} if previous and spec.get("requested") is None else None)
+        if preference and state.get("memory_state") is not None:
+            state["memory_state"]["presentacion"] = preference
+        spec.pop("error", None)
+        return spec
+
+    def _chart_exposure(self, tree, analysis):
+        """True when a chart could show personal or sensitive data: sensitive classes in the query, or a
+        displayed column that is a personal column. A personal column used only inside an aggregated
+        subquery (ages computed from birth dates, distinct persons) does not reach the displayed result."""
+        from src.conversation_memory import _PERSONAL_COLUMN
+        from src.query_shape import PERSONAL_COLUMNS
+        from src.result_presentation import column_lineage
+        if "C4" in analysis.exposed:
+            return True
+        try:
+            lineage = column_lineage(tree, self.context)
+        except Exception:
+            return bool(analysis.exposed)
+        return any(column.casefold() in PERSONAL_COLUMNS or _PERSONAL_COLUMN.search(column) for _, column in lineage.values())
 
     # ---- conversational memory (Paso 8.1) -------------------------------------------------------
     def _render_memory(self, memory, technical):

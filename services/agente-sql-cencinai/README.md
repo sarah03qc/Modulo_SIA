@@ -102,3 +102,7 @@ La interfaz de uso ordinario es **Análisis → Asistente de datos** en la aplic
 ## Memoria conversacional (Paso 8.1)
 
 Preguntas de seguimiento («ahora por oficina local», «¿y los cerrados?») con memoria semántica compacta: Node guarda en memoria del proceso hasta 3 estados por conversación (ligados al principal y a la huella de su acceso, 30 min de inactividad) y envía la porción seleccionada firmada en el contexto Ed25519; este servicio la valida, la limita a `SIA_MEMORIA_TOKENS` (512) y la usa en la misma llamada de generación. Cada pregunta se vuelve a generar, validar, autorizar y ejecutar. Desactivar: `SIA_MEMORIA=0` aquí o `ASSISTANT_MEMORY=false` en `apps/api`. Detalle y evaluación en `docs/PASO-8.1-MEMORIA-CONVERSACIONAL.md`.
+
+## Visualizaciones (Paso 8.2)
+
+Los resultados agregados del Asistente de datos se muestran también como gráfico (barras horizontales, columnas, líneas, anillo, agrupadas y apiladas). Este servicio decide la especificación de forma determinista en `src/visualization.py`, sin llamadas adicionales al modelo, a partir de la estructura del resultado. Node la valida contra la tabla autorizada antes de reenviarla, y React la dibuja con ECharts. Las órdenes puramente visuales («mostralo en columnas», «mostrame la tabla») se resuelven en el navegador sin nueva consulta. Los límites se configuran con `SIA_GRAFICO_MAX_CATEGORIAS` (20), `SIA_GRAFICO_MAX_ANILLOS` (6), `SIA_GRAFICO_MAX_SERIES` (4) y `SIA_GRAFICO_MAX_PUNTOS` (120). Reglas, controles y validación en `docs/PASO-8.2-VISUALIZACIONES-DINAMICAS.md`.

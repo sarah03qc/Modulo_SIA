@@ -35,7 +35,8 @@ DEFAULT_TOKENS, MAX_TOKENS, MAX_STATES = 512, 1024, 3
 MAX_TEXT_CHARS = 16000                  # received memory text (bounded before parsing)
 MAX_SQL_CHARS = 1500
 _LIMITS = {"pregunta": 300, "resuelta": 400, "aclaracion": 400, "texto": 120}
-_STATE_KEYS = {"turno", "pregunta", "resuelta", "interpretacion", "comprobado", "incierto", "resultado", "sql"}
+_STATE_KEYS = {"turno", "pregunta", "resuelta", "interpretacion", "comprobado", "incierto", "resultado", "sql", "presentacion"}
+PRESENTATIONS = ("bar_h", "bar_v", "line", "donut", "grouped_h", "grouped_v", "stacked_v", "tabla")
 _INTERP_KEYS = {"unidad", "poblacion", "periodo", "filtros"}
 _CHECKED_KEYS = {"fuentes", "conteo", "agrupacion", "orden", "top", "filtros_sql"}
 _RESULT_KEYS = {"filas", "truncado", "vacio"}
@@ -140,6 +141,12 @@ def _state(raw):
         if not isinstance(raw["sql"], str) or len(raw["sql"]) > MAX_SQL_CHARS:
             raise MemoryRejected("sql")
         state["sql"] = raw["sql"]
+    if raw.get("presentacion") is not None:
+        # Paso 8.2: presentation preference asked by the user; never rendered into the prompt
+        presentation = raw["presentacion"]
+        if not isinstance(presentation, dict) or set(presentation) != {"tipo"} or presentation["tipo"] not in PRESENTATIONS:
+            raise MemoryRejected("presentacion")
+        state["presentacion"] = {"tipo": presentation["tipo"]}
     return state
 
 
