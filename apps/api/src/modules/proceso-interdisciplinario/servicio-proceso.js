@@ -907,7 +907,10 @@ function CrearServicioProceso(dependencias) {
             || nivel === ACCESS_LEVEL.REGION
             || nivel === ACCESS_LEVEL.NATIONAL),
         // Asistente de datos (Paso 8). La ruta y el servicio vuelven a exigir assistant.query
-        puedeUsarAsistente: TieneCapacidad(acceso, CAPABILITY.ASSISTANT_QUERY)
+        puedeUsarAsistente: TieneCapacidad(acceso, CAPABILITY.ASSISTANT_QUERY),
+        // Paso 8.3: descargar respuestas del asistente exige además reporting.export
+        puedeExportarAsistente: TieneCapacidad(acceso, CAPABILITY.ASSISTANT_QUERY)
+          && TieneCapacidad(acceso, CAPABILITY.REPORTING_EXPORT)
       };
     },
 

@@ -21,6 +21,8 @@ const { ValidarVisualizacion } = require('./visualizacion-asistente');
     agente solo sobre la misma versión. El estado nunca viaja al navegador.
   - Emite el contexto firmado, llama al servicio Python y filtra la respuesta.
   - Registra un evento de auditoría sin la pregunta ni las filas.
+  - Paso 8.3: si hay sellador, cada respuesta lleva exportacion { sello, emitido }: un HMAC sobre su
+    contenido exportable, el principal y la huella del acceso. Las descargas lo verifican.
 */
 
 const MAX_PREGUNTA = 2000;
@@ -108,6 +110,7 @@ function FiltrarRespuesta(respuesta, exponerTecnico) {
 function CrearServicioAsistente(dependencias) {
   const { emisor, cliente, logger } = dependencias;
   const memoria = dependencias.memoria || null;
+  const sellador = dependencias.sellador || null;
   const exponerTecnico = dependencias.exponerTecnico === true;
   const nuevoId = dependencias.nuevoId || (() => crypto.randomUUID());
   const reloj = dependencias.reloj || (() => Date.now());
@@ -196,6 +199,10 @@ function CrearServicioAsistente(dependencias) {
         reiniciada: conversacionId !== null && motivo !== 'vigente',
         motivo: conversacionId !== null && motivo !== 'vigente' ? motivo : null
       };
+    }
+    if (sellador) {
+      // Paso 8.3: nada se guarda en el servidor; el sello permite verificar la respuesta al descargarla
+      salida.exportacion = sellador.Sellar(acceso, pregunta, salida);
     }
     return salida;
   }

@@ -91,6 +91,15 @@ function NombreDeArchivo(disposicion) {
   if (typeof disposicion !== 'string') {
     return 'archivo';
   }
+  // Paso 8.3: nombre con tildes (RFC 5987); si no viene, el nombre ASCII de siempre
+  const extendido = /filename\*=UTF-8''([^;]+)/i.exec(disposicion);
+  if (extendido) {
+    try {
+      return decodeURIComponent(extendido[1]);
+    } catch {
+      // se usa el nombre ASCII
+    }
+  }
   const coincidencia = /filename="([^"]+)"/.exec(disposicion);
   return coincidencia ? coincidencia[1] : 'archivo';
 }

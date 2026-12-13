@@ -9,7 +9,10 @@ function init() {
   return {
     setOption() {},
     resize() {},
-    dispose() {}
+    dispose() {},
+    getDataURL() {
+      return 'data:image/png;base64,iVBORw0KGgo=';
+    }
   };
 }
 
@@ -29,5 +32,6 @@ module.exports = {
   GridComponent: Componente,
   LegendComponent: Componente,
   TooltipComponent: Componente,
-  SVGRenderer: Renderizador
+  SVGRenderer: Renderizador,
+  CanvasRenderer: Renderizador
 };

@@ -3,6 +3,9 @@
  * Creación: 2026-11-27.
  * PDF en carta con logo, secciones, tablas e imágenes.
  * Los gráficos llegan ya renderizados; este módulo no los recalcula.
+ * Modificación: 2026-12-12. Paso 8.3: el marco institucional (encabezado, logo y pie) y la
+ * serialización quedan como funciones compartidas para el documento del Asistente de datos.
+ * La salida de CrearPdfPresentacion no cambia.
  */
 'use strict';
 
@@ -23,7 +26,12 @@ const WINANSI = Object.freeze({
   á: 0xE1, é: 0xE9, í: 0xED, ó: 0xF3, ú: 0xFA, ñ: 0xF1, ü: 0xFC,
   Á: 0xC1, É: 0xC9, Í: 0xCD, Ó: 0xD3, Ú: 0xDA, Ñ: 0xD1, Ü: 0xDC,
   '¿': 0xBF, '¡': 0xA1, '«': 0xAB, '»': 0xBB, '–': 0x96, '—': 0x97,
-  '×': 0xD7, '÷': 0xF7
+  '×': 0xD7, '÷': 0xF7,
+  // Paso 8.3: signos frecuentes en respuestas; antes se mostraban como «?»
+  '•': 0x95, '…': 0x85, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '°': 0xB0, '€': 0x80,
+  '·': 0xB7, 'ç': 0xE7, 'Ç': 0xC7, 'à': 0xE0, 'è': 0xE8, 'ò': 0xF2, 'ì': 0xEC, 'ù': 0xF9,
+  'â': 0xE2, 'ê': 0xEA, 'ô': 0xF4, 'ö': 0xF6, 'ä': 0xE4, 'ë': 0xEB, 'ï': 0xEF,
+  '\u00A0': 0x20, '\u202F': 0x20, '\u2009': 0x20, '\u2011': 0x2D, '\u2212': 0x2D
 });
 
 function Escapar(texto) {
@@ -326,10 +334,92 @@ function CrearPdfPresentacion(documento) {
     }
   }
 
-  const total = paginas.length;
+  return SerializarPdf(
+    paginas.map((comandos, indice) => ({
+      comandos: ((marco) => [...marco.encabezado, ...comandos, ...marco.pie])(
+        MarcoPagina(indice, paginas.length, logo)
+      )
+    })),
+    imagenes
+  );
+}
+
+/**
+ * Encabezado institucional (logo arriba a la derecha) y pie con numeración.
+ * Devuelve { encabezado, pie } como listas de operadores de contenido.
+ *
+ * @param {number} indice Página, desde 0.
+ * @param {number} total Total de páginas.
+ * @param {object|null} logo Imagen decodificada del logo (recurso /Im0).
+ * @param {object} opciones ancho, alto y subtitulo opcionales.
+ */
+function MarcoPagina(indice, total, logo, opciones = {}) {
+  const ancho = opciones.ancho || ANCHO;
+  const alto = opciones.alto || ALTO;
+  const subtitulo = opciones.subtitulo || 'Atenci\xF3n Interdisciplinaria';
+  const pie = [
+    Color('RG', LINEA),
+    '0.6 w',
+    `${MARGEN} 40 m ${ancho - MARGEN} 40 l S`,
+    'BT',
+    '/F1 9 Tf',
+    Color('rg', MORADO),
+    `1 0 0 1 ${MARGEN} 26 Tm`,
+    '(Direcci\xF3n Nacional de CEN-CINAI) Tj',
+    'ET',
+    'BT',
+    '/F1 9 Tf',
+    Color('rg', TINTA),
+    `1 0 0 1 ${ancho - MARGEN - 90} 26 Tm`,
+    `(${Escapar(`Página ${indice + 1} de ${total}`)}) Tj`,
+    'ET'
+  ];
+  const encabezado = [
+    Color('rg', MORADO),
+    'BT',
+    '/F2 11 Tf',
+    `1 0 0 1 ${MARGEN} ${alto - 44} Tm`,
+    '(Direcci\xF3n Nacional de CEN-CINAI) Tj',
+    'ET',
+    'BT',
+    '/F1 10 Tf',
+    `1 0 0 1 ${MARGEN} ${alto - 60} Tm`,
+    `(${opciones.subtitulo ? Escapar(subtitulo) : subtitulo}) Tj`,
+    'ET'
+  ];
+  if (logo) {
+    const altoLogo = 36;
+    const anchoLogo = (logo.ancho / logo.alto) * altoLogo;
+    encabezado.push(
+      'q',
+      `${anchoLogo.toFixed(2)} 0 0 ${altoLogo} ${(ancho - MARGEN - anchoLogo).toFixed(2)} `
+        + `${alto - 56} cm`,
+      '/Im0 Do',
+      'Q'
+    );
+  }
+  encabezado.push(
+    Color('RG', MORADO),
+    '1.5 w',
+    `${MARGEN} ${alto - 70} m ${ancho - MARGEN} ${alto - 70} l S`
+  );
+  return { encabezado, pie };
+}
+
+/**
+ * Serializa páginas ya compuestas en un PDF 1.4.
+ *
+ * @param {Array<{comandos: string[], ancho?: number, alto?: number}>} paginas Contenido por página.
+ * @param {object[]} imagenes Imágenes decodificadas; la 0 es el logo.
+ * @param {object} opciones fuentes adicionales (nombres base Type1) después de F1 y F2.
+ * @returns {Buffer} Archivo PDF.
+ */
+function SerializarPdf(paginas, imagenes, opciones = {}) {
+  const extra = opciones.fuentes || [];
   const objetos = [
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+    ...extra.map((base) => `<< /Type /Font /Subtype /Type1 /BaseFont /${base} /Encoding /WinAnsiEncoding >>`)
   ];
   const flujos = [];
   imagenes.forEach((imagen) => {
@@ -341,60 +431,10 @@ function CrearPdfPresentacion(documento) {
     });
   });
   const idFuente = 3;
-  const idImagen = idFuente + 2;
+  const idImagen = idFuente + 2 + extra.length;
   const idPaginaInicial = idImagen + imagenes.length;
-  paginas.forEach((comandos, indice) => {
-    const pie = [
-      Color('RG', LINEA),
-      '0.6 w',
-      `${MARGEN} 40 m ${ANCHO - MARGEN} 40 l S`,
-      'BT',
-      '/F1 9 Tf',
-      Color('rg', MORADO),
-      `1 0 0 1 ${MARGEN} 26 Tm`,
-      '(Direcci\xF3n Nacional de CEN-CINAI) Tj',
-      'ET',
-      'BT',
-      '/F1 9 Tf',
-      Color('rg', TINTA),
-      `1 0 0 1 ${ANCHO - MARGEN - 90} 26 Tm`,
-      `(${Escapar(`Página ${indice + 1} de ${total}`)}) Tj`,
-      'ET'
-    ];
-    const encabezado = [
-      Color('rg', MORADO),
-      'BT',
-      '/F2 11 Tf',
-      `1 0 0 1 ${MARGEN} 748 Tm`,
-      '(Direcci\xF3n Nacional de CEN-CINAI) Tj',
-      'ET',
-      'BT',
-      '/F1 10 Tf',
-      `1 0 0 1 ${MARGEN} 732 Tm`,
-      '(Atenci\xF3n Interdisciplinaria) Tj',
-      'ET'
-    ];
-    if (logo) {
-      const altoLogo = 36;
-      const anchoLogo = (logo.ancho / logo.alto) * altoLogo;
-      encabezado.push(
-        'q',
-        `${anchoLogo.toFixed(2)} 0 0 ${altoLogo} ${(ANCHO - MARGEN - anchoLogo).toFixed(2)} `
-          + '736 cm',
-        '/Im0 Do',
-        'Q'
-      );
-    }
-    encabezado.push(
-      Color('RG', MORADO),
-      '1.5 w',
-      `${MARGEN} 722 m ${ANCHO - MARGEN} 722 l S`
-    );
-    const flujo = Buffer.from(
-      [...encabezado, ...comandos, ...pie].join('\n'),
-      'latin1'
-    );
-    flujos.push(flujo);
+  paginas.forEach((pagina) => {
+    flujos.push(Buffer.from(pagina.comandos.join('\n'), 'latin1'));
   });
   const idsPagina = paginas.map((_, indice) => idPaginaInicial + indice * 2);
   const hijos = idsPagina.map((id) => `${id} 0 R`).join(' ');
@@ -417,10 +457,11 @@ function CrearPdfPresentacion(documento) {
   flujos.forEach((flujo, indice) => {
     const pagina = idsPagina[indice];
     const contenido = pagina + 1;
+    const fuentesExtra = extra.map((_, n) => ` /F${n + 3} ${idFuente + 2 + n} 0 R`).join('');
     cuerpos.push(Buffer.from(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ANCHO} ${ALTO}]`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${paginas[indice].ancho || ANCHO} ${paginas[indice].alto || ALTO}]`
       + ` /Contents ${contenido} 0 R /Resources << /Font << /F1 ${idFuente} 0 R`
-      + ` /F2 ${idFuente + 1} 0 R >> /XObject << ${recursosImagen} >> >> >>`,
+      + ` /F2 ${idFuente + 1} 0 R${fuentesExtra} >> /XObject << ${recursosImagen} >> >> >>`,
       'latin1'
     ));
     cuerpos.push({
@@ -461,4 +502,19 @@ function CrearPdfPresentacion(documento) {
   return Buffer.concat(partes);
 }
 
-module.exports = { CrearPdfPresentacion, DecodificarPng };
+module.exports = {
+  ANCHO,
+  ALTO,
+  MARGEN,
+  LOGO,
+  MORADO,
+  TINTA,
+  LINEA,
+  FONDO,
+  Color,
+  CrearPdfPresentacion,
+  DecodificarPng,
+  Escapar,
+  MarcoPagina,
+  SerializarPdf
+};

@@ -106,3 +106,7 @@ Preguntas de seguimiento («ahora por oficina local», «¿y los cerrados?») co
 ## Visualizaciones (Paso 8.2)
 
 Los resultados agregados del Asistente de datos se muestran también como gráfico (barras horizontales, columnas, líneas, anillo, agrupadas y apiladas). Este servicio decide la especificación de forma determinista en `src/visualization.py`, sin llamadas adicionales al modelo, a partir de la estructura del resultado. Node la valida contra la tabla autorizada antes de reenviarla, y React la dibuja con ECharts. Las órdenes puramente visuales («mostralo en columnas», «mostrame la tabla») se resuelven en el navegador sin nueva consulta. Los límites se configuran con `SIA_GRAFICO_MAX_CATEGORIAS` (20), `SIA_GRAFICO_MAX_ANILLOS` (6), `SIA_GRAFICO_MAX_SERIES` (4) y `SIA_GRAFICO_MAX_PUNTOS` (120). Reglas, controles y validación en `docs/PASO-8.2-VISUALIZACIONES-DINAMICAS.md`.
+
+## Exportación (Paso 8.3)
+
+Cada respuesta del Asistente de datos puede descargarse en PDF y, si tiene una tabla autorizada, en Excel; la conversación visible se descarga en PDF. Los documentos los genera Node en memoria con el marco institucional (`apps/api/src/common/pdf-presentacion.js`) y ExcelJS, a partir de la respuesta ya filtrada y sellada (HMAC derivado de la clave de firma); no se llama al modelo, no se ejecuta SQL y no se guarda nada. Requiere `assistant.query` y `reporting.export`. Este servicio no cambia. Detalle en `docs/PASO-8.3-EXPORTACION-RESULTADOS.md`.

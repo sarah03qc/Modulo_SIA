@@ -11,15 +11,23 @@
  *   No se guarda en el navegador.
  * - Paso 8.2: gráficos de la respuesta. Las órdenes solo visuales ("Mostrame la tabla", "Cambialo a
  *   columnas") se aplican a la respuesta anterior sin llamar a la API ni ejecutar SQL.
+ * - Paso 8.3: descargas en PDF y Excel desde las respuestas visibles. Node verifica el sello de cada
+ *   respuesta, la sesión y reporting.export; aquí solo se dibuja el gráfico con el tipo elegido.
+ *   Una descarga que termina después de Nueva conversación o de un cambio de identidad se descarta.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Aviso } from '../../componentes/interfaz';
+import { DescargarArchivo } from '../../servicios/cliente-api';
 import {
   ConsultarAsistente, ConsultarDisponibilidad, ConversacionActual, EliminarConversacion, MAX_PREGUNTA, NormalizarPregunta
 } from './cliente-asistente';
 import { SugerenciasPara } from './presentacion';
 import { ComandoVisual, NOMBRES_TIPO, TipoCompatible } from './visualizacion';
 import RespuestaAsistente from './RespuestaAsistente';
+import { DescargaConversacion } from './DescargasAsistente';
+import {
+  DescargarConversacion, DescargarRespuesta, IntercambiosDescargables, MAX_INTERCAMBIOS, MensajeDescarga
+} from './exportacion';
 import './asistente.css';
 
 let secuencia = 0;
@@ -90,6 +98,12 @@ export default function AsistenteDatosPagina({
   const campo = useRef(null);
   const final = useRef(null);
   const ultimoTurno = useRef(null);
+  // Paso 8.3: contexto vigente de las descargas (identidad y generación de la conversación)
+  const generacion = useRef(0);
+  const identidadVigente = useRef(identidad);
+  const montada = useRef(true);
+  identidadVigente.current = identidad;
+  const puedeExportar = Boolean(contexto && contexto.puedeExportarAsistente);
   const ocupado = conversacion.some((entrada) => entrada.pendiente);
   const resueltas = conversacion.filter((entrada) => !entrada.pendiente).length;
   const sugerencias = SugerenciasPara(contexto);
@@ -108,6 +122,47 @@ export default function AsistenteDatosPagina({
     });
     return () => { vigente = false; };
   }, [direccionApi, identidad, solicitarApi]);
+
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+      generacion.current += 1;
+    };
+  }, []);
+
+  /*
+    Ejecuta una descarga y solo la entrega si la sesión y la conversación siguen siendo las mismas.
+    Devuelve { ok, mensaje } para el estado del menú.
+  */
+  async function Entregar(trabajo) {
+    const inicio = { generacion: generacion.current, identidad };
+    try {
+      const archivo = await trabajo();
+      if (!montada.current || generacion.current !== inicio.generacion || identidadVigente.current !== inicio.identidad) {
+        return { ok: false, mensaje: 'La sesión ya no se encuentra vigente; la descarga se canceló.' };
+      }
+      DescargarArchivo(archivo.blob, archivo.nombre);
+      return { ok: true, mensaje: 'Descarga iniciada.' };
+    } catch (fallo) {
+      return { ok: false, mensaje: MensajeDescarga(fallo) };
+    }
+  }
+
+  function DescargaDeEntrada(entrada) {
+    if (!puedeExportar) {
+      return null;
+    }
+    return ({ formato, modo }) => Entregar(() => DescargarRespuesta({
+      direccionApi, identidad, entrada, formato, modo, solicitarApi
+    }));
+  }
+
+  function DescargarTodo(opciones) {
+    return Entregar(() => DescargarConversacion({
+      direccionApi, identidad, conversacion, opciones, solicitarApi
+    }));
+  }
 
   useEffect(() => {
     if (final.current && typeof final.current.scrollIntoView === 'function') {
@@ -201,6 +256,7 @@ export default function AsistenteDatosPagina({
   }
 
   function Nueva() {
+    generacion.current += 1;
     EliminarConversacion({ direccionApi, identidad, conversacionId: ConversacionActual(conversacion), solicitarApi });
     alActualizar(() => []);
     establecerBorrador('');
@@ -237,7 +293,19 @@ export default function AsistenteDatosPagina({
           <p className="contexto">Análisis</p>
           <h1 id="asistente-datos-titulo">Asistente de datos</h1>
         </div>
-        {!vacia ? <button type="button" className="secundario" onClick={Nueva} disabled={ocupado}>Nueva conversación</button> : null}
+        {!vacia ? (
+          <div className="asistente-datos-encabezado-acciones">
+            {puedeExportar ? (
+              <DescargaConversacion
+                total={IntercambiosDescargables(conversacion).length}
+                maximo={MAX_INTERCAMBIOS}
+                deshabilitado={ocupado}
+                alDescargar={DescargarTodo}
+              />
+            ) : null}
+            <button type="button" className="secundario" onClick={Nueva} disabled={ocupado}>Nueva conversación</button>
+          </div>
+        ) : null}
       </header>
 
       {vacia ? (
@@ -294,6 +362,7 @@ export default function AsistenteDatosPagina({
                     alEditar={Editar}
                     vista={entrada.vista || null}
                     alCambiarVista={(vista) => CambiarVista(entrada.id, vista)}
+                    descarga={DescargaDeEntrada(entrada)}
                   />
                 )}
               </li>

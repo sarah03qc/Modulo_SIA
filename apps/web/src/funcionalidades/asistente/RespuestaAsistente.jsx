@@ -3,9 +3,13 @@
  * Creación: 2026-12-10. Paso 8: Asistente de datos.
  * Representación de una respuesta del contrato del agente. Sin HTML arbitrario: el texto se
  * convierte en elementos React (párrafos, listas y énfasis).
+ * Paso 8.3: menú «Descargar» (PDF y Excel) junto a las acciones de copia, solo si el perfil puede
+ * exportar y la respuesta trae su sello de exportación.
  */
 import { useState } from 'react';
 import VisualizacionResultado from './VisualizacionResultado';
+import { MenuDescarga } from './DescargasAsistente';
+import { DatosPersonales, TieneTabla, TipoEnPantalla } from './exportacion';
 import {
   AgruparNotas, ColumnaNumerica, NombreBase, TablaATsv, TextoPlano, ValorUnico, ValorVisible
 } from './presentacion';
@@ -257,7 +261,25 @@ const TITULOS = {
 /**
  * Una respuesta del Asistente de datos (resultado de ConsultarAsistente).
  */
-export default function RespuestaAsistente({ resultado, pregunta, alReintentar, alEditar, vista = null, alCambiarVista = () => {} }) {
+function Descarga({ datos, vista, descarga }) {
+  if (!descarga || !datos.exportacion) {
+    return null;
+  }
+  const tipo = TipoEnPantalla(datos, vista);
+  const modoVista = vista && vista.modo ? vista.modo : (datos.visualization && datos.visualization.initial_view === 'table' ? 'tabla' : 'grafico');
+  return (
+    <MenuDescarga
+      conGrafico={Boolean(tipo)}
+      conTabla={TieneTabla(datos) && !DatosPersonales(datos)}
+      vistaInicial={modoVista}
+      alDescargar={descarga}
+    />
+  );
+}
+
+export default function RespuestaAsistente({
+  resultado, pregunta, alReintentar, alEditar, vista = null, alCambiarVista = () => {}, descarga = null
+}) {
   const [aviso, establecerAviso] = useState('');
   if (resultado.tipo === 'error') {
     return (
@@ -291,10 +313,11 @@ export default function RespuestaAsistente({ resultado, pregunta, alReintentar, 
           </p>
         ) : null}
         <AvisoConversacion datos={datos} />
-        {reintentar || editar ? (
+        {reintentar || editar || (descarga && datos.status === 'aclaracion') ? (
           <div className="asistente-datos-acciones">
             {editar ? <button type="button" className="secundario asistente-datos-accion" onClick={() => alEditar(pregunta)}>Editar la pregunta</button> : null}
             {reintentar ? <button type="button" className="secundario asistente-datos-accion" onClick={() => alReintentar(pregunta)}>Reintentar</button> : null}
+            {datos.status === 'aclaracion' ? <Descarga datos={datos} vista={vista} descarga={descarga} /> : null}
           </div>
         ) : null}
       </div>
@@ -334,6 +357,7 @@ export default function RespuestaAsistente({ resultado, pregunta, alReintentar, 
         <div className="asistente-datos-acciones">
           <Copiar texto={TextoPlano(datos.message)} etiqueta="Copiar respuesta" confirmacion="Respuesta copiada." alAvisar={establecerAviso} />
           {hayTabla ? <Copiar texto={TablaATsv(tabla.display)} etiqueta="Copiar tabla" confirmacion="Tabla copiada; puedes pegarla en una hoja de cálculo." alAvisar={establecerAviso} /> : null}
+          <Descarga datos={datos} vista={vista} descarga={descarga} />
           <span className="asistente-datos-copiado" role="status">{aviso}</span>
         </div>
         <Procedencia datos={datos} />
