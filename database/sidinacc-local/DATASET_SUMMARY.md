@@ -99,7 +99,7 @@ El resto de cambios usa el siguiente establecimiento de la misma OL (cíclico). 
 - coincidencia exacta de ID:
   - `SYN-1100102-01` Ana Campos Jimenez (ALAJUELITA S.J., OL 101, Región 1)
 - persona sin servicio: `SYN-1100102-02`
-- persona multiservicio: `SYN-1100102-01` (servicios sintéticos 1 y 2 en 2026)
+- persona multiservicio: `SYN-1100102-01` (2 servicios en 2026, uno de ellos DAF)
 - persona eliminada: `SYN-1100102-99` (`BIT_eliminado = 1`; no cuenta en el 5–10)
 - familia con cambio territorial: `SYN-1100102-03` (ver Historical simulation)
 - contexto del menor, fuera del conteo de clientes: `SYN-1100102-81` a `SYN-1100102-88` (madre, padre o encargado; sin familia ni servicios)
@@ -111,7 +111,7 @@ El resto de cambios usa el siguiente establecimiento de la misma OL (cíclico). 
 IDs adicionales eliminados (también sintéticos, PROJECTION): `SYN-1190130-99`, `SYN-2140404-99`, `SYN-6010406-99`, `SYN-7030503-99`.
 `SYN-5020308-99` ya no se genera: el establecimiento `5020308` está `CERRADO`.
 
-`CAF_SERVICIO` permanece como catálogo DEMO/SINTETICO (`Servicio Demo 1..3 (SINTETICO)`); no son nombres oficiales de modalidad CEN-CINAI.
+`CAF_SERVICIO` usa las denominaciones de modalidad de las boletas de PRO.D-AI-P-01 con IDs locales de compatibilidad 1..7; no reproduce el catálogo productivo (IDs y textos pendientes con UTIC). La distribución 14/60,5/20,5/5 % por cantidad de servicios se conserva.
 
 ## Validation
 

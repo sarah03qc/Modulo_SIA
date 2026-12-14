@@ -127,7 +127,7 @@ function CrearMontaje(options = {}) {
       const row = people.get(personId);
       return row ? [row] : [];
     }),
-    ListarServicios: jest.fn(async () => [{ service_name: 'Cuido diario' }]),
+    ListarServicios: jest.fn(async () => [{ service_name: 'Leche extramuros' }]),
     ListarFilasEncargado: jest.fn(async () => [{
       person_id: 'SYN-ENC-01',
       given_name: 'Luis',
@@ -189,7 +189,7 @@ describe('servicio de referencias', () => {
     expect(saved.context.establishmentId).toBe(1100102);
     expect(saved.context.ageYears).toBe(6);
     expect(saved.context.RelacionEncargado).toBe('MADRE');
-    expect(saved.context.servicesText).toBe('Cuido diario');
+    expect(saved.context.servicesText).toBe('Leche extramuros');
     expect(saved.referenceDate).toBe('2026-11-06');
     expect(saved.previousActions).toBe('acciones previas');
     expect(saved.previousResults).toBe('resultados previos');
@@ -392,7 +392,7 @@ describe('servicio de referencias', () => {
       localOffice: { id: 101, name: 'Hatillo' },
       establishment: { id: 1100102, name: 'Establecimiento de prueba' }
     });
-    expect(preview.review.services).toBe('Cuido diario');
+    expect(preview.review.services).toBe('Leche extramuros');
     expect(preview.review.referenceDate).toBe('2026-11-06');
     expect(preview.review.previousResults).toBe('resultados previos');
     expect(preview.review.complementaryInformation).toBe('información complementaria');

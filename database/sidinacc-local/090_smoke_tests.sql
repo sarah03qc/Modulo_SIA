@@ -118,10 +118,10 @@ INSERT INTO @r VALUES ('T03', 'catalogo tipo cliente documentado (2 valores)',
 /* T04 */
 SELECT @n1 = COUNT(*) FROM dbo.CAF_SERVICIO;
 SELECT @n2 = COUNT(*) FROM dbo.CAF_SERVICIO
-WHERE SER_idServicio IN (1, 2, 3) AND SER_descripcion LIKE N'%SINTETICO%';
-INSERT INTO @r VALUES ('T04', 'servicios 1-3 marcados SINTETICO (no catalogo oficial)',
-    CASE WHEN @n1 = 3 AND @n2 = 3 THEN 'PASS' ELSE 'FAIL' END,
-    CONCAT('total=', @n1, '; sintetico=', @n2));
+WHERE SER_descripcion LIKE N'%SINTETIC%' OR SER_descripcion LIKE N'%Demo%';
+INSERT INTO @r VALUES ('T04', 'catalogo local de 7 modalidades sin valores de relleno (IDs locales)',
+    CASE WHEN @n1 = 7 AND @n2 = 0 THEN 'PASS' ELSE 'FAIL' END,
+    CONCAT('total=', @n1, '; relleno=', @n2));
 
 /* T05 */
 SELECT @n1 = COUNT(*) FROM dbo.CAF_PERSONA WHERE PER_idPersona NOT LIKE N'SYN-%';
@@ -190,8 +190,8 @@ FROM dbo.CAF_SERVICIO_CLIENTE
 WHERE PER_idPersona = N'SYN-1100102-01'
   AND RCS_idPeriodo = @periodId
   AND ISNULL(BIT_eliminado, 0) = 0;
-INSERT INTO @r VALUES ('T10', 'SYN-1100102-01 tiene servicios 1 y 2 en 2026',
-    CASE WHEN @n1 = 2 AND @n2 = 2 AND @n3 = 1 AND @n4 = 2 THEN 'PASS' ELSE 'FAIL' END,
+INSERT INTO @r VALUES ('T10', 'SYN-1100102-01 tiene 2 servicios en 2026, uno DAF (2)',
+    CASE WHEN @n1 = 2 AND @n2 = 2 AND 2 IN (@n3, @n4) THEN 'PASS' ELSE 'FAIL' END,
     CONCAT('filas_2026=', @n1, '; servicios_distintos=', @n2, '; min=', @n3, '; max=', @n4));
 
 /* T11 */

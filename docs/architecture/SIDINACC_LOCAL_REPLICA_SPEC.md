@@ -966,7 +966,7 @@ El seed local **ya no se limita** al escenario mínimo de 2 Regiones, 3 Oficinas
 - `SYN-1100102-04`: madre encargada y padre no registrado.
 - `SYN-1100102-99`: persona eliminada lógicamente.
 - Personas con nombres similares para búsqueda por texto y con evaluaciones nutricionales repetidas, fechadas, de períodos distintos y eliminadas lógicamente.
-- Servicios nombrados `Servicio Demo 1..3 (SINTETICO)`; **no** representan modalidades institucionales reales.
+- Servicios con las denominaciones de modalidad de las boletas de PRO.D-AI-P-01 e IDs locales 1..7 (actualizado 2026-12-14); **no** reproducen el catálogo productivo ni sus identificadores.
 
 ### 13.4 Escenarios nuevos recomendados por v0.7 (NO existentes por el solo hecho de documentarlos)
 

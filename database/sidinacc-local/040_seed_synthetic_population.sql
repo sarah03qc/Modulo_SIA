@@ -82,7 +82,7 @@ BEGIN
 END;
 
 IF (SELECT COUNT(*) FROM dbo.RCS_PERIODO WHERE RCS_idPeriodo IN (2025, 2026)) <> 2
-   OR (SELECT COUNT(*) FROM dbo.CAF_SERVICIO WHERE SER_idServicio IN (1, 2, 3)) <> 3
+   OR (SELECT COUNT(*) FROM dbo.CAF_SERVICIO WHERE SER_idServicio BETWEEN 1 AND 7) <> 7
    OR (SELECT COUNT(*) FROM dbo.CAF_CAT_SEXO WHERE CAT_idSexo IN (1, 2, 3)) <> 3
    OR (SELECT COUNT(*) FROM dbo.CAF_CAT_TIPO_CLIENTE WHERE CAT_idTipoCliente IN (1, 2)) <> 2
 BEGIN
@@ -399,13 +399,30 @@ BEGIN TRY
     );
     SET IDENTITY_INSERT dbo.CAF_PERSONA_DETALLE OFF;
 
+    /* Servicios 2026. SEC_idRegistro = RCS_idPersona * 10 + posicion (1..3).
+       Combinaciones de demostracion (no son reglas de elegibilidad institucional), con h = RCS_idPersona % 10:
+       - nino, 1 servicio: APC diurno (h 0-4), APC nocturno (h 5), Leche extramuros (h 6-7), SCS (h 8), DHAVI (h 9);
+       - gestante/lactante, 1 servicio: Leche extramuros (h 0-6) o SCS (h 7-9);
+       - 2 servicios: APC diurno + DAF (nino, h 0-7) o Leche extramuros + DAF;
+       - 3 servicios: Leche extramuros + DAF + VAANN.
+       La misma regla aplica database/sidinacc-local/maintenance/100_corregir_servicios_periodos.sql. */
     SET IDENTITY_INSERT dbo.CAF_SERVICIO_CLIENTE ON;
     INSERT INTO dbo.CAF_SERVICIO_CLIENTE (
         SEC_idRegistro, SER_idServicio, PER_idPersona, CAT_idTipoCliente,
         RCS_idPeriodo, SEC_mes, BIT_eliminado)
     SELECT
         p.RCS_idPersona * 10 + k.k,
-        k.k,
+        CASE
+            WHEN p.svc_count = 1 AND p.is_child = 1 THEN
+                CASE WHEN p.RCS_idPersona % 10 <= 4 THEN 1 WHEN p.RCS_idPersona % 10 = 5 THEN 4
+                     WHEN p.RCS_idPersona % 10 <= 7 THEN 3 WHEN p.RCS_idPersona % 10 = 8 THEN 5 ELSE 6 END
+            WHEN p.svc_count = 1 THEN CASE WHEN p.RCS_idPersona % 10 <= 6 THEN 3 ELSE 5 END
+            WHEN p.svc_count = 2 AND k.k = 1 THEN CASE WHEN p.is_child = 1 AND p.RCS_idPersona % 10 <= 7 THEN 1 ELSE 3 END
+            WHEN p.svc_count = 2 THEN 2
+            WHEN k.k = 1 THEN 3
+            WHEN k.k = 2 THEN 2
+            ELSE 7
+        END,
         p.PER_idPersona,
         CASE WHEN p.is_child = 1 THEN 1 ELSE 2 END,
         CAST(2026 AS numeric(18,0)),

@@ -84,7 +84,7 @@ El resto de relaciones (familia, sexo, período, servicio, tipo de cliente, pers
 
 1. `001_create_database.sql`
 2. `010_schema_core.sql`
-3. `020_seed_catalogs.sql` (periodo, sexo, tipo de cliente, servicio sintético)
+3. `020_seed_catalogs.sql` (periodo, sexo, tipo de cliente y modalidades de servicio con IDs locales)
 4. `030_seed_institutional_structure.sql` (Región, Oficina Local, establecimiento)
 5. `040_seed_synthetic_population.sql` (familias, personas y servicios sintéticos)
 6. `090_smoke_tests.sql`
@@ -259,8 +259,13 @@ Los IDs/códigos reales deben verificarse con UTIC.
 
 - `CAF_PERSONA.PER_beneficiario` y `CAF_FAMILIA_DETALLE.FAD_inActiva` quedan en `NULL` en todas las
   filas: su semántica no está documentada y no se inventan valores 0/1 (verificado por T40).
-- `CAF_SERVICIO` contiene valores sintéticos de relleno (`Servicio Demo 1..3 (SINTETICO)`); no es el
-  catálogo institucional ni define semántica de modalidad.
+- `CAF_SERVICIO` usa las 7 denominaciones de modalidad de las boletas del procedimiento PRO.D-AI-P-01
+  (Anexo 2a DNCC-DT-UNAT-F-27 y DNCC-DT-UIVCD-F-02): APC diurno, DAF, Leche extramuros, APC nocturno,
+  SCS, DHAVI y VAANN. Los `SER_idServicio` 1..7 son **IDs locales de compatibilidad**, no los productivos;
+  la réplica no reproduce el catálogo productivo. Pendiente con UTIC: IDs, textos exactos y si
+  `CAF_SERVICIO` es la modalidad que SIA debe mostrar. Las combinaciones por persona son de demostración,
+  no reglas de elegibilidad. Una instancia ya poblada se corrige con
+  `maintenance/100_corregir_servicios_periodos.sql` (solo desarrollo, cuenta administrativa).
 - La "ñ" de `Niño menor 13 años` se construye con `NCHAR(241)` y se almacena en `varchar(100)`; se
   conserva correctamente solo si la intercalación de la base usa una página de códigos Latin1
   (p. ej. 1252) o UTF-8. 001 usa la intercalación predeterminada del servidor. T03 lo detecta
@@ -339,13 +344,13 @@ inspeccionan 2025.
 | T01 | Períodos 2025 y 2026. |
 | T02 | Sexo: 3 valores documentados. |
 | T03 | Tipo de cliente: 2 valores documentados (incl. "ñ"). |
-| T04 | Servicios 1–3 marcados `(SINTETICO)`. |
+| T04 | Catálogo local de 7 modalidades sin valores de relleno. |
 | T05 | Ningún ID de persona sin prefijo `SYN-`. |
 | T06 | `SYN-1100102-01` se resuelve por identificación y aparece primero. |
 | T07 | `Lucia Mora Camp` devuelve `SYN-1010320-01` y `SYN-1010321-01`. |
 | T08 | `SYN-1100102-99` existe eliminada y no aparece. |
 | T09 | Familia de `SYN-1100102-03`: 2025 = 1010320, 2026 = 1100102. |
-| T10 | `SYN-1100102-01` tiene servicios 1 y 2 en 2026. |
+| T10 | `SYN-1100102-01` tiene 2 servicios en 2026, uno de ellos DAF (2). |
 | T11 | `SYN-1100102-02` existe, se resuelve y no tiene servicios 2026. |
 | T12 | Servicio-cliente y persona-detalle sin huérfanos. |
 | T13 | Todo EST resuelve OL y Región; EST de persona-detalle existen. |

@@ -333,7 +333,7 @@ describe('consulta básica', () => {
       BuscarPersonas: jest.fn(),
       BuscarPersonaEnAmbito: jest.fn(async () => overrides.rows || [FilaDePersona]),
       ListarServicios: jest.fn(async () => overrides.services || [
-        { service_id: 1, service_name: 'Servicio Demo 1 (SINTETICO)' }
+        { service_id: 2, service_name: 'Distribución de Alimentos a Familias (DAF)' }
       ]),
       ListarFilasEncargado: jest.fn(async () => overrides.guardian || [{
         person_id: 'SYN-1100102-81',

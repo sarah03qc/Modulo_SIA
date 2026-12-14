@@ -1,6 +1,6 @@
 {
  "version": "7.2.1-1",
- "extracted": "2026-12-07 17:59",
+ "extracted": "2026-12-14 12:37",
  "source": "Consultas fijas de solo lectura validadas por el validador multibase (scripts/build_catalog_values.py)",
  "cat_item": {
   "key": [
@@ -617,6 +617,24 @@
      }
     ]
    },
+   "TIPO_ATENCION": {
+    "items": [
+     {
+      "id": 23,
+      "codigo": "SYN_TALLER",
+      "etiqueta": "Taller",
+      "activo": true,
+      "orden": 1
+     }
+    ],
+    "used_by": [
+     {
+      "table": "SIA_CENCINAI.dbo.ate_grupal",
+      "item_column": "tipo_item_id",
+      "catalog_column": "tipo_catalogo"
+     }
+    ]
+   },
    "TIPO_DOCUMENTO": {
     "items": [
      {
@@ -693,7 +711,16 @@
   "SIDINACC_LOCAL.dbo.RCS_PERIODO": {
    "key": "RCS_idPeriodo",
    "label": "RCS_descripcion",
-   "items": []
+   "items": [
+    {
+     "key": "2025",
+     "label": "Período 2025"
+    },
+    {
+     "key": "2026",
+     "label": "Período 2026"
+    }
+   ]
   }
  },
  "excluded": [

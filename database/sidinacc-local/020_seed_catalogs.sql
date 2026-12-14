@@ -1,7 +1,8 @@
 /*
   SIDINACC_LOCAL - 020_seed_catalogs.sql
   Catalogos no territoriales: periodo, sexo, tipo de cliente y servicio.
-  Ningun valor es institucional salvo donde la spec lo documenta (sexo y tipo de cliente).
+  Sexo y tipo de cliente siguen la spec. Las denominaciones de CAF_SERVICIO siguen las boletas
+  institucionales del procedimiento PRO.D-AI-P-01 (mayo 2026); sus IDs son locales (ver abajo).
   La jerarquia Region -> Oficina Local -> Establecimiento vive en 030_seed_institutional_structure.sql.
   Referencia: docs/architecture/SIDINACC_LOCAL_REPLICA_SPEC.md secciones 5.5, 5.6, 5.11, 5.12 y 13.
 
@@ -41,13 +42,14 @@ BEGIN TRY
     /* RCS_PERIODO
        SIDINACC_PERIOD_ID=2026 lo configura la app de forma explicita.
        TODO-UTIC: confirmar el mecanismo institucional del periodo vigente.
+       Las descripciones son locales; no reproducen la denominacion productiva.
        TODO-UTIC: RCS_periodoAnterior = 2025 se interpreta como el periodo anterior de 2026
        (interpretacion del nombre de la columna; validar semantica real). */
     INSERT INTO dbo.RCS_PERIODO (RCS_idPeriodo, RCS_descripcion, RCS_periodoAnterior, BIT_eliminado)
     SELECT v.RCS_idPeriodo, v.RCS_descripcion, v.RCS_periodoAnterior, v.BIT_eliminado
     FROM (VALUES
-        (CAST(2025 AS numeric(18,0)), 'Periodo 2025 (DEMO)', CAST(NULL AS numeric(18,0)), CAST(0 AS bit)),
-        (CAST(2026 AS numeric(18,0)), 'Periodo 2026 (DEMO)', CAST(2025 AS numeric(18,0)), CAST(0 AS bit))
+        (CAST(2025 AS numeric(18,0)), N'Per' + NCHAR(237) + N'odo 2025', CAST(NULL AS numeric(18,0)), CAST(0 AS bit)),
+        (CAST(2026 AS numeric(18,0)), N'Per' + NCHAR(237) + N'odo 2026', CAST(2025 AS numeric(18,0)), CAST(0 AS bit))
     ) v (RCS_idPeriodo, RCS_descripcion, RCS_periodoAnterior, BIT_eliminado)
     WHERE NOT EXISTS (SELECT 1 FROM dbo.RCS_PERIODO t WHERE t.RCS_idPeriodo = v.RCS_idPeriodo);
 
@@ -80,14 +82,24 @@ BEGIN TRY
     SET IDENTITY_INSERT dbo.CAF_CAT_TIPO_CLIENTE OFF;
 
     /* CAF_SERVICIO (sin identity)
-       Valores sinteticos de relleno; NO es el catalogo institucional ni define semantica de modalidad.
-       TODO-UTIC: confirmar que CAF_SERVICIO corresponde a la modalidad que SIA debe mostrar. */
+       Denominaciones: casillas "Modalidad atencion" del Anexo 2a (DNCC-DT-UNAT-F-27, boleta de
+       referencia de A.I.) y "Modalidad de atencion que recibe" del formulario DNCC-DT-UIVCD-F-02
+       (referencia interinstitucional), ambos en PRO.D-AI-P-01, mayo 2026.
+       LOCAL_COMPATIBILITY_DECISION: SER_idServicio 1..7 son IDs locales de compatibilidad, no los
+       identificadores productivos. La replica NO reproduce el catalogo productivo de CAF_SERVICIO.
+       TODO-UTIC: confirmar IDs, descripciones exactas y si CAF_SERVICIO corresponde a la modalidad.
+       Se omite "Hijo-hija Beneficiaria" (casilla de la boleta que no es una modalidad).
+       Los acentos se construyen con NCHAR para mantener el archivo ASCII. */
     INSERT INTO dbo.CAF_SERVICIO (SER_idServicio, SER_descripcion)
     SELECT v.SER_idServicio, v.SER_descripcion
     FROM (VALUES
-        (1, N'Servicio Demo 1 (SINTETICO)'),
-        (2, N'Servicio Demo 2 (SINTETICO)'),
-        (3, N'Servicio Demo 3 (SINTETICO)')
+        (1, N'Atenci' + NCHAR(243) + N'n y Protecci' + NCHAR(243) + N'n Cotidiana diurna (APC diurno)'),
+        (2, N'Distribuci' + NCHAR(243) + N'n de Alimentos a Familias (DAF)'),
+        (3, N'Leche extramuros'),
+        (4, N'Atenci' + NCHAR(243) + N'n y Protecci' + NCHAR(243) + N'n Cotidiana nocturna (APC nocturno)'),
+        (5, N'S' + NCHAR(243) + N'lo Comidas Servidas (SCS)'),
+        (6, N'Desarrollo de Habilidades para la Vida (DHAVI)'),
+        (7, N'V' + NCHAR(237) + N'nculo Persona Adulta-Adolescente-Ni' + NCHAR(241) + N'a-Ni' + NCHAR(241) + N'o (VAANN)')
     ) v (SER_idServicio, SER_descripcion)
     WHERE NOT EXISTS (SELECT 1 FROM dbo.CAF_SERVICIO t WHERE t.SER_idServicio = v.SER_idServicio);
 
