@@ -37,6 +37,19 @@ function FilaDefinicion(label, value) {
 }
 
 /**
+ * Texto de una categoría de riesgo documentada (CP-02).
+ *
+ * @param {object} item Categoría presentada por el servicio.
+ * @returns {string|null} Estado y, si hay factores, su descripción.
+ */
+function TextoContextoRiesgo(item) {
+  if (item.factorsIdentified) {
+    return item.description ? `${item.statusLabel}: ${item.description}` : item.statusLabel;
+  }
+  return item.statusLabel;
+}
+
+/**
  * Genera la representación imprimible sin modificar la referencia.
  * El formato es provisional del proyecto y no es una plantilla oficial.
  *
@@ -48,6 +61,7 @@ function FilaDefinicion(label, value) {
  */
 function GenerarDocumentoReferencia(detail, generatedAt) {
   const context = detail.historicalContext;
+  const riskContext = Array.isArray(detail.riskContext) ? detail.riskContext : null;
   const motives = (detail.motives || []).map((motive) => (
     `<li><strong>${EscaparHtml(motive.label)}</strong>`
     + (motive.specification ? `: ${EscaparHtml(motive.specification)}` : '')
@@ -95,7 +109,11 @@ function GenerarDocumentoReferencia(detail, generatedAt) {
     )}
   </table>
   <h2>Motivos y especificaciones</h2>
-  <ul>${motives || '<li>No disponible</li>'}</ul>`;
+  <ul>${motives || '<li>No disponible</li>'}</ul>${riskContext ? `
+  <h2>Contexto de riesgo</h2>
+  <table>
+    ${riskContext.map((item) => FilaDefinicion(item.label, TextoContextoRiesgo(item))).join('\n    ')}
+  </table>` : ''}`;
   return EnvolverDocumento({
     titulo: `Referencia ${detail.consecutive}`,
     ambito: context.establishmentName

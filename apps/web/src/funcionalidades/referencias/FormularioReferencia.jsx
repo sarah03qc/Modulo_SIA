@@ -4,10 +4,11 @@
  * Modificación: 2026-11-18. Orden de motivos según el catálogo.
  * Modificación: 2026-11-17. Etapas, grupos de motivo y nombres de campo.
  * Modificación: 2026-11-19. La confirmación de envío no deja el formulario activo.
+ * Modificación: 2026-12-16. CP-01 ayuda contextual y CP-02 contexto de riesgo obligatorio.
  * HU-013 y HU-014. El envío exige revisión explícita. El consecutivo no se genera.
  */
 import { useEffect, useState } from 'react';
-import { Aviso, Cargando, Campo } from '../../componentes/interfaz';
+import { Aviso, AyudaContextual, Cargando, Campo } from '../../componentes/interfaz';
 import { DescargarArchivo, SolicitarApi } from '../../servicios/cliente-api';
 
 const VACIO = {
@@ -17,6 +18,7 @@ const VACIO = {
   originCode: '',
   consecutive: '',
   motives: [],
+  riskContext: { INDIVIDUAL: '', HOGAR_FAMILIAR: '', COMUNITARIO: '' },
   previousActions: '',
   previousResults: '',
   complementaryInformation: ''
@@ -44,6 +46,7 @@ function Cuerpo(formulario, origen, version) {
     originCode: formulario.originCode,
     consecutive: formulario.consecutive.trim(),
     motives: formulario.motives,
+    riskContext: formulario.riskContext,
     previousActions: formulario.previousActions,
     previousResults: formulario.previousResults,
     complementaryInformation: formulario.complementaryInformation,
@@ -57,6 +60,45 @@ function TextoTerritorio(unidad) {
     return 'No disponible';
   }
   return unidad.name || unidad.id || 'No disponible';
+}
+
+const FACTORES_IDENTIFICADOS = 'FACTORES_IDENTIFICADOS';
+
+function EnMinuscula(texto) {
+  return texto.charAt(0).toLowerCase() + texto.slice(1);
+}
+
+/**
+ * Omisiones del contexto de riesgo (CP-02). Repite en la interfaz la regla
+ * que el API aplica al validar y al enviar.
+ */
+function OmisionesRiesgo(catalogos, formulario) {
+  const categorias = catalogos?.riskContext?.categories || [];
+  const estado = formulario.riskContext || {};
+  const sinDocumentar = categorias.filter((categoria) => !estado[categoria.code]);
+  const sinDescripcion = categorias.filter((categoria) => {
+    if (estado[categoria.code] !== FACTORES_IDENTIFICADOS) {
+      return false;
+    }
+    const motivo = formulario.motives.find((item) => item.code === categoria.motiveCode);
+    return !motivo || !String(motivo.specification || '').trim();
+  });
+  return { sinDocumentar, sinDescripcion };
+}
+
+function MensajesRiesgo(omisiones) {
+  const mensajes = [];
+  if (omisiones.sinDocumentar.length > 0) {
+    mensajes.push(
+      `Falta documentar ${omisiones.sinDocumentar.map((item) => EnMinuscula(item.label)).join(', ')}. `
+      + 'Describa los factores identificados o indique «Ninguno identificado», '
+      + '«Se desconoce» o «No aplica».'
+    );
+  }
+  for (const categoria of omisiones.sinDescripcion) {
+    mensajes.push(`Describa los ${EnMinuscula(categoria.label)} identificados.`);
+  }
+  return mensajes;
 }
 
 function MotivosDe(catalogos, codigo) {
@@ -88,6 +130,7 @@ export default function FormularioReferencia({
   const [error, establecerError] = useState('');
   const [origenCaptura, establecerOrigenCaptura] = useState('MANUAL');
   const [versionPlantilla, establecerVersionPlantilla] = useState(null);
+  const [intentoMotivo, establecerIntentoMotivo] = useState(false);
 
   useEffect(() => {
     let vigente = true;
@@ -147,6 +190,22 @@ export default function FormularioReferencia({
     });
   }
 
+  function DocumentarRiesgo(categoria, estadoRiesgo) {
+    LimpiarRevision(() => {
+      establecerFormulario((actual) => {
+        const existe = actual.motives.find((motivo) => motivo.code === categoria.motiveCode);
+        const resto = actual.motives.filter((motivo) => motivo.code !== categoria.motiveCode);
+        return {
+          ...actual,
+          riskContext: { ...(actual.riskContext || {}), [categoria.code]: estadoRiesgo },
+          motives: estadoRiesgo === FACTORES_IDENTIFICADOS
+            ? [...resto, existe || { code: categoria.motiveCode, specification: '' }]
+            : resto
+        };
+      });
+    });
+  }
+
   function SeleccionarPersona(item) {
     LimpiarRevision(() => {
       establecerPersona(item);
@@ -188,8 +247,13 @@ export default function FormularioReferencia({
         return 'Digite el consecutivo institucional completo.';
       }
     }
-    if (paso === 1 && formulario.motives.length === 0) {
-      return 'Seleccione al menos un motivo del catálogo vigente.';
+    if (paso === 1) {
+      const mensajes = [];
+      if (formulario.motives.length === 0) {
+        mensajes.push('Seleccione al menos un motivo del catálogo vigente.');
+      }
+      mensajes.push(...MensajesRiesgo(OmisionesRiesgo(catalogos, formulario)));
+      return mensajes.join(' ');
     }
     return '';
   }
@@ -198,6 +262,9 @@ export default function FormularioReferencia({
     const aviso = MensajeDeEtapa();
     if (aviso) {
       establecerError(aviso);
+      if (paso === 1) {
+        establecerIntentoMotivo(true);
+      }
       return;
     }
     establecerError('');
@@ -301,7 +368,8 @@ export default function FormularioReferencia({
       establecerFormulario({
         ...VACIO,
         ...precarga.referral,
-        motives: precarga.referral.motives || []
+        motives: precarga.referral.motives || [],
+        riskContext: { ...VACIO.riskContext, ...(precarga.referral.riskContext || {}) }
       });
       establecerPersona(null);
       establecerRevision(null);
@@ -330,6 +398,84 @@ export default function FormularioReferencia({
     establecerOrigenCaptura('MANUAL');
     establecerVersionPlantilla(null);
     establecerEnviada(false);
+    establecerIntentoMotivo(false);
+  }
+
+  function RenderizarRiesgo(clave, etiqueta) {
+    const { categories, options } = catalogos.riskContext;
+    const omisiones = OmisionesRiesgo(catalogos, formulario);
+    return (
+      <fieldset key={clave} className="grupo-motivo grupo-riesgo">
+        <legend>{etiqueta}</legend>
+        <p className="ayuda">
+          Documente las tres categorías. Si no hay información o no se identificaron
+          factores, indíquelo.
+        </p>
+        {categories.map((categoria) => {
+          const estadoRiesgo = formulario.riskContext?.[categoria.code] || '';
+          const motivo = formulario.motives.find((item) => item.code === categoria.motiveCode);
+          const pendiente = intentoMotivo && omisiones.sinDocumentar.includes(categoria);
+          const sinDescripcion = intentoMotivo && omisiones.sinDescripcion.includes(categoria);
+          const titulo = `titulo-riesgo-${categoria.code}`;
+          return (
+            <div
+              key={categoria.code}
+              className={`categoria-riesgo${pendiente || sinDescripcion ? ' categoria-riesgo-pendiente' : ''}`}
+            >
+              <div className="encabezado-riesgo">
+                <h3 id={titulo}>{categoria.label}</h3>
+                <AyudaContextual
+                  id={`ayuda-riesgo-${categoria.code}`}
+                  etiqueta={`Ejemplos de ${EnMinuscula(categoria.label)}`}
+                  titulo="Ejemplos orientativos"
+                >
+                  <ul>
+                    {categoria.examples.map((ejemplo) => <li key={ejemplo}>{ejemplo}</li>)}
+                  </ul>
+                  <p>No es una lista cerrada. Describa la situación concreta de la persona.</p>
+                </AyudaContextual>
+              </div>
+              <div
+                role="radiogroup"
+                aria-labelledby={titulo}
+                aria-required="true"
+                aria-invalid={pendiente ? 'true' : undefined}
+                className="opciones-riesgo"
+              >
+                {options.map((opcion) => {
+                  const deshabilitada = opcion.code === FACTORES_IDENTIFICADOS && !categoria.motiveAvailable;
+                  return (
+                    <label key={opcion.code}>
+                      <input
+                        type="radio"
+                        name={`riesgo-${categoria.code}`}
+                        value={opcion.code}
+                        checked={estadoRiesgo === opcion.code}
+                        disabled={deshabilitada}
+                        onChange={() => DocumentarRiesgo(categoria, opcion.code)}
+                      />
+                      {opcion.label}
+                    </label>
+                  );
+                })}
+              </div>
+              {pendiente ? <p className="mensaje-campo">Indique una opción para esta categoría.</p> : null}
+              {estadoRiesgo === FACTORES_IDENTIFICADOS ? (
+                <Campo id={`detalle-${categoria.motiveCode}`} etiqueta="Descripción de los factores identificados">
+                  <textarea
+                    id={`detalle-${categoria.motiveCode}`}
+                    required
+                    aria-invalid={sinDescripcion ? 'true' : undefined}
+                    value={motivo ? motivo.specification || '' : ''}
+                    onChange={(evento) => Especificar(categoria.motiveCode, evento.target.value)}
+                  />
+                </Campo>
+              ) : null}
+            </div>
+          );
+        })}
+      </fieldset>
+    );
   }
 
   if (!catalogos && !error) {
@@ -386,7 +532,11 @@ export default function FormularioReferencia({
             const encontrado = borradores.find((item) => item.draftId === id);
             establecerBorradorId(id || null);
             if (encontrado && encontrado.content) {
-              establecerFormulario({ ...VACIO, ...encontrado.content });
+              establecerFormulario({
+                ...VACIO,
+                ...encontrado.content,
+                riskContext: { ...VACIO.riskContext, ...(encontrado.content.riskContext || {}) }
+              });
               establecerPersona(null);
               establecerRevision(null);
               establecerPaso(0);
@@ -498,6 +648,9 @@ export default function FormularioReferencia({
         <section aria-labelledby="etapa-motivo">
           <h2 id="etapa-motivo">Motivo</h2>
           {GRUPOS.map(([codigo, etiqueta]) => {
+            if (codigo === 'FACTORES_RIESGO' && catalogos.riskContext) {
+              return RenderizarRiesgo(codigo, etiqueta);
+            }
             const motivos = MotivosDe(catalogos, codigo);
             return (
               <fieldset key={codigo} className="grupo-motivo">
@@ -628,6 +781,28 @@ export default function FormularioReferencia({
           <article className="grupo-motivo">
             <h3>Motivos y detalle</h3>
             {GRUPOS.map(([codigo, etiqueta]) => {
+              if (codigo === 'FACTORES_RIESGO' && catalogos?.riskContext) {
+                return (
+                  <div key={codigo}>
+                    <h4>{etiqueta}</h4>
+                    <ul>
+                      {catalogos.riskContext.categories.map((categoria) => {
+                        const estadoRiesgo = formulario.riskContext?.[categoria.code];
+                        const opcion = catalogos.riskContext.options.find((item) => item.code === estadoRiesgo);
+                        const motivo = formulario.motives.find((item) => item.code === categoria.motiveCode);
+                        return (
+                          <li key={categoria.code}>
+                            {categoria.label}: {opcion ? opcion.label : 'Sin documentar'}
+                            {estadoRiesgo === FACTORES_IDENTIFICADOS && motivo?.specification
+                              ? ` — ${motivo.specification}`
+                              : ''}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              }
               const elegidos = formulario.motives.filter((motivo) => (
                 MotivosDe(catalogos || { motives: [] }, codigo).some((item) => item.code === motivo.code)
               ));

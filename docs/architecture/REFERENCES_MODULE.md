@@ -11,7 +11,7 @@ Lote 02. Historias HU-013 a HU-017. Casos de uso CU-04, CU-05 y la consulta de C
 | `reference-routes.js` | HTTP. Exige la capacidad |
 | `reference-validation.js` | DTO. Rechaza estado, comprobante y responsable sustituto |
 | `reference-service.js` | Ámbito, persona, catálogo, envío, consulta, plantilla y documento |
-| `reference-rules.js` | Consecutivo, motivos y textos |
+| `reference-rules.js` | Consecutivo, motivos, contexto de riesgo y textos |
 | `reference-snapshot.js` | Contexto histórico tomado de la réplica antes de la transacción |
 | `reference-repository.js` | SQL parametrizado y transacción de envío |
 | `reference-template.js` | Libro Excel. No ejecuta fórmulas |
@@ -25,8 +25,8 @@ Prefijo `/api/references`. La sesión sintética sigue limitada a `development` 
 
 | Método y ruta | Capacidad | Efecto |
 | --- | --- | --- |
-| `GET /catalogs` | `referral.create` | Vías, orígenes y motivos vigentes |
-| `GET /template` | `referral.import` | Descarga `SIA-REF-PLANTILLA-1` |
+| `GET /catalogs` | `referral.create` | Vías, orígenes, motivos vigentes y `riskContext` (opciones y ejemplos de CP-01) |
+| `GET /template` | `referral.import` | Descarga `SIA-REF-PLANTILLA-2` |
 | `POST /template` | `referral.import` | Precarga. No envía ni reserva consecutivo |
 | `POST /validation` | `referral.create` | Revisión. No escribe la referencia |
 | `POST /` | `referral.create` | Envío transaccional |
@@ -58,6 +58,22 @@ La lectura de SIDINACC termina antes de la transacción. Dentro de ella, con `RE
 
 `enviada_en` y `creada_en` salen de `SYSUTCDATETIME()`. El responsable, quien envía y quien crea son el `principalId` del servidor. Un interbloqueo `1205` se reintenta hasta tres veces. El duplicado `2601` no se reintenta ni propone otro número. Una referencia pendiente no se trata como caso activo.
 
+## Contexto de riesgo (CP-01 y CP-02)
+
+Decisión de la reunión de validación de diciembre de 2026. Registro:
+`docs/decisions/0006-reunion-validacion-diciembre-2026.md`.
+
+El cuerpo de `POST /validation` y `POST /` lleva `riskContext` con
+`INDIVIDUAL`, `HOGAR_FAMILIAR` y `COMUNITARIO`. Valores:
+`FACTORES_IDENTIFICADOS`, `NINGUNO_IDENTIFICADO`, `SE_DESCONOCE` y
+`NO_APLICA`. Las tres claves son obligatorias en una referencia nueva.
+Con `FACTORES_IDENTIFICADOS` el motivo `FACTOR_RIESGO_*` debe venir en
+`motives` con su descripción; con las demás opciones no debe venir.
+El estado se guarda en `ref_contexto` (`riesgo_individual`,
+`riesgo_hogar_familiar`, `riesgo_comunitario`, migración 114). El detalle,
+la revisión y el documento devuelven `riskContext` como lista de tres
+categorías, o `null` para una referencia anterior a la regla.
+
 ## Contexto histórico
 
 `ref_contexto` guarda encargado, relación, contacto, dirección, servicios, nombres territoriales, edad y fecha de nacimiento disponibles al enviar. Esos valores se leen en el detalle y en el documento.
@@ -68,7 +84,7 @@ La edad usa la fecha de la referencia. La zona horaria institucional sigue `NEED
 
 ## Plantilla
 
-Versión técnica `SIA-REF-PLANTILLA-1`. Hoja `Referencia`, una fila de datos, encabezados fijos. `exceljs` 4.4.0 lee y escribe el libro. Se rechaza un paquete con macros, enlaces externos, fórmulas o texto enriquecido. El archivo máximo es 1 MB.
+Versión técnica `SIA-REF-PLANTILLA-2`. Hoja `Referencia`, una fila de datos, encabezados fijos. Agrega a la versión 1 las columnas `contexto_riesgo_individual`, `contexto_riesgo_hogar_familiar` y `contexto_riesgo_comunitario`. Un archivo de la versión 1 se sigue leyendo: el contexto de riesgo queda pendiente y se completa en el formulario antes del envío; no se inventa. `exceljs` 4.4.0 lee y escribe el libro. Se rechaza un paquete con macros, enlaces externos, fórmulas o texto enriquecido. El archivo máximo es 1 MB.
 
 La precarga devuelve el mismo cuerpo que el envío manual, sin responsable. Confirmar llama a `submitReferral`. HU-014 sigue en propuesta de diseño validada: este libro no es el formulario gráfico definitivo.
 

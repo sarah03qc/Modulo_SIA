@@ -728,6 +728,120 @@ td button {
   gap: 0.65rem;
 }
 
+/* CP-02: contexto de riesgo obligatorio en la referencia. */
+.grupo-riesgo > .ayuda {
+  margin-top: 0;
+}
+
+.categoria-riesgo {
+  border-top: 1px solid var(--borde-suave);
+  padding-top: 0.65rem;
+}
+
+.categoria-riesgo + .categoria-riesgo {
+  margin-top: 0.35rem;
+}
+
+.encabezado-riesgo {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.encabezado-riesgo h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.opciones-riesgo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+}
+
+.categoria-riesgo textarea {
+  min-height: 4.5rem;
+}
+
+.categoria-riesgo .campo {
+  margin-top: 0.5rem;
+}
+
+.categoria-riesgo-pendiente {
+  border-left: 3px solid var(--error);
+  padding-left: 0.65rem;
+}
+
+.mensaje-campo {
+  margin: 0.35rem 0 0;
+  color: var(--error);
+  font-size: 0.9375rem;
+}
+
+/* CP-01: ayuda contextual. Se superpone y no ocupa espacio del formulario. */
+.ayuda-contextual {
+  position: relative;
+  display: inline-flex;
+}
+
+button.ayuda-contextual-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  color: var(--informacion);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+
+button.ayuda-contextual-boton:hover,
+button.ayuda-contextual-boton[aria-expanded='true'] {
+  color: var(--acento);
+  background: var(--superficie-marca);
+  border-color: var(--borde-suave);
+}
+
+.ayuda-contextual-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  width: min(25rem, calc(100vw - 3rem));
+  padding: 0.75rem 0.9rem;
+  color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borde-suave);
+  border-radius: 0.625rem;
+  box-shadow: 0 0.5rem 1.5rem rgb(40 24 42 / 14%);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.ayuda-contextual-panel[hidden] {
+  display: none;
+}
+
+.ayuda-contextual-panel ul {
+  margin: 0.35rem 0 0.5rem;
+  padding-left: 1.1rem;
+}
+
+.ayuda-contextual-panel p {
+  margin: 0;
+  color: var(--texto-suave);
+}
+
+.ayuda-contextual-panel .ayuda-contextual-titulo {
+  color: var(--texto);
+  font-weight: 700;
+}
+
 .resumen-categoria {
   margin-left: 0.5rem;
   color: var(--texto-suave);

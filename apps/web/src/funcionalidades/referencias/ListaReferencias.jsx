@@ -5,6 +5,7 @@
  * Modificación: 2026-11-18. Pendientes y todas en la misma bandeja.
  * Modificación: 2026-11-19. El inicio puede abrir la bandeja en un estado.
  * Modificación: 2026-12-03. El corte inicial respeta el indicador de origen.
+ * Modificación: 2026-12-16. Detalle del contexto de riesgo documentado (CP-02).
  * HU-015, HU-016, HU-017 y HU-018.
  */
 import { useEffect, useState } from 'react';
@@ -234,6 +235,21 @@ export default function ListaReferencias({
         ) : null}
         <SeccionDetalle titulo="Motivos">
           {GRUPOS.map(([codigo, etiqueta]) => {
+            if (codigo === 'FACTORES_RIESGO' && Array.isArray(detalle.riskContext)) {
+              return (
+                <div key={codigo}>
+                  <h4>{etiqueta}</h4>
+                  <ul>
+                    {detalle.riskContext.map((item) => (
+                      <li key={item.code}>
+                        {item.label}: {item.statusLabel}
+                        {item.factorsIdentified && item.description ? ` — ${item.description}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            }
             const motivos = (detalle.motives || []).filter((motivo) => motivo.category === codigo);
             if (motivos.length === 0) {
               return null;

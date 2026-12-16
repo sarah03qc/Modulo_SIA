@@ -324,7 +324,10 @@ INSERT INTO dbo.ref_contexto (
   oficina_local_nombre,
   establecimiento_nombre,
   edad_anios,
-  fecha_nacimiento_informada
+  fecha_nacimiento_informada,
+  riesgo_individual,
+  riesgo_hogar_familiar,
+  riesgo_comunitario
 )
 VALUES (
   @referenceId,
@@ -337,7 +340,10 @@ VALUES (
   @localOfficeName,
   @establishmentName,
   @ageYears,
-  @birthDate
+  @birthDate,
+  @riskIndividual,
+  @riskHousehold,
+  @riskCommunity
 );
 `;
 
@@ -401,6 +407,18 @@ VALUES (
   @changeCode
 );
 `;
+
+/**
+ * Estado de documentación de una categoría de riesgo (CP-02).
+ * El servicio ya exigió las tres categorías antes de llegar aquí.
+ *
+ * @param {object} record Referencia preparada.
+ * @param {string} code INDIVIDUAL, HOGAR_FAMILIAR o COMUNITARIO.
+ * @returns {string|null} Código de estado.
+ */
+function ContextoRiesgo(record, code) {
+  return record.riskContext && record.riskContext[code] ? record.riskContext[code] : null;
+}
 
 /**
  * Crea el acceso a referencias, borradores, catálogo e impresiones.
@@ -565,7 +583,10 @@ SELECT
   context.oficina_local_nombre,
   context.establecimiento_nombre,
   context.edad_anios,
-  CONVERT(char(10), context.fecha_nacimiento_informada, 23) AS fecha_nacimiento_informada
+  CONVERT(char(10), context.fecha_nacimiento_informada, 23) AS fecha_nacimiento_informada,
+  context.riesgo_individual,
+  context.riesgo_hogar_familiar,
+  context.riesgo_comunitario
 FROM dbo.ref_referencia AS ref
 INNER JOIN dbo.ref_contexto AS context
   ON context.referencia_id = ref.referencia_id
@@ -652,7 +673,10 @@ ORDER BY item.orden, motive.motivo_id
             localOfficeName: TiparParametro(sql.NVarChar(200), record.context.localOfficeName),
             establishmentName: TiparParametro(sql.NVarChar(200), record.context.establishmentName),
             ageYears: TiparParametro(sql.SmallInt, record.context.ageYears),
-            birthDate: TiparParametro(sql.Date, record.context.birthDate)
+            birthDate: TiparParametro(sql.Date, record.context.birthDate),
+            riskIndividual: TiparParametro(sql.NVarChar(30), ContextoRiesgo(record, 'INDIVIDUAL')),
+            riskHousehold: TiparParametro(sql.NVarChar(30), ContextoRiesgo(record, 'HOGAR_FAMILIAR')),
+            riskCommunity: TiparParametro(sql.NVarChar(30), ContextoRiesgo(record, 'COMUNITARIO'))
           });
           for (const motive of record.motives) {
             await transaction.query(INSERT_MOTIVE_SQL, {

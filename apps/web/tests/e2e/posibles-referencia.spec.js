@@ -10,6 +10,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
+// CP-02: una referencia nueva documenta las tres categorías de riesgo.
+const RIESGO_DOCUMENTADO = Object.freeze({
+  INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+  HOGAR_FAMILIAR: 'SE_DESCONOCE',
+  COMUNITARIO: 'NO_APLICA'
+});
+
 const requerir = createRequire(path.join(process.cwd(), 'apps/api/package.json'));
 const sql = requerir('mssql');
 
@@ -291,6 +298,15 @@ async function LlenarHastaRevision(page, persona, consecutivo) {
   await page.getByLabel('Consecutivo institucional').fill(consecutivo);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('checkbox', { name: 'Condición de malnutrición' }).check();
+  // CP-02: las tres categorías de riesgo se documentan sin declarar factores.
+  for (const grupo of [
+    'Factores de riesgo individuales',
+    'Factores de riesgo del hogar o familiares',
+    'Factores de riesgo comunitarios'
+  ]) {
+    await page.getByRole('radiogroup', { name: grupo })
+      .getByRole('radio', { name: 'Ninguno identificado' }).check();
+  }
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Acciones realizadas previo a la referencia').fill(
     'Observación sintética en el establecimiento.'
@@ -314,6 +330,7 @@ function Cuerpo(persona, consecutivo, posibleId) {
     previousActions: 'Observación sintética en el establecimiento.',
     previousResults: 'El hallazgo sintético se mantiene.',
     complementaryInformation: MARCA,
+    riskContext: RIESGO_DOCUMENTADO,
     captureOrigin: 'MANUAL',
     templateVersion: null,
     posibleId

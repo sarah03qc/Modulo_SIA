@@ -6,7 +6,9 @@ const {
   MOTIVE_CATEGORY_BY_CODE,
   MAX_MOTIVES,
   MAX_SPECIFICATION_LENGTH,
-  MAX_NARRATIVE_LENGTH
+  MAX_NARRATIVE_LENGTH,
+  RISK_CONTEXT_STATUS,
+  RISK_CONTEXT_CATEGORIES
 } = require('./reference-constants');
 
 const CONSECUTIVE_PATTERN = /^DNCC-DR[A-Z]{2}-OL[0-9]{3}-[0-9]+-REF-[0-9]{3}-20[0-9]{2}$/;
@@ -233,6 +235,85 @@ function NormalizarMotivos(motives, catalogItems) {
   return selected;
 }
 
+const RISK_STATUS_CODES = new Set(Object.values(RISK_CONTEXT_STATUS));
+
+/**
+ * Nombre en minúscula de una categoría para los mensajes de validación.
+ *
+ * @param {object} category Categoría de RISK_CONTEXT_CATEGORIES.
+ * @returns {string} Texto visible.
+ */
+function NombreCategoriaRiesgo(category) {
+  return category.label.charAt(0).toLowerCase() + category.label.slice(1);
+}
+
+/**
+ * Exige que una referencia nueva documente las tres categorías de riesgo.
+ * Documentar no equivale a declarar un riesgo: «Ninguno identificado»,
+ * «Se desconoce» y «No aplica» se aceptan y no generan motivo.
+ * Solo FACTORES_IDENTIFICADOS corresponde al motivo FACTOR_RIESGO_*,
+ * que debe venir seleccionado con su descripción.
+ *
+ * Decisión CP-02, reunión de validación de diciembre de 2026.
+ * Requisitos relacionados: RF-024, HU-013 CA-13 y CU-04.
+ *
+ * @param {unknown} riskContext Estado por categoría: INDIVIDUAL, HOGAR_FAMILIAR y COMUNITARIO.
+ * @param {Array<object>} motives Motivos ya normalizados.
+ * @param {Map<string, object>} catalogItems Motivos vigentes por código.
+ * @returns {{INDIVIDUAL: string, HOGAR_FAMILIAR: string, COMUNITARIO: string}} Estados validados.
+ * @throws {ErrorValidacion} Cuando falta una categoría, el estado no es válido
+ *   o el estado no coincide con los motivos seleccionados.
+ */
+function NormalizarContextoRiesgo(riskContext, motives, catalogItems) {
+  const source = riskContext && typeof riskContext === 'object' && !Array.isArray(riskContext)
+    ? riskContext
+    : {};
+  const known = new Set(RISK_CONTEXT_CATEGORIES.map((category) => category.code));
+  if (Object.keys(source).some((key) => !known.has(key))) {
+    throw new ErrorValidacion('El contexto de riesgo contiene una categoría que no corresponde.');
+  }
+  const missing = RISK_CONTEXT_CATEGORIES.filter((category) => {
+    const value = source[category.code];
+    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
+  });
+  if (missing.length > 0) {
+    throw new ErrorValidacion(
+      `Falta documentar ${missing.map(NombreCategoriaRiesgo).join(', ')}. `
+      + 'Describa los factores identificados o indique «Ninguno identificado», '
+      + '«Se desconoce» o «No aplica».'
+    );
+  }
+  const result = {};
+  for (const category of RISK_CONTEXT_CATEGORIES) {
+    const status = typeof source[category.code] === 'string' ? source[category.code].trim() : '';
+    if (!RISK_STATUS_CODES.has(status)) {
+      throw new ErrorValidacion(
+        `La documentación de ${NombreCategoriaRiesgo(category)} no es una opción válida.`
+      );
+    }
+    const motive = (motives || []).find((item) => item.code === category.motiveCode);
+    if (status === RISK_CONTEXT_STATUS.IDENTIFIED) {
+      if (!catalogItems || !catalogItems.has(category.motiveCode)) {
+        throw new ErrorValidacion(
+          `El catálogo vigente no permite registrar ${NombreCategoriaRiesgo(category)}.`
+        );
+      }
+      if (!motive || !motive.specification) {
+        throw new ErrorValidacion(
+          `Describa los ${NombreCategoriaRiesgo(category)} identificados.`
+        );
+      }
+    } else if (motive) {
+      throw new ErrorValidacion(
+        `Los ${NombreCategoriaRiesgo(category)} se indicaron como no identificados, `
+        + 'desconocidos o no aplicables y no pueden registrarse como motivo.'
+      );
+    }
+    result[category.code] = status;
+  }
+  return result;
+}
+
 module.exports = {
   CONSECUTIVE_PATTERN,
   BlancoANulo,
@@ -244,5 +325,6 @@ module.exports = {
   NarrarTexto,
   CategoriaDeMotivo,
   CodigosMotivoDeCategoria,
-  NormalizarMotivos
+  NormalizarMotivos,
+  NormalizarContextoRiesgo
 };

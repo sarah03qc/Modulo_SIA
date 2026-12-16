@@ -226,6 +226,8 @@ PK y FK `referencia_id`. Relación 1:1. Todas las columnas de contenido son anul
 
 `encargado_nombre` nvarchar(200), `relacion_encargado` nvarchar(80), `contacto` nvarchar(80), `direccion` nvarchar(200), `servicios_texto` nvarchar(500), `region_nombre` nvarchar(200), `oficina_local_nombre` nvarchar(200), `establecimiento_nombre` nvarchar(200), `edad_anios` smallint, `fecha_nacimiento_informada` date.
 
+Migración 114 (CP-02, diciembre de 2026): `riesgo_individual`, `riesgo_hogar_familiar` y `riesgo_comunitario` nvarchar(30) null, con CHECK `CK_ref_contexto_riesgo` (`FACTORES_IDENTIFICADOS`, `NINGUNO_IDENTIFICADO`, `SE_DESCONOCE`, `NO_APLICA`). `NULL` corresponde a una referencia anterior a la regla. La descripción de factores identificados sigue en `ref_motivo.especificacion`.
+
 CHECK `edad_anios` entre 0 y 120 si no es nulo. `fecha_nacimiento_informada` solo explica la edad congelada. Las visualizaciones 2 y 3 no la usan. No hay `UPDATE` concedido.
 
 Categoría: SNAPSHOT.

@@ -63,6 +63,10 @@ emitidos solo si la base tiene la migración
 `113_informe_imagen_visualizacion`. Los informes anteriores no se
 reconstruyen con imágenes.
 
+El envío de referencias nuevas requiere la migración
+`114_referencia_contexto_riesgo`. Los recorridos de referencias documentan
+las tres categorías de riesgo con «Ninguno identificado».
+
 La sesión productiva de SIDINACC, la detección automática de Posibles
 referencias y la plantilla gráfica oficial siguen en `NEEDS_VALIDATION`.
 Estas pruebas no las acreditan.

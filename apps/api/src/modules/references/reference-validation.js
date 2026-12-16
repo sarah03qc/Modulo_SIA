@@ -218,6 +218,28 @@ function LeerMotivo(value) {
 }
 
 /**
+ * Copia el estado de documentación por categoría de riesgo.
+ * La regla de obligatoriedad se aplica en reference-rules (CP-02).
+ *
+ * @param {unknown} value Objeto recibido.
+ * @returns {object|null} Copia superficial, o null si no vino.
+ * @throws {ErrorValidacion} Cuando no es un objeto.
+ */
+function LeerContextoRiesgo(value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    CrearEntradaInvalida('El contexto de riesgo no tiene una forma utilizable.');
+  }
+  const copy = {};
+  for (const [key, status] of Object.entries(value)) {
+    copy[key] = status;
+  }
+  return copy;
+}
+
+/**
  * Lee el cuerpo de validación o de envío sin aceptar estado, fecha de envío ni responsable sustituto.
  * Si el cliente envía un responsable, queda marcado para que el servicio lo compare con la sesión.
  *
@@ -263,6 +285,7 @@ function LeerSolicitudReferencia(body, options = {}) {
     originCode: body.originCode,
     consecutive: body.consecutive,
     motives: Array.isArray(body.motives) ? body.motives.map(LeerMotivo) : body.motives,
+    riskContext: LeerContextoRiesgo(body.riskContext),
     previousActions: body.previousActions,
     previousResults: body.previousResults,
     complementaryInformation: body.complementaryInformation,

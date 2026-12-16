@@ -12,7 +12,12 @@ function AccesoDePrueba(principalId) {
   return CrearContextoUsuario(BuscarPrincipalDesarrollo(principalId));
 }
 
-function FilasDeCatalogo() {
+function FilasDeCatalogo(options = {}) {
+  const riesgo = options.withRiskMotives ? [
+    ['MOTIVO_REFERENCIA', 18, 'FACTOR_RIESGO_INDIVIDUAL', 'Factor de riesgo individual'],
+    ['MOTIVO_REFERENCIA', 19, 'FACTOR_RIESGO_HOGAR_FAMILIAR', 'Factor de riesgo hogar-familiar'],
+    ['MOTIVO_REFERENCIA', 20, 'FACTOR_RIESGO_COMUNITARIO', 'Factor de riesgo comunitario']
+  ] : [];
   return [
     ['VIA_ATENCION', 1, 'URGENCIA', 'Urgencia'],
     ['VIA_ATENCION', 2, 'NO_INMEDIATA', 'No inmediata'],
@@ -24,7 +29,8 @@ function FilasDeCatalogo() {
     ['MOTIVO_REFERENCIA', 8, 'MALNUTRICION_NECESIDADES_ESPECIALES', 'Malnutrición con necesidades especiales'],
     ['MOTIVO_REFERENCIA', 9, 'EDIN_II_RIESGO_RETRASO_ROJO', 'EDIN II: riesgo de retraso (rojo)'],
     ['MOTIVO_REFERENCIA', 10, 'EVADE_RIESGO_REZAGO_0_1', 'EVADE: riesgo de rezago (0,1 sin logro de edad anterior)'],
-    ['MOTIVO_REFERENCIA', 11, 'OTRA_CONDICION_SALUD', 'Otra condición de salud']
+    ['MOTIVO_REFERENCIA', 11, 'OTRA_CONDICION_SALUD', 'Otra condición de salud'],
+    ...riesgo
   ].map(([catalog, itemId, code, label], index) => ({
     cat_item_id: itemId,
     codigo_catalogo: catalog,
@@ -70,6 +76,11 @@ function SolicitudDePrueba(overrides = {}) {
     previousActions: 'acciones previas',
     previousResults: 'resultados previos',
     complementaryInformation: 'información complementaria',
+    riskContext: {
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'NO_APLICA'
+    },
     captureOrigin: 'MANUAL',
     templateVersion: null,
     draftId: null,
@@ -86,7 +97,7 @@ function CrearMontaje(options = {}) {
     drafts: []
   };
   const repository = {
-    ListarCatalogo: jest.fn(async () => FilasDeCatalogo()),
+    ListarCatalogo: jest.fn(async () => FilasDeCatalogo(options)),
     PersonaTieneCasoActivo: jest.fn(async () => state.activeCase),
     InsertarEnviada: jest.fn(async (record) => {
       if (options.failTimes && state.inserts.length < options.failTimes) {
@@ -436,6 +447,9 @@ describe('servicio de referencias', () => {
     row.getCell(9).value = 'acciones';
     row.getCell(10).value = 'resultados';
     row.getCell(11).value = 'complemento';
+    row.getCell(12).value = 'NINGUNO_IDENTIFICADO';
+    row.getCell(13).value = 'SE_DESCONOCE';
+    row.getCell(14).value = 'NINGUNO_IDENTIFICADO';
     const filled = Buffer.from(await book.xlsx.writeBuffer());
     const { service, repository } = CrearMontaje();
     const preload = await service.PrecargarPlantilla(AccesoDePrueba('dev-establecimiento-unico'), filled);
@@ -464,7 +478,18 @@ describe('servicio de referencias', () => {
     expect(file.contentType).toContain('spreadsheetml.sheet');
     expect(file.fileName).toBe('referencia-plantilla.xlsx');
     const downloaded = await LeerLibroPlantilla(file.body);
-    expect(downloaded.templateVersion).toBe('SIA-REF-PLANTILLA-1');
+    expect(downloaded.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(downloaded.referral.riskContext).toEqual({
+      INDIVIDUAL: null,
+      HOGAR_FAMILIAR: null,
+      COMUNITARIO: null
+    });
+    expect(preload.issues).toEqual([]);
+    expect(repository.InsertarEnviada.mock.calls[0][0].riskContext).toEqual({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'NINGUNO_IDENTIFICADO'
+    });
     expect(downloaded.referral.personId).toBe('');
 
     const blocked = CrearMontaje({ activeCase: true });
@@ -552,8 +577,8 @@ describe('servicio de referencias', () => {
 
   test.each([
     ['A4', /una referencia por archivo/],
-    ['M1', /columnas que no pertenecen/],
-    ['M2', /columnas que no pertenecen/]
+    ['O1', /columnas que no pertenecen/],
+    ['O2', /columnas que no pertenecen/]
   ])('la plantilla rechaza contenido fuera de la estructura en %s', async (celda, mensaje) => {
     const ExcelJS = require('exceljs');
     const libro = new ExcelJS.Workbook();
@@ -673,6 +698,7 @@ describe('servicio de referencias', () => {
     expect(detail.motives[0].specification).toBe('detalle');
     expect(detail.responsible).toBe('dev-establecimiento-unico');
     expect(detail.sentBy).toBe('dev-establecimiento-unico');
+    expect(detail.riskContext).toBeNull();
 
     repository.BuscarReferencia.mockResolvedValueOnce(null);
     await expect(service.ObtenerReferencia(AccesoDePrueba('dev-oficina-perez-zeledon'), 15)).rejects.toThrow('El recurso solicitado no existe.');
@@ -791,5 +817,347 @@ describe('servicio de referencias', () => {
       'REFERENCIA_EXTERNA'
     ]));
     expect(catalogs.riskFactors).toMatchObject({ status: 'NEEDS_VALIDATION', items: [] });
+  });
+});
+
+function CabeceraDeDetalle(overrides = {}) {
+  return {
+    referencia_id: 31,
+    consecutivo: 'DNCC-DRCS-OL101-1100102-REF-031-2026',
+    per_id_persona: 'SYN-1100102-09',
+    estado: 'PENDIENTE_REVISION',
+    fecha_referencia: '2026-12-16',
+    enviada_en: '2026-12-16 15:00:00',
+    responsable_usuario: 'dev-establecimiento-unico',
+    enviada_por: 'dev-establecimiento-unico',
+    acciones_previas: null,
+    resultados_previos: null,
+    informacion_complementaria: null,
+    origen_captura: 'MANUAL',
+    plantilla_version: null,
+    establecimiento_id: 1100102,
+    oficina_local_id: 101,
+    region_id: 1,
+    via_codigo: 'NO_INMEDIATA',
+    via_etiqueta: 'No inmediata',
+    origen_codigo: 'OBSERVACION',
+    origen_etiqueta: 'Observación',
+    encargado_nombre: null,
+    relacion_encargado: null,
+    contacto: null,
+    direccion: null,
+    servicios_texto: null,
+    region_nombre: 'Región histórica',
+    oficina_local_nombre: 'Oficina histórica',
+    establecimiento_nombre: 'Establecimiento histórico',
+    edad_anios: 6,
+    fecha_nacimiento_informada: '2020-01-15',
+    ...overrides
+  };
+}
+
+describe('CP-02: documentación obligatoria del contexto de riesgo', () => {
+  const acceso = () => AccesoDePrueba('dev-establecimiento-unico');
+
+  test('acepta las tres categorías revisadas sin factores y no crea motivos de riesgo', async () => {
+    const { service, state } = CrearMontaje({ withRiskMotives: true });
+    await service.EnviarReferencia(acceso(), SolicitudDePrueba());
+    const saved = state.inserts[0];
+    expect(saved.riskContext).toEqual({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'NO_APLICA'
+    });
+    expect(saved.motives.map((item) => item.code)).toEqual([
+      'CONDICION_MALNUTRICION',
+      'OTRA_CONDICION_SALUD'
+    ]);
+    expect(saved.motives.some((item) => item.category === 'FACTORES_RIESGO')).toBe(false);
+  });
+
+  test('conserva la descripción de una categoría con factores identificados', async () => {
+    const { service, state } = CrearMontaje({ withRiskMotives: true });
+    const preview = await service.ValidarReferencia(acceso(), SolicitudDePrueba({
+      motives: [
+        { code: 'CONDICION_MALNUTRICION', specification: 'detalle de crecimiento' },
+        { code: 'FACTOR_RIESGO_HOGAR_FAMILIAR', specification: '  Hacinamiento en la vivienda  ' }
+      ],
+      riskContext: {
+        INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+        HOGAR_FAMILIAR: 'FACTORES_IDENTIFICADOS',
+        COMUNITARIO: 'SE_DESCONOCE'
+      }
+    }));
+    expect(preview.review.riskContext).toEqual([
+      expect.objectContaining({ code: 'INDIVIDUAL', status: 'NINGUNO_IDENTIFICADO', factorsIdentified: false, description: null }),
+      expect.objectContaining({
+        code: 'HOGAR_FAMILIAR',
+        status: 'FACTORES_IDENTIFICADOS',
+        statusLabel: 'Se identificaron factores',
+        factorsIdentified: true,
+        description: 'Hacinamiento en la vivienda'
+      }),
+      expect.objectContaining({ code: 'COMUNITARIO', status: 'SE_DESCONOCE', statusLabel: 'Se desconoce', factorsIdentified: false })
+    ]);
+    await service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      motives: [{ code: 'FACTOR_RIESGO_HOGAR_FAMILIAR', specification: 'Hacinamiento en la vivienda' }],
+      riskContext: {
+        INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+        HOGAR_FAMILIAR: 'FACTORES_IDENTIFICADOS',
+        COMUNITARIO: 'SE_DESCONOCE'
+      }
+    }));
+    expect(state.inserts[0].motives).toEqual([expect.objectContaining({
+      code: 'FACTOR_RIESGO_HOGAR_FAMILIAR',
+      category: 'FACTORES_RIESGO',
+      itemId: 19,
+      specification: 'Hacinamiento en la vivienda'
+    })]);
+    expect(state.inserts[0].riskContext.HOGAR_FAMILIAR).toBe('FACTORES_IDENTIFICADOS');
+  });
+
+  test.each([
+    ['sin contexto', undefined, /Falta documentar factores de riesgo individuales, factores de riesgo del hogar o familiares, factores de riesgo comunitarios/],
+    ['una categoría sin documentar', { INDIVIDUAL: 'NINGUNO_IDENTIFICADO', HOGAR_FAMILIAR: 'SE_DESCONOCE' }, /Falta documentar factores de riesgo comunitarios\./],
+    ['una categoría en blanco', { INDIVIDUAL: ' ', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NO_APLICA' }, /Falta documentar factores de riesgo individuales\./],
+    ['una opción ajena', { INDIVIDUAL: 'RIESGO_ALTO', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NO_APLICA' }, /no es una opción válida/],
+    ['una categoría ajena', { INDIVIDUAL: 'NO_APLICA', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NO_APLICA', ESCOLAR: 'NO_APLICA' }, /categoría que no corresponde/]
+  ])('rechaza %s en la validación y en el envío, sin insertar', async (_caso, riskContext, mensaje) => {
+    const { service, repository } = CrearMontaje({ withRiskMotives: true });
+    await expect(service.ValidarReferencia(acceso(), SolicitudDePrueba({ riskContext }))).rejects.toThrow(mensaje);
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({ riskContext }))).rejects.toThrow(ErrorValidacion);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('exige la descripción cuando se identificaron factores', async () => {
+    const { service, repository } = CrearMontaje({ withRiskMotives: true });
+    const riskContext = { INDIVIDUAL: 'FACTORES_IDENTIFICADOS', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NO_APLICA' };
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({ riskContext })))
+      .rejects.toThrow('Describa los factores de riesgo individuales identificados.');
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      riskContext,
+      motives: [{ code: 'FACTOR_RIESGO_INDIVIDUAL', specification: '   ' }]
+    }))).rejects.toThrow('Describa los factores de riesgo individuales identificados.');
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('no registra como motivo una categoría sin factores identificados', async () => {
+    const { service, repository } = CrearMontaje({ withRiskMotives: true });
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      motives: [{ code: 'FACTOR_RIESGO_COMUNITARIO', specification: 'texto' }]
+    }))).rejects.toThrow(/comunitarios se indicaron como no identificados/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('sin el motivo en el catálogo vigente no acepta factores identificados', async () => {
+    const { service, repository } = CrearMontaje();
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      riskContext: { INDIVIDUAL: 'FACTORES_IDENTIFICADOS', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NO_APLICA' }
+    }))).rejects.toThrow(/catálogo vigente no permite registrar factores de riesgo individuales/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('aplica las mismas reglas a una referencia desde Oficina Local', async () => {
+    const harness = CrearMontaje({ withRiskMotives: true });
+    const oficina = AccesoDePrueba('dev-oficina-hatillo');
+    await expect(harness.service.EnviarReferencia(oficina, SolicitudDePrueba({ riskContext: { INDIVIDUAL: 'SE_DESCONOCE' } })))
+      .rejects.toThrow(/Falta documentar factores de riesgo del hogar o familiares, factores de riesgo comunitarios/);
+    await harness.service.EnviarReferencia(oficina, SolicitudDePrueba());
+    expect(harness.state.inserts[0].riskContext.COMUNITARIO).toBe('NO_APLICA');
+    expect(harness.state.inserts[0].responsible).toBe('dev-oficina-hatillo');
+  });
+
+  test('desde una posible referencia conserva el vínculo y aplica la validación', async () => {
+    const { service, state, repository } = CrearMontaje({ withRiskMotives: true });
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({ posibleId: 9, riskContext: null })))
+      .rejects.toThrow(/Falta documentar/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+    await service.EnviarReferencia(acceso(), SolicitudDePrueba({ posibleId: 9 }));
+    expect(state.inserts[0].posibleId).toBe(9);
+  });
+
+  test('publica la ayuda contextual y las opciones sin convertirlas en motivos', async () => {
+    const { service } = CrearMontaje({ withRiskMotives: true });
+    const catalogs = await service.ListarCatalogos(acceso());
+    expect(catalogs.riskContext.required).toBe(true);
+    expect(catalogs.riskContext.options.map((item) => item.code)).toEqual([
+      'FACTORES_IDENTIFICADOS',
+      'NINGUNO_IDENTIFICADO',
+      'SE_DESCONOCE',
+      'NO_APLICA'
+    ]);
+    expect(catalogs.riskContext.categories.map((item) => [item.code, item.motiveCode, item.motiveAvailable])).toEqual([
+      ['INDIVIDUAL', 'FACTOR_RIESGO_INDIVIDUAL', true],
+      ['HOGAR_FAMILIAR', 'FACTOR_RIESGO_HOGAR_FAMILIAR', true],
+      ['COMUNITARIO', 'FACTOR_RIESGO_COMUNITARIO', true]
+    ]);
+    for (const category of catalogs.riskContext.categories) {
+      expect(category.examples.length).toBeGreaterThan(0);
+    }
+    expect(catalogs.riskContext.categories[1].examples.join(' ')).toMatch(/violencia intrafamiliar/);
+    expect(catalogs.riskContext.categories[2].examples.join(' ')).toMatch(/inseguridad ciudadana/);
+    expect(catalogs.motives.filter((item) => item.category === 'FACTORES_RIESGO')).toHaveLength(3);
+  });
+
+  test('el detalle y el documento reflejan el contexto documentado', async () => {
+    const { service } = CrearMontaje({
+      header: CabeceraDeDetalle({
+        riesgo_individual: 'FACTORES_IDENTIFICADOS',
+        riesgo_hogar_familiar: 'NINGUNO_IDENTIFICADO',
+        riesgo_comunitario: 'SE_DESCONOCE'
+      }),
+      motives: [{ codigo: 'FACTOR_RIESGO_INDIVIDUAL', etiqueta: 'Factor de riesgo individual', especificacion: 'Controles de salud atrasados' }]
+    });
+    const detail = await service.ObtenerReferencia(acceso(), 31);
+    expect(detail.riskContext.map((item) => [item.code, item.statusLabel, item.description])).toEqual([
+      ['INDIVIDUAL', 'Se identificaron factores', 'Controles de salud atrasados'],
+      ['HOGAR_FAMILIAR', 'Ninguno identificado', null],
+      ['COMUNITARIO', 'Se desconoce', null]
+    ]);
+    const document = await service.ImprimirReferencia(acceso(), 31);
+    expect(document.body).toContain('Contexto de riesgo');
+    expect(document.body).toContain('Se identificaron factores: Controles de salud atrasados');
+    expect(document.body).toContain('Ninguno identificado');
+    expect(document.body).toContain('Se desconoce');
+  });
+
+  test('una referencia histórica sigue consultable e imprimible sin completar el contexto', async () => {
+    const { service, repository } = CrearMontaje({
+      header: CabeceraDeDetalle({ riesgo_individual: null, riesgo_hogar_familiar: null, riesgo_comunitario: null }),
+      motives: [{ codigo: 'FACTOR_RIESGO_COMUNITARIO', etiqueta: 'Factor de riesgo comunitario', especificacion: null }]
+    });
+    const detail = await service.ObtenerReferencia(acceso(), 31);
+    expect(detail.riskContext).toBeNull();
+    expect(detail.motives).toEqual([expect.objectContaining({ code: 'FACTOR_RIESGO_COMUNITARIO', specification: null })]);
+    const document = await service.ImprimirReferencia(acceso(), 31);
+    expect(document.body).not.toContain('Contexto de riesgo');
+    expect(document.body).toContain('Factor de riesgo comunitario');
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('la plantilla vigente exige las tres columnas de contexto', async () => {
+    const ExcelJS = require('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await GenerarLibroPlantilla());
+    const sheet = book.getWorksheet('Referencia');
+    expect(sheet.getRow(1).values.slice(12, 15)).toEqual([
+      'contexto_riesgo_individual',
+      'contexto_riesgo_hogar_familiar',
+      'contexto_riesgo_comunitario'
+    ]);
+    const row = sheet.getRow(2);
+    row.getCell(2).value = 'SYN-1100102-09';
+    row.getCell(3).value = '2026-12-16';
+    row.getCell(4).value = 'NO_INMEDIATA';
+    row.getCell(5).value = 'OBSERVACION';
+    row.getCell(6).value = 'DNCC-DRCS-OL101-1100102-REF-032-2026';
+    row.getCell(7).value = 'FACTOR_RIESGO_COMUNITARIO';
+    row.getCell(8).value = 'FACTOR_RIESGO_COMUNITARIO=Inseguridad en la comunidad';
+    row.getCell(12).value = 'NINGUNO_IDENTIFICADO';
+    row.getCell(14).value = 'FACTORES_IDENTIFICADOS';
+    const file = Buffer.from(await book.xlsx.writeBuffer());
+    const { service, repository } = CrearMontaje({ withRiskMotives: true });
+    const preload = await service.PrecargarPlantilla(acceso(), file);
+    expect(preload.referral.riskContext).toEqual({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: null,
+      COMUNITARIO: 'FACTORES_IDENTIFICADOS'
+    });
+    expect(preload.issues).toEqual([expect.objectContaining({
+      message: expect.stringMatching(/Falta documentar factores de riesgo del hogar o familiares\./)
+    })]);
+    await service.EnviarReferencia(acceso(), {
+      ...preload.referral,
+      riskContext: { ...preload.referral.riskContext, HOGAR_FAMILIAR: 'SE_DESCONOCE' },
+      responsibleProvided: false,
+      responsible: null,
+      draftId: null
+    });
+    const saved = repository.InsertarEnviada.mock.calls[0][0];
+    expect(saved.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(saved.riskContext).toEqual({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'FACTORES_IDENTIFICADOS'
+    });
+    expect(saved.motives[0].specification).toBe('Inseguridad en la comunidad');
+  });
+
+  test('una plantilla de la versión 1 se precarga sin inventar el contexto y exige completarlo', async () => {
+    const ExcelJS = require('exceljs');
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet('Referencia');
+    sheet.addRow([
+      'version_plantilla', 'identificacion_persona', 'fecha_referencia', 'via_atencion', 'origen',
+      'consecutivo', 'motivos', 'especificaciones', 'acciones_previas', 'resultados_previos',
+      'informacion_complementaria'
+    ]);
+    sheet.addRow([
+      'SIA-REF-PLANTILLA-1', 'SYN-1100102-09', '2026-12-16', 'NO_INMEDIATA', 'OBSERVACION',
+      'DNCC-DRCS-OL101-1100102-REF-033-2026', 'CONDICION_MALNUTRICION', 'CONDICION_MALNUTRICION=texto',
+      '', '', ''
+    ]);
+    const file = Buffer.from(await book.xlsx.writeBuffer());
+    const { service, repository } = CrearMontaje({ withRiskMotives: true });
+    const preload = await service.PrecargarPlantilla(acceso(), file);
+    expect(preload.templateVersion).toBe('SIA-REF-PLANTILLA-1');
+    expect(preload.referral.riskContext).toBeNull();
+    expect(preload.issues.map((issue) => issue.code)).toEqual(['RISK_CONTEXT_PENDING', 'VALIDATION_ERROR']);
+    expect(preload.issues[0].message).toMatch(/no incluye el contexto de riesgo/);
+    const base = { ...preload.referral, responsibleProvided: false, responsible: null, draftId: null };
+    await expect(service.EnviarReferencia(acceso(), base)).rejects.toThrow(/Falta documentar/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+    await service.EnviarReferencia(acceso(), {
+      ...base,
+      riskContext: { INDIVIDUAL: 'SE_DESCONOCE', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NINGUNO_IDENTIFICADO' }
+    });
+    expect(repository.InsertarEnviada.mock.calls[0][0].templateVersion).toBe('SIA-REF-PLANTILLA-1');
+    expect(repository.InsertarEnviada.mock.calls[0][0].captureOrigin).toBe('PLANTILLA');
+  });
+
+  test('el repositorio guarda los tres estados en el contexto de la referencia', async () => {
+    const contextCalls = [];
+    const client = {
+      query: async () => [],
+      EnTransaccion: async (work) => work({
+        query: async (sqlText, parameters) => {
+          if (sqlText.includes('INSERT INTO dbo.ref_referencia')) {
+            return [{ referencia_id: 1, enviada_en: '2026-12-16 18:00:00' }];
+          }
+          if (sqlText.includes('INSERT INTO dbo.ref_contexto')) {
+            contextCalls.push({ sqlText, parameters });
+          }
+          return [];
+        }
+      })
+    };
+    const repository = CrearRepositorioReferencias(client);
+    await repository.InsertarEnviada({
+      personId: 'SYN-1100102-09',
+      referenceDate: '2026-12-16',
+      attentionRoute: { itemId: 1 },
+      origin: { itemId: 4 },
+      responsible: 'dev-establecimiento-unico',
+      captureOrigin: 'MANUAL',
+      templateVersion: null,
+      consecutive: 'DNCC-DRCS-OL101-1100102-REF-034-2026',
+      draftId: null,
+      auditRole: 'ESTABLECIMIENTO',
+      TextoDeAmbito: 'E:1100102|OL:101|R:1|ID:SINTETICA',
+      context: { establishmentId: 1100102, localOfficeId: 101, regionId: 1, ageYears: 6, birthDate: '2020-01-15' },
+      riskContext: { INDIVIDUAL: 'FACTORES_IDENTIFICADOS', HOGAR_FAMILIAR: 'NO_APLICA', COMUNITARIO: 'SE_DESCONOCE' },
+      motives: [{ itemId: 18, specification: 'texto' }]
+    });
+    expect(contextCalls).toHaveLength(1);
+    expect(contextCalls[0].sqlText).toContain('riesgo_individual');
+    const values = Object.fromEntries(Object.entries(contextCalls[0].parameters).map(([key, value]) => [
+      key,
+      value && typeof value === 'object' && 'value' in value ? value.value : value
+    ]));
+    expect(values).toMatchObject({
+      riskIndividual: 'FACTORES_IDENTIFICADOS',
+      riskHousehold: 'NO_APLICA',
+      riskCommunity: 'SE_DESCONOCE'
+    });
   });
 });

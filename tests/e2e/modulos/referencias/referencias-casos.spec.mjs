@@ -157,6 +157,14 @@ test('TC-REF-011 exige un motivo antes de continuar', async ({ page, request }) 
   await expect(page.getByText(
     'Seleccione al menos un motivo del catálogo vigente.'
   )).toBeVisible();
+  // CP-02: un motivo no sustituye la documentación del contexto de riesgo.
+  await page.getByRole('checkbox', { name: 'Condición de malnutrición' }).check();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByText(
+    'Falta documentar factores de riesgo individuales, factores de riesgo del hogar o familiares, '
+    + 'factores de riesgo comunitarios.'
+  )).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Motivo' })).toBeVisible();
 });
 
 test('TC-REF-026 imprime la referencia sin cambiar su estado', async ({ page, request }) => {

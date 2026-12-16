@@ -42,6 +42,11 @@ Solo con autorización explícita, en una instancia que no sea institucional:
 
 Cada archivo de migración es una invocación aparte. `001` crea la base; el resto empieza con `USE SIA_CENCINAI`.
 
+Las migraciones incrementales `110` a `114` se ejecutan en orden después de la cadena
+anterior. `114_referencia_contexto_riesgo` agrega a `ref_contexto` el estado de
+documentación de las tres categorías de riesgo (CP-02). Solo agrega columnas `NULL`
+y no modifica referencias existentes. La API la necesita para enviar referencias nuevas.
+
 En la base local de desarrollo ya se aplicaron los scripts `pending/100`, `101` y `102`.
 No forman parte de la cadena `001` a `090` y no se vuelven a ejecutar con las semillas.
 El catálogo vigente de motivos tiene 20 ítems. El instrumento de valoración vigente es la

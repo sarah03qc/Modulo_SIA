@@ -6,6 +6,7 @@ const {
   CanonizarConsecutivo,
   AfirmarConsecutivoDePersona,
   NormalizarMotivos,
+  NormalizarContextoRiesgo,
   CodigosMotivoDeCategoria
 } = require('../src/modules/references/reference-rules');
 const { GenerarDocumentoReferencia } = require('../src/modules/references/reference-document');
@@ -206,5 +207,71 @@ describe('reglas del consecutivo y de la consulta', () => {
     expect(html).toContain('nota');
     expect(html).toContain('Fecha y hora de envío');
     expect(html).toContain('Fecha y hora de generación del documento');
+  });
+});
+
+describe('CP-02: contexto de riesgo de una referencia nueva', () => {
+  const catalogo = new Map([
+    ['FACTOR_RIESGO_INDIVIDUAL', { itemId: 18 }],
+    ['FACTOR_RIESGO_HOGAR_FAMILIAR', { itemId: 19 }],
+    ['FACTOR_RIESGO_COMUNITARIO', { itemId: 20 }]
+  ]);
+
+  test('distingue revisión sin factores de una categoría pendiente', () => {
+    expect(NormalizarContextoRiesgo({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'NO_APLICA'
+    }, [], catalogo)).toEqual({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      HOGAR_FAMILIAR: 'SE_DESCONOCE',
+      COMUNITARIO: 'NO_APLICA'
+    });
+    expect(() => NormalizarContextoRiesgo({
+      INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+      COMUNITARIO: 'NO_APLICA'
+    }, [], catalogo)).toThrow('Falta documentar factores de riesgo del hogar o familiares.');
+  });
+
+  test('solo los factores identificados corresponden al motivo y exigen descripción', () => {
+    const contexto = { INDIVIDUAL: 'FACTORES_IDENTIFICADOS', HOGAR_FAMILIAR: 'NO_APLICA', COMUNITARIO: 'NO_APLICA' };
+    expect(NormalizarContextoRiesgo(contexto, [
+      { code: 'FACTOR_RIESGO_INDIVIDUAL', specification: 'Ausencia de controles de salud' }
+    ], catalogo).INDIVIDUAL).toBe('FACTORES_IDENTIFICADOS');
+    expect(() => NormalizarContextoRiesgo(contexto, [], catalogo)).toThrow(ErrorValidacion);
+    expect(() => NormalizarContextoRiesgo(
+      { ...contexto, INDIVIDUAL: 'SE_DESCONOCE' },
+      [{ code: 'FACTOR_RIESGO_INDIVIDUAL', specification: 'texto' }],
+      catalogo
+    )).toThrow(/no pueden registrarse como motivo/);
+  });
+});
+
+describe('CP-02: documento de referencia', () => {
+  test('agrega el contexto de riesgo solo cuando está registrado y escapa la descripción', () => {
+    const base = {
+      consecutive: 'DNCC-DRCS-OL101-1100102-REF-031-2026',
+      referenceDate: '2026-12-16',
+      sentAt: '2026-12-16T15:00:00Z',
+      responsible: 'dev',
+      status: 'PENDIENTE_REVISION',
+      person: { personId: 'SYN-1', fullName: null, sex: null },
+      historicalContext: {},
+      attentionRoute: { label: 'No inmediata' },
+      origin: { label: 'Observación' },
+      motives: []
+    };
+    const actual = GenerarDocumentoReferencia({
+      ...base,
+      riskContext: [
+        { label: 'Factores de riesgo individuales', statusLabel: 'Se identificaron factores', factorsIdentified: true, description: '<b>x</b>' },
+        { label: 'Factores de riesgo del hogar o familiares', statusLabel: 'No aplica', factorsIdentified: false, description: null },
+        { label: 'Factores de riesgo comunitarios', statusLabel: 'Se desconoce', factorsIdentified: false, description: null }
+      ]
+    }, '2026-12-16T16:00:00Z');
+    expect(actual).toContain('<h2>Contexto de riesgo</h2>');
+    expect(actual).toContain('Se identificaron factores: &lt;b&gt;x&lt;/b&gt;');
+    expect(GenerarDocumentoReferencia({ ...base, riskContext: null }, '2026-12-16T16:00:00Z'))
+      .not.toContain('Contexto de riesgo');
   });
 });

@@ -234,6 +234,15 @@ async function EnviarReferencia(page, persona, consecutivo) {
   await page.getByLabel('Consecutivo institucional').fill(consecutivo);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('checkbox', { name: 'Condición de malnutrición' }).check();
+  // CP-02: las tres categorías de riesgo se documentan sin declarar factores.
+  for (const grupo of [
+    'Factores de riesgo individuales',
+    'Factores de riesgo del hogar o familiares',
+    'Factores de riesgo comunitarios'
+  ]) {
+    await page.getByRole('radiogroup', { name: grupo })
+      .getByRole('radio', { name: 'Ninguno identificado' }).check();
+  }
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Acciones realizadas previo a la referencia').fill(
     'Observación sintética en el establecimiento.'

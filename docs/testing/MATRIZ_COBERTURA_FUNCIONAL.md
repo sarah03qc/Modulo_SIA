@@ -44,6 +44,8 @@ Leyenda: `CUBIERTO` exige el escenario y sus bordes relevantes.
 | TC-REF-021 | HU-049, RN-037, CU-37 | Crear referencia desde sugerencia sin duplicar | E2E | PARCIAL | `posibles-referencia.spec.js` |
 | TC-REF-024 | RF-002, 0002, 0003 | Regional, Nacional y sin capacidades no operan la bandeja | E2E + API | CUBIERTO en navegador y API | `referencias-casos.spec.mjs`, corrida 2026-11-30 |
 | TC-REF-026 | RF-035, CU-06 | Impresión desde el navegador sin cambiar el estado | E2E | CUBIERTO en navegador | `referencias-casos.spec.mjs`, corrida 2026-11-30 |
+| TC-REF-CP01 | HU-013, RF-024, CU-04; decisión 0006 | Ayuda contextual de factores de riesgo con cursor, teclado y clic | Unitaria web | CUBIERTO | `contexto-riesgo-referencia.test.jsx` |
+| TC-REF-CP02 | HU-013, HU-014, RF-024, RF-036, CU-04, CU-05; decisión 0006 | Contexto de riesgo obligatorio, sin motivos inexistentes; plantilla 1 y 2; detalle, documento e históricas | API + unitaria web | CUBIERTO en pruebas automatizadas; E2E actualizado sin corrida | `reference-service.test.js`, `reference-rules.test.js`, `contexto-riesgo-referencia.test.jsx`, `referencias-casos.spec.mjs` |
 | TC-REF-NV-01 | HU-049, §17.2 | Detección productiva | — | NEEDS_VALIDATION | No se aserta |
 | TC-REF-NV-02 | §17.4 | Sesión institucional SIDINACC | — | NEEDS_VALIDATION | Solo identidades `dev-*` |
 | TC-REF-NV-03 | RF-035, 0004 | Plantilla gráfica oficial | — | NEEDS_VALIDATION | Se prueba la plantilla técnica, no un formato oficial |

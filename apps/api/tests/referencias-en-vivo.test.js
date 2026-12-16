@@ -13,6 +13,13 @@ const { CargarConfiguracion } = require('../src/config/load-config');
 const { CrearPasarelaBases } = require('../src/infrastructure/database/sql-client');
 const { CrearAdaptadorSidinacc } = require('../src/infrastructure/integrations/sidinacc-adapter');
 
+// CP-02: una referencia nueva documenta las tres categorías de riesgo.
+const RIESGO_DOCUMENTADO = Object.freeze({
+  INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+  HOGAR_FAMILIAR: 'SE_DESCONOCE',
+  COMUNITARIO: 'NO_APLICA'
+});
+
 const placeholder = !process.env.SIA_DB_PASSWORD
   || !process.env.SIDINACC_DB_PASSWORD
   || process.env.SIA_DB_PASSWORD === 'CHANGE_ME'
@@ -32,6 +39,7 @@ function CuerpoReferencia(persona, consecutivo) {
     previousActions: 'Observación en el establecimiento.',
     previousResults: 'Se mantiene el hallazgo.',
     complementaryInformation: 'Dato sintético de la prueba de integración.',
+    riskContext: RIESGO_DOCUMENTADO,
     captureOrigin: 'MANUAL'
   };
 }

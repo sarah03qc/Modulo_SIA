@@ -10,6 +10,13 @@ const { CrearAdaptadorSidinacc } = require('../src/infrastructure/integrations/s
 const { CrearRepositorioReferencias } = require('../src/modules/references/reference-repository');
 const { PermitirEscriturasSqlLocales } = require('./escrituras-sql-locales');
 
+// CP-02: una referencia nueva documenta las tres categorías de riesgo.
+const RIESGO_DOCUMENTADO = Object.freeze({
+  INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
+  HOGAR_FAMILIAR: 'SE_DESCONOCE',
+  COMUNITARIO: 'NO_APLICA'
+});
+
 const placeholder = !process.env.SIA_DB_PASSWORD
   || !process.env.SIDINACC_DB_PASSWORD
   || process.env.SIA_DB_PASSWORD === 'CHANGE_ME'
@@ -149,6 +156,7 @@ describeLive('referencias contra SQL Server local', () => {
       previousActions: 'no debe guardarse',
       previousResults: 'no debe guardarse',
       complementaryInformation: 'no debe guardarse',
+      riskContext: RIESGO_DOCUMENTADO,
       captureOrigin: 'MANUAL'
     });
     expect(blocked.status).toBe(409);
@@ -164,6 +172,7 @@ describeLive('referencias contra SQL Server local', () => {
       originCode: 'OBSERVACION',
       consecutive: PROBE_CONSECUTIVE,
       motives: [{ code: 'EDIN_II_RIESGO_RETRASO_ROJO', specification: 'precarga' }],
+      riskContext: RIESGO_DOCUMENTADO,
       captureOrigin: 'MANUAL'
     });
     expect(pending.status).toBe(200);
@@ -185,6 +194,7 @@ describeLive('referencias contra SQL Server local', () => {
       previousActions: 'acciones de prueba',
       previousResults: 'resultados de prueba',
       complementaryInformation: 'complemento de prueba',
+      riskContext: RIESGO_DOCUMENTADO,
       captureOrigin: 'MANUAL'
     };
     const [first, second] = await Promise.all([
@@ -285,6 +295,7 @@ describeLive('referencias contra SQL Server local', () => {
         previousActions: 'no debe quedar',
         previousResults: 'no debe quedar',
         complementaryInformation: 'no debe quedar',
+        riskContext: RIESGO_DOCUMENTADO,
         captureOrigin: 'MANUAL',
         templateVersion: null,
         consecutive,

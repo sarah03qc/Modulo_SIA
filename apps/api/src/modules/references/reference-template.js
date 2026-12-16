@@ -2,6 +2,8 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Primer registro del archivo en Git: 2026-11-07 (f289a6c).
  * Modificación del 2026-11-14: hojas admitidas y tope al descomprimir el XLSX.
+ * Modificación del 2026-12-16: versión 2 con el contexto de riesgo obligatorio (CP-02).
+ *   La versión 1 se lee sin contexto de riesgo y no se completa en su nombre.
  */
 'use strict';
 
@@ -9,9 +11,12 @@ const ExcelJS = require('exceljs');
 const { ErrorValidacion } = require('../../common/errors');
 const {
   TEMPLATE_VERSION,
+  LEGACY_TEMPLATE_VERSION,
   TEMPLATE_HEADERS,
+  LEGACY_TEMPLATE_HEADERS,
   TEMPLATE_SHEET,
-  MAX_TEMPLATE_BYTES
+  MAX_TEMPLATE_BYTES,
+  RISK_CONTEXT_STATUS
 } = require('./reference-constants');
 
 const HOJA_INSTRUCCIONES = 'Instrucciones';
@@ -30,7 +35,7 @@ const INSTRUCCIONES = [
   'Cargar este archivo no envía la referencia, no reserva el consecutivo y no asigna responsable.',
   'El responsable se toma de la sesión al confirmar. No agregue una columna de responsable.',
   'Complete una sola fila de datos, la fila 2 de la hoja Referencia.',
-  'version_plantilla debe ser SIA-REF-PLANTILLA-1.',
+  `version_plantilla debe ser ${TEMPLATE_VERSION}.`,
   'fecha_referencia usa AAAA-MM-DD.',
   'via_atencion admite URGENCIA o NO_INMEDIATA.',
   'origen admite VIGILANCIA_TAMIZAJE, OBSERVACION, '
@@ -38,6 +43,14 @@ const INSTRUCCIONES = [
   'consecutivo se digita completo. Esta plantilla no lo genera.',
   'motivos separa códigos con |. Ejemplo: CONDICION_MALNUTRICION|EDIN_II_RIESGO_RETRASO_ROJO.',
   'especificaciones usa CODIGO=texto y separa pares con ||.',
+  'contexto_riesgo_individual, contexto_riesgo_hogar_familiar y contexto_riesgo_comunitario '
+  + 'son obligatorios. Cada uno admite '
+  + `${Object.values(RISK_CONTEXT_STATUS).join(', ')}.`,
+  `Con ${RISK_CONTEXT_STATUS.IDENTIFIED}, agregue el motivo FACTOR_RIESGO_INDIVIDUAL, `
+  + 'FACTOR_RIESGO_HOGAR_FAMILIAR o FACTOR_RIESGO_COMUNITARIO en motivos '
+  + 'y su descripción en especificaciones.',
+  'Con las demás opciones no agregue ese motivo: la categoría queda revisada '
+  + 'sin registrar un factor de riesgo.',
   'No use fórmulas, macros ni enlaces.'
 ];
 
@@ -235,7 +248,7 @@ async function GenerarLibroPlantilla() {
   libro.creator = 'SIA-CENCINAI';
   const hoja = libro.addWorksheet(TEMPLATE_SHEET);
   hoja.addRow([...TEMPLATE_HEADERS]);
-  hoja.addRow([TEMPLATE_VERSION, '', '', '', '', '', '', '', '', '', '']);
+  hoja.addRow([TEMPLATE_VERSION, ...TEMPLATE_HEADERS.slice(1).map(() => '')]);
   hoja.getRow(1).font = { bold: true };
   const ayuda = libro.addWorksheet(HOJA_INSTRUCCIONES);
   for (const linea of INSTRUCCIONES) {
@@ -279,16 +292,9 @@ async function LeerLibroPlantilla(contenido) {
     throw new ErrorValidacion('La plantilla no contiene la hoja Referencia.');
   }
   ValidarHojasPlantilla(libro);
-  const encabezados = TEMPLATE_HEADERS.map((encabezado, indice) => (
-    LeerTextoCelda(hoja.getRow(1).getCell(indice + 1))
-  ));
-  if (encabezados.some((encabezado, indice) => encabezado !== TEMPLATE_HEADERS[indice])) {
-    throw new ErrorValidacion(
-      'La estructura de la plantilla no corresponde a la versión compatible.'
-    );
-  }
-  ValidarDimensionesPlantilla(hoja);
-  const valores = TEMPLATE_HEADERS.map((encabezado, indice) => (
+  const encabezadosEsperados = EncabezadosDelLibro(hoja);
+  ValidarDimensionesPlantilla(hoja, encabezadosEsperados.length);
+  const valores = encabezadosEsperados.map((encabezado, indice) => (
     LeerTextoCelda(hoja.getRow(2).getCell(indice + 1))
   ));
   const [
@@ -302,9 +308,13 @@ async function LeerLibroPlantilla(contenido) {
     specificationText,
     previousActions,
     previousResults,
-    complementaryInformation
+    complementaryInformation,
+    riskIndividual,
+    riskHousehold,
+    riskCommunity
   ] = valores;
-  if (version !== TEMPLATE_VERSION) {
+  const esLegada = encabezadosEsperados === LEGACY_TEMPLATE_HEADERS;
+  if (version !== (esLegada ? LEGACY_TEMPLATE_VERSION : TEMPLATE_VERSION)) {
     throw new ErrorValidacion('La versión de la plantilla no es compatible.');
   }
   const codigosMotivo = motiveText
@@ -333,10 +343,40 @@ async function LeerLibroPlantilla(contenido) {
       previousActions,
       previousResults,
       complementaryInformation,
+      riskContext: esLegada
+        ? null
+        : {
+          INDIVIDUAL: riskIndividual || null,
+          HOGAR_FAMILIAR: riskHousehold || null,
+          COMUNITARIO: riskCommunity || null
+        },
       captureOrigin: 'PLANTILLA',
       templateVersion: version
     }
   };
+}
+
+/**
+ * Identifica la estructura por sus encabezados: la versión vigente o la versión 1.
+ * La versión vigente se prueba primero porque la 1 es su prefijo. Las columnas
+ * sobrantes se rechazan después, en ValidarDimensionesPlantilla.
+ *
+ * @param {ExcelJS.Worksheet} hoja Hoja de referencia.
+ * @returns {readonly string[]} Encabezados esperados de la versión encontrada.
+ * @throws {ErrorValidacion} Cuando los encabezados no corresponden a ninguna.
+ */
+function EncabezadosDelLibro(hoja) {
+  for (const candidatos of [TEMPLATE_HEADERS, LEGACY_TEMPLATE_HEADERS]) {
+    const coincide = candidatos.every((encabezado, indice) => (
+      LeerTextoCelda(hoja.getRow(1).getCell(indice + 1)) === encabezado
+    ));
+    if (coincide) {
+      return candidatos;
+    }
+  }
+  throw new ErrorValidacion(
+    'La estructura de la plantilla no corresponde a la versión compatible.'
+  );
 }
 
 /**
@@ -367,12 +407,13 @@ function ValidarHojasPlantilla(libro) {
  * El formato de celdas vacías no amplía la estructura de HU-014 y RF-036.
  *
  * @param {ExcelJS.Worksheet} hoja Hoja de referencia del libro recibido.
+ * @param {number} columnas Cantidad de columnas de la versión reconocida.
  * @throws {ErrorValidacion} Cuando hay datos fuera de la estructura de la plantilla.
  */
-function ValidarDimensionesPlantilla(hoja) {
+function ValidarDimensionesPlantilla(hoja, columnas) {
   hoja.eachRow((fila, numeroFila) => {
     fila.eachCell((celda, numeroColumna) => {
-      if (numeroFila <= 2 && numeroColumna <= TEMPLATE_HEADERS.length) {
+      if (numeroFila <= 2 && numeroColumna <= columnas) {
         return;
       }
       if (LeerTextoCelda(celda) === '') {

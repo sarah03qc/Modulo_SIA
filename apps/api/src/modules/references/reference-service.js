@@ -24,7 +24,11 @@ const {
   REFERENCE_STATUS,
   RESPONSIBLE_LOCKED_MESSAGE,
   STATUS_LABEL,
-  TEMPLATE_VERSION
+  COMPATIBLE_TEMPLATE_VERSIONS,
+  LEGACY_TEMPLATE_VERSION,
+  RISK_CONTEXT_CATEGORIES,
+  RISK_CONTEXT_STATUS,
+  RISK_CONTEXT_STATUS_LABEL
 } = require('./reference-constants');
 const {
   AfirmarConsecutivoDePersona,
@@ -32,6 +36,7 @@ const {
   CategoriaDeMotivo,
   NarrarTexto,
   NormalizarMotivos,
+  NormalizarContextoRiesgo,
   ExigirFechaReferencia
 } = require('./reference-rules');
 const { ConstruirContextoHistorico, NombreCompleto } = require('./reference-snapshot');
@@ -132,6 +137,34 @@ async function TotalDelAmbito(repository, scope, fallback) {
     return fallback;
   }
   return repository.ContarEnAmbito(scope);
+}
+
+/**
+ * Presenta la documentación del contexto de riesgo con su descripción.
+ * Devuelve null para una referencia anterior a CP-02, sin completar
+ * respuestas que no se registraron.
+ *
+ * @param {object|null} statuses Estado por categoría, o null.
+ * @param {object[]} motives Motivos con código y especificación.
+ * @returns {object[]|null} Tres categorías, o null si no hay registro.
+ */
+function PresentarContextoRiesgo(statuses, motives) {
+  if (!statuses || RISK_CONTEXT_CATEGORIES.every((category) => !statuses[category.code])) {
+    return null;
+  }
+  return RISK_CONTEXT_CATEGORIES.map((category) => {
+    const status = statuses[category.code] || null;
+    const motive = (motives || []).find((item) => item.code === category.motiveCode);
+    return {
+      code: category.code,
+      label: category.label,
+      motiveCode: category.motiveCode,
+      status,
+      statusLabel: status ? RISK_CONTEXT_STATUS_LABEL[status] || status : null,
+      factorsIdentified: status === RISK_CONTEXT_STATUS.IDENTIFIED,
+      description: status === RISK_CONTEXT_STATUS.IDENTIFIED && motive ? motive.specification : null
+    };
+  });
 }
 
 function CrearServicioReferencias(dependencies) {
@@ -275,10 +308,14 @@ function CrearServicioReferencias(dependencies) {
     if (!origin) {
       throw new ErrorValidacion('El origen no corresponde al catálogo vigente.');
     }
-    if (solicitud.captureOrigin === CAPTURE_ORIGIN.TEMPLATE && solicitud.templateVersion !== TEMPLATE_VERSION) {
+    if (
+      solicitud.captureOrigin === CAPTURE_ORIGIN.TEMPLATE
+      && !COMPATIBLE_TEMPLATE_VERSIONS.includes(solicitud.templateVersion)
+    ) {
       throw new ErrorValidacion('La versión de la plantilla no es compatible.');
     }
     const motives = NormalizarMotivos(solicitud.motives, catalog.motives);
+    const riskContext = NormalizarContextoRiesgo(solicitud.riskContext, motives, catalog.motives);
     let activeCase = false;
     try {
       activeCase = await repository.PersonaTieneCasoActivo(solicitud.personId);
@@ -292,6 +329,7 @@ function CrearServicioReferencias(dependencies) {
       attentionRoute: route,
       origin,
       motives,
+      riskContext,
       previousActions: NarrarTexto(solicitud.previousActions, 'acciones previas'),
       previousResults: NarrarTexto(solicitud.previousResults, 'resultados previos'),
       complementaryInformation: NarrarTexto(solicitud.complementaryInformation, 'información complementaria'),
@@ -353,6 +391,7 @@ function CrearServicioReferencias(dependencies) {
         category: motive.category,
         specification: motive.specification
       })),
+      riskContext: PresentarContextoRiesgo(prepared.riskContext, prepared.motives),
       previousActions: prepared.previousActions,
       previousResults: prepared.previousResults,
       complementaryInformation: prepared.complementaryInformation
@@ -406,6 +445,13 @@ function CrearServicioReferencias(dependencies) {
       responsible: null,
       draftId: null
     };
+    const legacyIssues = parsed.templateVersion === LEGACY_TEMPLATE_VERSION
+      ? [{
+        code: 'RISK_CONTEXT_PENDING',
+        message: 'Esta plantilla no incluye el contexto de riesgo. Documente en el formulario '
+          + 'las tres categorías de factores de riesgo antes de enviar la referencia.'
+      }]
+      : [];
     let validation = null;
     try {
       validation = await ValidarReferencia(acceso, solicitud);
@@ -419,7 +465,7 @@ function CrearServicioReferencias(dependencies) {
           templateVersion: parsed.templateVersion,
           referral: parsed.referral,
           validation: null,
-          issues: [{ code: error.code, message: error.message }]
+          issues: [...legacyIssues, { code: error.code, message: error.message }]
         };
       }
       throw error;
@@ -432,9 +478,10 @@ function CrearServicioReferencias(dependencies) {
       templateVersion: parsed.templateVersion,
       referral: parsed.referral,
       validation,
-      issues: validation.activeCaseBlocked
-        ? [{ code: 'CONFLICT', message: validation.message }]
-        : []
+      issues: [
+        ...legacyIssues,
+        ...(validation.activeCaseBlocked ? [{ code: 'CONFLICT', message: validation.message }] : [])
+      ]
     };
   }
 
@@ -455,6 +502,20 @@ function CrearServicioReferencias(dependencies) {
       attentionRoutes: [...catalog.routes.values()],
       origins: [...catalog.origins.values()],
       motives,
+      riskContext: {
+        required: true,
+        options: Object.values(RISK_CONTEXT_STATUS).map((code) => ({
+          code,
+          label: RISK_CONTEXT_STATUS_LABEL[code]
+        })),
+        categories: RISK_CONTEXT_CATEGORIES.map((category) => ({
+          code: category.code,
+          label: category.label,
+          motiveCode: category.motiveCode,
+          motiveAvailable: catalog.motives.has(category.motiveCode),
+          examples: [...category.examples]
+        }))
+      },
       riskFactors: riskItems.length > 0
         ? { status: 'DISPONIBLE', items: riskItems, message: null }
         : {
@@ -704,6 +765,12 @@ function CrearServicioReferencias(dependencies) {
    * @returns {object} Detalle autorizado.
    */
   function PresentarDetalle(header, motives, identidad) {
+    const presentedMotives = motives.map((motive) => ({
+      code: motive.codigo,
+      label: motive.etiqueta,
+      category: CategoriaDeMotivo(motive.codigo),
+      specification: motive.especificacion
+    }));
     return {
       referenceId: Number(header.referencia_id),
       consecutive: header.consecutivo,
@@ -735,12 +802,12 @@ function CrearServicioReferencias(dependencies) {
         contact: header.contacto,
         address: header.direccion
       },
-      motives: motives.map((motive) => ({
-        code: motive.codigo,
-        label: motive.etiqueta,
-        category: CategoriaDeMotivo(motive.codigo),
-        specification: motive.especificacion
-      })),
+      motives: presentedMotives,
+      riskContext: PresentarContextoRiesgo({
+        INDIVIDUAL: header.riesgo_individual || null,
+        HOGAR_FAMILIAR: header.riesgo_hogar_familiar || null,
+        COMUNITARIO: header.riesgo_comunitario || null
+      }, presentedMotives),
       previousActions: header.acciones_previas,
       previousResults: header.resultados_previos,
       complementaryInformation: header.informacion_complementaria,
