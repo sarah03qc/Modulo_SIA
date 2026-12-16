@@ -35,7 +35,7 @@ function CuerpoReferencia(persona, consecutivo) {
     attentionRouteCode: 'NO_INMEDIATA',
     originCode: 'VIGILANCIA_TAMIZAJE',
     consecutive: consecutivo,
-    motives: [{ code: 'CONDICION_MALNUTRICION' }],
+    motives: [{ code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }] }],
     previousActions: 'Observación en el establecimiento.',
     previousResults: 'Se mantiene el hallazgo.',
     complementaryInformation: 'Dato sintético de la prueba de integración.',

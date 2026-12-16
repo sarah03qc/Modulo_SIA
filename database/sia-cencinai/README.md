@@ -42,10 +42,15 @@ Solo con autorización explícita, en una instancia que no sea institucional:
 
 Cada archivo de migración es una invocación aparte. `001` crea la base; el resto empieza con `USE SIA_CENCINAI`.
 
-Las migraciones incrementales `110` a `114` se ejecutan en orden después de la cadena
+Las migraciones incrementales `110` a `115` se ejecutan en orden después de la cadena
 anterior. `114_referencia_contexto_riesgo` agrega a `ref_contexto` el estado de
 documentación de las tres categorías de riesgo (CP-02). Solo agrega columnas `NULL`
 y no modifica referencias existentes. La API la necesita para enviar referencias nuevas.
+`115_referencia_condiciones_motivo` crea `ref_motivo_condicion` para las condiciones de
+malnutrición y necesidades especiales (CP-03 y CP-04). Exige la 114, no modifica filas
+existentes y va seguida de `security/100_grant_referencia_condiciones_to_app.sql`.
+La API la necesita para enviar referencias con esos motivos. Se ejecuta después de un
+respaldo de la base.
 
 En la base local de desarrollo ya se aplicaron los scripts `pending/100`, `101` y `102`.
 No forman parte de la cadena `001` a `090` y no se vuelven a ejecutar con las semillas.

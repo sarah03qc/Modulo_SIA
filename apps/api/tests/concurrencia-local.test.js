@@ -43,7 +43,7 @@ function Cuerpo(persona, consecutivo) {
     attentionRouteCode: 'NO_INMEDIATA',
     originCode: 'VIGILANCIA_TAMIZAJE',
     consecutive: consecutivo,
-    motives: [{ code: 'CONDICION_MALNUTRICION', specification: '' }],
+    motives: [{ code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }], specification: '' }],
     previousActions: 'Observación sintética en el establecimiento.',
     previousResults: 'El hallazgo sintético se mantiene.',
     complementaryInformation: MARCA,

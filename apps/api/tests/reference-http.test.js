@@ -94,7 +94,7 @@ describe('HTTP de referencias', () => {
       attentionRouteCode: 'URGENCIA',
       originCode: 'OBSERVACION',
       consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026',
-      motives: [{ code: 'CONDICION_MALNUTRICION' }],
+      motives: [{ code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }] }],
       captureOrigin: 'MANUAL'
     });
     expect(created.status).toBe(201);
@@ -147,7 +147,7 @@ describe('HTTP de referencias', () => {
       attentionRouteCode: 'URGENCIA',
       originCode: 'OBSERVACION',
       consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026',
-      motives: [{ code: 'CONDICION_MALNUTRICION' }],
+      motives: [{ code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }] }],
       captureOrigin: 'MANUAL',
       posibleId: 9
     };

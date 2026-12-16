@@ -8,8 +8,12 @@ const {
   MAX_SPECIFICATION_LENGTH,
   MAX_NARRATIVE_LENGTH,
   RISK_CONTEXT_STATUS,
-  RISK_CONTEXT_CATEGORIES
+  RISK_CONTEXT_CATEGORIES,
+  MOTIVE_CONDITION_GROUPS,
+  MAX_CONDITION_SPECIFICATION_LENGTH
 } = require('./reference-constants');
+
+const CONDITION_GROUP_BY_MOTIVE = new Map(MOTIVE_CONDITION_GROUPS.map((group) => [group.motiveCode, group]));
 
 const CONSECUTIVE_PATTERN = /^DNCC-DR[A-Z]{2}-OL[0-9]{3}-[0-9]+-REF-[0-9]{3}-20[0-9]{2}$/;
 
@@ -229,10 +233,77 @@ function NormalizarMotivos(motives, catalogItems) {
       label: item.label,
       category: CategoriaDeMotivo(code),
       itemId: item.itemId,
-      specification
+      specification,
+      conditions: NormalizarCondiciones(code, item.label, motive.conditions)
     });
   }
   return selected;
+}
+
+/**
+ * Valida las condiciones específicas de un motivo (CP-03 y CP-04).
+ * Solo CONDICION_MALNUTRICION y MALNUTRICION_NECESIDADES_ESPECIALES las admiten,
+ * y en ellos son obligatorias: al menos una, del catálogo del motivo y sin repetir.
+ * La opción «Otro» exige su especificación; las demás no la admiten.
+ * No aplica reglas de exclusión clínica entre condiciones.
+ *
+ * @param {string} motiveCode Código del motivo ya validado.
+ * @param {string} motiveLabel Etiqueta del motivo, para los mensajes.
+ * @param {unknown} conditions Lista recibida.
+ * @returns {Array<{group: string, code: string, label: string, specification: string|null}>}
+ *   Condiciones en el orden del catálogo. Vacía si el motivo no las admite.
+ * @throws {ErrorValidacion} Cuando faltan, sobran o no corresponden al catálogo.
+ */
+function NormalizarCondiciones(motiveCode, motiveLabel, conditions) {
+  const group = CONDITION_GROUP_BY_MOTIVE.get(motiveCode);
+  const empty = conditions === undefined || conditions === null
+    || (Array.isArray(conditions) && conditions.length === 0);
+  if (!group) {
+    if (!empty) {
+      throw new ErrorValidacion(`El motivo «${motiveLabel}» no admite condiciones específicas.`);
+    }
+    return [];
+  }
+  if (empty) {
+    throw new ErrorValidacion(`Seleccione al menos una condición específica de «${motiveLabel}».`);
+  }
+  if (!Array.isArray(conditions) || conditions.length > group.options.length) {
+    throw new ErrorValidacion(`Las condiciones de «${motiveLabel}» no tienen una forma utilizable.`);
+  }
+  const seen = new Set();
+  const selected = [];
+  for (const condition of conditions) {
+    const code = condition && typeof condition === 'object' && typeof condition.code === 'string'
+      ? condition.code.trim()
+      : '';
+    const option = group.options.find((item) => item.code === code);
+    if (!option) {
+      throw new ErrorValidacion(`Hay una condición que no pertenece al catálogo de «${motiveLabel}».`);
+    }
+    if (seen.has(code)) {
+      throw new ErrorValidacion(`Las condiciones de «${motiveLabel}» no pueden repetirse.`);
+    }
+    seen.add(code);
+    const specification = BlancoANulo(condition.specification);
+    if (option.requiresSpecification) {
+      if (!specification) {
+        throw new ErrorValidacion(`Especifique la condición «${option.label}» de «${motiveLabel}».`);
+      }
+      if (specification.length > MAX_CONDITION_SPECIFICATION_LENGTH) {
+        throw new ErrorValidacion(`La especificación de «${option.label}» supera la longitud permitida.`);
+      }
+    } else if (specification) {
+      throw new ErrorValidacion(`La condición «${option.label}» de «${motiveLabel}» no admite especificación.`);
+    }
+    selected.push({
+      group: group.group,
+      code,
+      label: option.label,
+      specification: option.requiresSpecification ? specification : null
+    });
+  }
+  const order = group.options.map((item) => item.code);
+  return selected.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code));
 }
 
 const RISK_STATUS_CODES = new Set(Object.values(RISK_CONTEXT_STATUS));
@@ -326,5 +397,6 @@ module.exports = {
   CategoriaDeMotivo,
   CodigosMotivoDeCategoria,
   NormalizarMotivos,
+  NormalizarCondiciones,
   NormalizarContextoRiesgo
 };

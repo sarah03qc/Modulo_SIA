@@ -165,6 +165,18 @@ test('TC-REF-011 exige un motivo antes de continuar', async ({ page, request }) 
     + 'factores de riesgo comunitarios.'
   )).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Motivo' })).toBeVisible();
+  // CP-03: el motivo despliega sus condiciones y exige al menos una.
+  await expect(page.getByText(
+    'Seleccione al menos una condición específica de «Condición de malnutrición».'
+  ).first()).toBeVisible();
+  const lista = page.locator('details', { has: page.getByText('Condiciones de malnutrición') });
+  await lista.getByRole('checkbox', { name: 'Obesidad' }).check();
+  await lista.getByRole('checkbox', { name: 'Baja talla', exact: true }).check();
+  await expect(lista.getByText('2 seleccionadas')).toBeVisible();
+  await lista.locator('summary').click();
+  await expect(lista.getByRole('checkbox', { name: 'Obesidad' })).toBeHidden();
+  await lista.locator('summary').click();
+  await expect(lista.getByRole('checkbox', { name: 'Obesidad' })).toBeChecked();
 });
 
 test('TC-REF-026 imprime la referencia sin cambiar su estado', async ({ page, request }) => {

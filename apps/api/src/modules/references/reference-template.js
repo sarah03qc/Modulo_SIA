@@ -4,6 +4,8 @@
  * Modificación del 2026-11-14: hojas admitidas y tope al descomprimir el XLSX.
  * Modificación del 2026-12-16: versión 2 con el contexto de riesgo obligatorio (CP-02).
  *   La versión 1 se lee sin contexto de riesgo y no se completa en su nombre.
+ * Modificación del 2026-12-16: versión 3 con condiciones específicas (CP-03 y CP-04).
+ *   Las versiones 1 y 2 se leen sin condiciones; no se infieren del texto libre.
  */
 'use strict';
 
@@ -11,13 +13,25 @@ const ExcelJS = require('exceljs');
 const { ErrorValidacion } = require('../../common/errors');
 const {
   TEMPLATE_VERSION,
+  PREVIOUS_TEMPLATE_VERSION,
   LEGACY_TEMPLATE_VERSION,
   TEMPLATE_HEADERS,
+  PREVIOUS_TEMPLATE_HEADERS,
   LEGACY_TEMPLATE_HEADERS,
   TEMPLATE_SHEET,
   MAX_TEMPLATE_BYTES,
-  RISK_CONTEXT_STATUS
+  RISK_CONTEXT_STATUS,
+  MOTIVE_CONDITION_GROUPS
 } = require('./reference-constants');
+
+/** Versión que corresponde a cada estructura de encabezados admitida. */
+const VERSIONES_POR_ESTRUCTURA = new Map([
+  [TEMPLATE_HEADERS, TEMPLATE_VERSION],
+  [PREVIOUS_TEMPLATE_HEADERS, PREVIOUS_TEMPLATE_VERSION],
+  [LEGACY_TEMPLATE_HEADERS, LEGACY_TEMPLATE_VERSION]
+]);
+const [GRUPO_MALNUTRICION, GRUPO_NECESIDADES] = MOTIVE_CONDITION_GROUPS;
+const CODIGO_OTRA_NECESIDAD = GRUPO_NECESIDADES.options.find((opcion) => opcion.requiresSpecification).code;
 
 const HOJA_INSTRUCCIONES = 'Instrucciones';
 const LIMITE_ENTRADAS_ZIP = 64;
@@ -51,6 +65,15 @@ const INSTRUCCIONES = [
   + 'y su descripción en especificaciones.',
   'Con las demás opciones no agregue ese motivo: la categoría queda revisada '
   + 'sin registrar un factor de riesgo.',
+  `Si motivos incluye ${GRUPO_MALNUTRICION.motiveCode}, condiciones_malnutricion es obligatorio. `
+  + 'Separe códigos con |. Admite '
+  + `${GRUPO_MALNUTRICION.options.map((opcion) => opcion.code).join(', ')}.`,
+  `Si motivos incluye ${GRUPO_NECESIDADES.motiveCode}, condiciones_necesidades_especiales es obligatorio. `
+  + 'Separe códigos con |. Admite '
+  + `${GRUPO_NECESIDADES.options.map((opcion) => opcion.code).join(', ')}.`,
+  `Con ${CODIGO_OTRA_NECESIDAD}, escriba la condición en otra_necesidad_especial. `
+  + 'Sin esa opción, deje esa columna vacía.',
+  'La especificación de esos motivos en especificaciones es una observación opcional.',
   'No use fórmulas, macros ni enlaces.'
 ];
 
@@ -237,6 +260,47 @@ function InterpretarEspecificaciones(texto) {
 }
 
 /**
+ * Lee las condiciones específicas de la versión 3 (CP-03 y CP-04).
+ * Separa códigos con | y asocia la especificación de «Otro». No valida el
+ * catálogo: esa regla es la del envío y se informa en la precarga.
+ * En las versiones 1 y 2 estas celdas no existen y no se infiere nada.
+ *
+ * @param {string[]} codigosMotivo Motivos de la fila.
+ * @param {string} malnutricion Celda condiciones_malnutricion.
+ * @param {string} necesidades Celda condiciones_necesidades_especiales.
+ * @param {string} otraNecesidad Celda otra_necesidad_especial.
+ * @returns {Map<string, Array<{code: string, specification: string|null}>>} Condiciones por motivo.
+ * @throws {ErrorValidacion} Cuando hay condiciones o especificación sin su motivo u opción.
+ */
+function InterpretarCondiciones(codigosMotivo, malnutricion, necesidades, otraNecesidad) {
+  const resultado = new Map();
+  const separar = (texto) => texto.split('|').map((codigo) => codigo.trim()).filter((codigo) => codigo.length > 0);
+  for (const [grupo, texto] of [[GRUPO_MALNUTRICION, malnutricion], [GRUPO_NECESIDADES, necesidades]]) {
+    const codigos = separar(texto);
+    if (codigos.length === 0) {
+      continue;
+    }
+    if (!codigosMotivo.includes(grupo.motiveCode)) {
+      throw new ErrorValidacion(
+        `Hay condiciones de ${grupo.motiveCode} pero ese motivo no está en motivos.`
+      );
+    }
+    resultado.set(grupo.motiveCode, codigos.map((code) => ({
+      code,
+      specification: code === CODIGO_OTRA_NECESIDAD ? (otraNecesidad || null) : null
+    })));
+  }
+  const conOtra = (resultado.get(GRUPO_NECESIDADES.motiveCode) || [])
+    .some((condicion) => condicion.code === CODIGO_OTRA_NECESIDAD);
+  if (otraNecesidad && !conOtra) {
+    throw new ErrorValidacion(
+      `otra_necesidad_especial solo se completa con ${CODIGO_OTRA_NECESIDAD} en condiciones_necesidades_especiales.`
+    );
+  }
+  return resultado;
+}
+
+/**
  * Genera el libro de la plantilla vigente, sin fórmulas ni datos de una persona.
  *
  * Requisito: HU-014 CA-01 y RF-036.
@@ -311,10 +375,13 @@ async function LeerLibroPlantilla(contenido) {
     complementaryInformation,
     riskIndividual,
     riskHousehold,
-    riskCommunity
+    riskCommunity,
+    malnutritionText,
+    specialNeedsText,
+    otherSpecialNeed
   ] = valores;
   const esLegada = encabezadosEsperados === LEGACY_TEMPLATE_HEADERS;
-  if (version !== (esLegada ? LEGACY_TEMPLATE_VERSION : TEMPLATE_VERSION)) {
+  if (version !== VERSIONES_POR_ESTRUCTURA.get(encabezadosEsperados)) {
     throw new ErrorValidacion('La versión de la plantilla no es compatible.');
   }
   const codigosMotivo = motiveText
@@ -322,9 +389,16 @@ async function LeerLibroPlantilla(contenido) {
     .map((codigo) => codigo.trim())
     .filter((codigo) => codigo.length > 0);
   const especificaciones = InterpretarEspecificaciones(specificationText);
+  const condiciones = InterpretarCondiciones(
+    codigosMotivo,
+    malnutritionText || '',
+    specialNeedsText || '',
+    otherSpecialNeed || ''
+  );
   const motives = codigosMotivo.map((code) => ({
     code,
-    specification: especificaciones.get(code) || null
+    specification: especificaciones.get(code) || null,
+    ...(condiciones.has(code) ? { conditions: condiciones.get(code) } : {})
   }));
   for (const code of especificaciones.keys()) {
     if (!codigosMotivo.includes(code)) {
@@ -357,8 +431,8 @@ async function LeerLibroPlantilla(contenido) {
 }
 
 /**
- * Identifica la estructura por sus encabezados: la versión vigente o la versión 1.
- * La versión vigente se prueba primero porque la 1 es su prefijo. Las columnas
+ * Identifica la estructura por sus encabezados: versión 3, 2 o 1.
+ * Se prueba de la más larga a la más corta porque cada versión anterior es prefijo de la siguiente. Las columnas
  * sobrantes se rechazan después, en ValidarDimensionesPlantilla.
  *
  * @param {ExcelJS.Worksheet} hoja Hoja de referencia.
@@ -366,7 +440,7 @@ async function LeerLibroPlantilla(contenido) {
  * @throws {ErrorValidacion} Cuando los encabezados no corresponden a ninguna.
  */
 function EncabezadosDelLibro(hoja) {
-  for (const candidatos of [TEMPLATE_HEADERS, LEGACY_TEMPLATE_HEADERS]) {
+  for (const candidatos of [TEMPLATE_HEADERS, PREVIOUS_TEMPLATE_HEADERS, LEGACY_TEMPLATE_HEADERS]) {
     const coincide = candidatos.every((encabezado, indice) => (
       LeerTextoCelda(hoja.getRow(1).getCell(indice + 1)) === encabezado
     ));

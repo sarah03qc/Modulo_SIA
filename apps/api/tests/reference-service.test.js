@@ -70,7 +70,7 @@ function SolicitudDePrueba(overrides = {}) {
     originCode: 'OBSERVACION',
     consecutive: 'DNCC-DRCS-OL101-1100102-REF-015-2026',
     motives: [
-      { code: 'CONDICION_MALNUTRICION', specification: 'detalle de crecimiento' },
+      { code: 'CONDICION_MALNUTRICION', specification: 'detalle de crecimiento', conditions: [{ code: 'OBESIDAD' }] },
       { code: 'OTRA_CONDICION_SALUD', specification: 'detalle de salud' }
     ],
     previousActions: 'acciones previas',
@@ -117,6 +117,7 @@ function CrearMontaje(options = {}) {
     ListarReferencias: jest.fn(async () => options.page || { total: 0, items: [] }),
     BuscarReferencia: jest.fn(async () => options.header || null),
     ListarMotivos: jest.fn(async () => options.motives || []),
+    ListarCondiciones: jest.fn(async () => options.conditions || []),
     RegistrarImpresion: jest.fn(async () => ({ generatedAt: '2026-11-06 19:10:00' })),
     GuardarBorrador: jest.fn(async (draft) => {
       state.drafts.push(draft);
@@ -450,6 +451,7 @@ describe('servicio de referencias', () => {
     row.getCell(12).value = 'NINGUNO_IDENTIFICADO';
     row.getCell(13).value = 'SE_DESCONOCE';
     row.getCell(14).value = 'NINGUNO_IDENTIFICADO';
+    row.getCell(15).value = 'OBESIDAD|BAJA_TALLA';
     const filled = Buffer.from(await book.xlsx.writeBuffer());
     const { service, repository } = CrearMontaje();
     const preload = await service.PrecargarPlantilla(AccesoDePrueba('dev-establecimiento-unico'), filled);
@@ -478,7 +480,7 @@ describe('servicio de referencias', () => {
     expect(file.contentType).toContain('spreadsheetml.sheet');
     expect(file.fileName).toBe('referencia-plantilla.xlsx');
     const downloaded = await LeerLibroPlantilla(file.body);
-    expect(downloaded.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(downloaded.templateVersion).toBe('SIA-REF-PLANTILLA-3');
     expect(downloaded.referral.riskContext).toEqual({
       INDIVIDUAL: null,
       HOGAR_FAMILIAR: null,
@@ -577,8 +579,8 @@ describe('servicio de referencias', () => {
 
   test.each([
     ['A4', /una referencia por archivo/],
-    ['O1', /columnas que no pertenecen/],
-    ['O2', /columnas que no pertenecen/]
+    ['R1', /columnas que no pertenecen/],
+    ['R2', /columnas que no pertenecen/]
   ])('la plantilla rechaza contenido fuera de la estructura en %s', async (celda, mensaje) => {
     const ExcelJS = require('exceljs');
     const libro = new ExcelJS.Workbook();
@@ -879,7 +881,7 @@ describe('CP-02: documentación obligatoria del contexto de riesgo', () => {
     const { service, state } = CrearMontaje({ withRiskMotives: true });
     const preview = await service.ValidarReferencia(acceso(), SolicitudDePrueba({
       motives: [
-        { code: 'CONDICION_MALNUTRICION', specification: 'detalle de crecimiento' },
+        { code: 'CONDICION_MALNUTRICION', specification: 'detalle de crecimiento', conditions: [{ code: 'SOBREPESO' }] },
         { code: 'FACTOR_RIESGO_HOGAR_FAMILIAR', specification: '  Hacinamiento en la vivienda  ' }
       ],
       riskContext: {
@@ -1074,7 +1076,7 @@ describe('CP-02: documentación obligatoria del contexto de riesgo', () => {
       draftId: null
     });
     const saved = repository.InsertarEnviada.mock.calls[0][0];
-    expect(saved.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(saved.templateVersion).toBe('SIA-REF-PLANTILLA-3');
     expect(saved.riskContext).toEqual({
       INDIVIDUAL: 'NINGUNO_IDENTIFICADO',
       HOGAR_FAMILIAR: 'SE_DESCONOCE',
@@ -1102,15 +1104,27 @@ describe('CP-02: documentación obligatoria del contexto de riesgo', () => {
     const preload = await service.PrecargarPlantilla(acceso(), file);
     expect(preload.templateVersion).toBe('SIA-REF-PLANTILLA-1');
     expect(preload.referral.riskContext).toBeNull();
-    expect(preload.issues.map((issue) => issue.code)).toEqual(['RISK_CONTEXT_PENDING', 'VALIDATION_ERROR']);
+    expect(preload.issues.map((issue) => issue.code)).toEqual([
+      'RISK_CONTEXT_PENDING',
+      'MOTIVE_CONDITIONS_PENDING',
+      'VALIDATION_ERROR'
+    ]);
+    expect(preload.referral.motives[0]).toEqual({ code: 'CONDICION_MALNUTRICION', specification: 'texto' });
     expect(preload.issues[0].message).toMatch(/no incluye el contexto de riesgo/);
     const base = { ...preload.referral, responsibleProvided: false, responsible: null, draftId: null };
-    await expect(service.EnviarReferencia(acceso(), base)).rejects.toThrow(/Falta documentar/);
+    await expect(service.EnviarReferencia(acceso(), base)).rejects.toThrow(/Seleccione al menos una condición específica/);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+    await expect(service.EnviarReferencia(acceso(), {
+      ...base,
+      motives: [{ ...base.motives[0], conditions: [{ code: 'DESNUTRICION' }] }]
+    })).rejects.toThrow(/Falta documentar/);
     expect(repository.InsertarEnviada).not.toHaveBeenCalled();
     await service.EnviarReferencia(acceso(), {
       ...base,
+      motives: [{ ...base.motives[0], conditions: [{ code: 'DESNUTRICION' }] }],
       riskContext: { INDIVIDUAL: 'SE_DESCONOCE', HOGAR_FAMILIAR: 'SE_DESCONOCE', COMUNITARIO: 'NINGUNO_IDENTIFICADO' }
     });
+    expect(repository.InsertarEnviada.mock.calls[0][0].motives[0].specification).toBe('texto');
     expect(repository.InsertarEnviada.mock.calls[0][0].templateVersion).toBe('SIA-REF-PLANTILLA-1');
     expect(repository.InsertarEnviada.mock.calls[0][0].captureOrigin).toBe('PLANTILLA');
   });
@@ -1159,5 +1173,281 @@ describe('CP-02: documentación obligatoria del contexto de riesgo', () => {
       riskHousehold: 'NO_APLICA',
       riskCommunity: 'SE_DESCONOCE'
     });
+  });
+});
+
+describe('CP-03 y CP-04: condiciones específicas de malnutrición y necesidades especiales', () => {
+  const acceso = () => AccesoDePrueba('dev-establecimiento-unico');
+  const malnutricion = (conditions, specification = null) => ({
+    code: 'CONDICION_MALNUTRICION', specification, conditions
+  });
+  const necesidades = (conditions, specification = null) => ({
+    code: 'MALNUTRICION_NECESIDADES_ESPECIALES', specification, conditions
+  });
+
+  test('el catálogo publica las opciones confirmadas solo en los dos motivos', async () => {
+    const { service } = CrearMontaje();
+    const catalogs = await service.ListarCatalogos(acceso());
+    const byCode = Object.fromEntries(catalogs.motives.map((item) => [item.code, item]));
+    expect(byCode.CONDICION_MALNUTRICION.conditions.options.map((item) => item.label)).toEqual([
+      'Obesidad', 'Sobrepeso', 'Desnutrición', 'Desnutrición severa', 'Bajo peso',
+      'Bajo peso severo', 'Peso alto', 'Baja talla', 'Baja talla severa'
+    ]);
+    expect(byCode.MALNUTRICION_NECESIDADES_ESPECIALES.conditions.options).toEqual([
+      { code: 'SINDROME_DOWN', label: 'Síndrome de Down', requiresSpecification: false },
+      { code: 'ACONDROPLASIA', label: 'Acondroplasia', requiresSpecification: false },
+      { code: 'PARALISIS_CEREBRAL_INFANTIL', label: 'Parálisis cerebral infantil', requiresSpecification: false },
+      { code: 'OTRA_NECESIDAD_ESPECIAL', label: 'Otro', requiresSpecification: true }
+    ]);
+    expect(byCode.EDIN_II_RIESGO_RETRASO_ROJO.conditions).toBeNull();
+  });
+
+  test('admite Obesidad y Baja talla a la vez y las guarda con código y grupo', async () => {
+    const { service, state } = CrearMontaje();
+    const preview = await service.ValidarReferencia(acceso(), SolicitudDePrueba({
+      motives: [malnutricion([{ code: 'BAJA_TALLA' }, { code: 'OBESIDAD' }], 'observación libre')]
+    }));
+    expect(preview.review.motives[0].conditions).toEqual([
+      { code: 'OBESIDAD', label: 'Obesidad', specification: null },
+      { code: 'BAJA_TALLA', label: 'Baja talla', specification: null }
+    ]);
+    await service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      motives: [malnutricion([{ code: 'BAJA_TALLA' }, { code: 'OBESIDAD' }], 'observación libre')]
+    }));
+    const saved = state.inserts[0].motives[0];
+    expect(saved.specification).toBe('observación libre');
+    expect(saved.conditions).toEqual([
+      { group: 'MALNUTRICION', code: 'OBESIDAD', label: 'Obesidad', specification: null },
+      { group: 'MALNUTRICION', code: 'BAJA_TALLA', label: 'Baja talla', specification: null }
+    ]);
+  });
+
+  test('admite varias necesidades especiales y «Otro» con su especificación', async () => {
+    const { service, state } = CrearMontaje();
+    await service.EnviarReferencia(acceso(), SolicitudDePrueba({
+      motives: [necesidades([
+        { code: 'OTRA_NECESIDAD_ESPECIAL', specification: '  Espina bífida  ' },
+        { code: 'SINDROME_DOWN' }
+      ])]
+    }));
+    expect(state.inserts[0].motives[0].conditions).toEqual([
+      { group: 'NECESIDAD_ESPECIAL', code: 'SINDROME_DOWN', label: 'Síndrome de Down', specification: null },
+      { group: 'NECESIDAD_ESPECIAL', code: 'OTRA_NECESIDAD_ESPECIAL', label: 'Otro', specification: 'Espina bífida' }
+    ]);
+  });
+
+  test.each([
+    ['sin condiciones', [malnutricion([])], /Seleccione al menos una condición específica de «Condición de malnutrición»/],
+    ['sin la lista', [{ code: 'MALNUTRICION_NECESIDADES_ESPECIALES' }], /Seleccione al menos una condición específica/],
+    ['una condición inexistente', [malnutricion([{ code: 'ANEMIA' }])], /no pertenece al catálogo de «Condición de malnutrición»/],
+    ['una condición de otro motivo', [malnutricion([{ code: 'SINDROME_DOWN' }])], /no pertenece al catálogo/],
+    ['una condición repetida', [malnutricion([{ code: 'OBESIDAD' }, { code: 'OBESIDAD' }])], /no pueden repetirse/],
+    ['«Otro» sin especificación', [necesidades([{ code: 'OTRA_NECESIDAD_ESPECIAL', specification: '   ' }])], /Especifique la condición «Otro»/],
+    ['especificación en una opción cerrada', [necesidades([{ code: 'ACONDROPLASIA', specification: 'x' }])], /no admite especificación/],
+    ['condiciones en un motivo que no las admite', [
+      { code: 'EDIN_II_RIESGO_RETRASO_ROJO', specification: null, conditions: [{ code: 'OBESIDAD' }] }
+    ], /no admite condiciones específicas/],
+    ['«Otro» demasiado largo', [necesidades([{ code: 'OTRA_NECESIDAD_ESPECIAL', specification: 'x'.repeat(201) }])], /supera la longitud/]
+  ])('rechaza %s y no inserta', async (_caso, motives, mensaje) => {
+    const { service, repository } = CrearMontaje();
+    await expect(service.EnviarReferencia(acceso(), SolicitudDePrueba({ motives })))
+      .rejects.toThrow(mensaje);
+    expect(repository.InsertarEnviada).not.toHaveBeenCalled();
+  });
+
+  test('el detalle muestra las condiciones guardadas y una referencia anterior queda sin ellas', async () => {
+    const header = {
+      referencia_id: 21,
+      consecutivo: 'DNCC-DRCS-OL101-1100102-REF-040-2026',
+      per_id_persona: 'SYN-1100102-09',
+      estado: 'PENDIENTE_REVISION',
+      fecha_referencia: '2026-12-16',
+      enviada_en: '2026-12-16 08:00:00',
+      establecimiento_id: 1100102,
+      oficina_local_id: 101,
+      region_id: 1
+    };
+    const motives = [
+      { codigo: 'CONDICION_MALNUTRICION', etiqueta: 'Condición de malnutrición', especificacion: 'observación' },
+      { codigo: 'MALNUTRICION_NECESIDADES_ESPECIALES', etiqueta: 'Malnutrición con necesidades especiales', especificacion: null }
+    ];
+    const conditions = [
+      { motivo_codigo: 'CONDICION_MALNUTRICION', grupo: 'MALNUTRICION', condicion_codigo: 'OBESIDAD', especificacion: null },
+      { motivo_codigo: 'CONDICION_MALNUTRICION', grupo: 'MALNUTRICION', condicion_codigo: 'BAJA_TALLA', especificacion: null },
+      {
+        motivo_codigo: 'MALNUTRICION_NECESIDADES_ESPECIALES',
+        grupo: 'NECESIDAD_ESPECIAL',
+        condicion_codigo: 'OTRA_NECESIDAD_ESPECIAL',
+        especificacion: 'Espina bífida'
+      }
+    ];
+    const nueva = CrearMontaje({ header, motives, conditions });
+    const detail = await nueva.service.ObtenerReferencia(acceso(), 21);
+    expect(detail.motives[0].conditions.map((item) => item.label)).toEqual(['Obesidad', 'Baja talla']);
+    expect(detail.motives[1].conditions).toEqual([{ code: 'OTRA_NECESIDAD_ESPECIAL', label: 'Otro', specification: 'Espina bífida' }]);
+    const document = await nueva.service.ImprimirReferencia(acceso(), 21);
+    expect(document.body).toContain('Condiciones: Obesidad, Baja talla<br>Observaciones: observación');
+    expect(document.body).toContain('Condiciones: Otro (Espina bífida)');
+
+    const anterior = CrearMontaje({ header, motives: [motives[0]] });
+    const historical = await anterior.service.ObtenerReferencia(acceso(), 21);
+    expect(historical.motives[0]).toMatchObject({ specification: 'observación', conditions: [] });
+    const historicalDocument = await anterior.service.ImprimirReferencia(acceso(), 21);
+    expect(historicalDocument.body).toContain('<strong>Condición de malnutrición</strong>: observación');
+    expect(historicalDocument.body).not.toContain('Condiciones:');
+  });
+
+  test('el repositorio inserta una fila por condición con el motivo recién creado', async () => {
+    const calls = [];
+    const client = {
+      query: async () => [],
+      EnTransaccion: async (work) => work({
+        query: async (sqlText, parameters) => {
+          const plain = Object.fromEntries(Object.entries(parameters || {}).map(([key, value]) => [
+            key,
+            value && typeof value === 'object' && 'value' in value ? value.value : value
+          ]));
+          calls.push({ sqlText, plain });
+          if (sqlText.includes('INSERT INTO dbo.ref_referencia')) {
+            return [{ referencia_id: 1, enviada_en: '2026-12-16 18:00:00' }];
+          }
+          if (sqlText.includes('INSERT INTO dbo.ref_motivo (')) {
+            return [{ motivo_id: 501 }];
+          }
+          return [];
+        }
+      })
+    };
+    await CrearRepositorioReferencias(client).InsertarEnviada({
+      personId: 'SYN-1100102-09',
+      referenceDate: '2026-12-16',
+      attentionRoute: { itemId: 1 },
+      origin: { itemId: 4 },
+      responsible: 'dev-establecimiento-unico',
+      captureOrigin: 'MANUAL',
+      templateVersion: null,
+      consecutive: 'DNCC-DRCS-OL101-1100102-REF-041-2026',
+      draftId: null,
+      auditRole: 'ESTABLECIMIENTO',
+      TextoDeAmbito: 'E:1100102|OL:101|R:1|ID:SINTETICA',
+      context: { establishmentId: 1100102, localOfficeId: 101, regionId: 1, ageYears: 6, birthDate: '2020-01-15' },
+      riskContext: { INDIVIDUAL: 'NO_APLICA', HOGAR_FAMILIAR: 'NO_APLICA', COMUNITARIO: 'NO_APLICA' },
+      motives: [{
+        itemId: 7,
+        specification: null,
+        conditions: [
+          { group: 'MALNUTRICION', code: 'OBESIDAD', specification: null },
+          { group: 'MALNUTRICION', code: 'BAJA_TALLA', specification: null }
+        ]
+      }]
+    });
+    const inserted = calls.filter((call) => call.sqlText.includes('INSERT INTO dbo.ref_motivo_condicion'));
+    expect(inserted.map((call) => call.plain)).toEqual([
+      { motiveId: 501, group: 'MALNUTRICION', conditionCode: 'OBESIDAD', specification: null },
+      { motiveId: 501, group: 'MALNUTRICION', conditionCode: 'BAJA_TALLA', specification: null }
+    ]);
+  });
+
+  async function LibroVersion3(celdas) {
+    const ExcelJS = require('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await GenerarLibroPlantilla());
+    const row = book.getWorksheet('Referencia').getRow(2);
+    const base = {
+      2: 'SYN-1100102-09', 3: '2026-12-16', 4: 'NO_INMEDIATA', 5: 'OBSERVACION',
+      6: 'DNCC-DRCS-OL101-1100102-REF-042-2026', 12: 'NO_APLICA', 13: 'NO_APLICA', 14: 'NO_APLICA'
+    };
+    for (const [columna, valor] of Object.entries({ ...base, ...celdas })) {
+      row.getCell(Number(columna)).value = valor;
+    }
+    return Buffer.from(await book.xlsx.writeBuffer());
+  }
+
+  test('la plantilla versión 3 trae las columnas de condiciones y las precarga', async () => {
+    const ExcelJS = require('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await GenerarLibroPlantilla());
+    expect(book.getWorksheet('Referencia').getRow(1).values.slice(15, 18)).toEqual([
+      'condiciones_malnutricion',
+      'condiciones_necesidades_especiales',
+      'otra_necesidad_especial'
+    ]);
+    const file = await LibroVersion3({
+      7: 'CONDICION_MALNUTRICION|MALNUTRICION_NECESIDADES_ESPECIALES',
+      15: 'OBESIDAD|BAJA_TALLA',
+      16: 'ACONDROPLASIA|OTRA_NECESIDAD_ESPECIAL',
+      17: 'Espina bífida'
+    });
+    const { service, repository } = CrearMontaje();
+    const preload = await service.PrecargarPlantilla(acceso(), file);
+    expect(preload.templateVersion).toBe('SIA-REF-PLANTILLA-3');
+    expect(preload.issues).toEqual([]);
+    expect(preload.referral.motives).toEqual([
+      { code: 'CONDICION_MALNUTRICION', specification: null, conditions: [
+        { code: 'OBESIDAD', specification: null }, { code: 'BAJA_TALLA', specification: null }
+      ] },
+      { code: 'MALNUTRICION_NECESIDADES_ESPECIALES', specification: null, conditions: [
+        { code: 'ACONDROPLASIA', specification: null },
+        { code: 'OTRA_NECESIDAD_ESPECIAL', specification: 'Espina bífida' }
+      ] }
+    ]);
+    await service.EnviarReferencia(acceso(), {
+      ...preload.referral, responsibleProvided: false, responsible: null, draftId: null
+    });
+    expect(repository.InsertarEnviada.mock.calls[0][0].motives[1].conditions[1].specification).toBe('Espina bífida');
+  });
+
+  test.each([
+    ['condiciones sin su motivo', { 7: 'EDIN_II_RIESGO_RETRASO_ROJO', 15: 'OBESIDAD' }, /ese motivo no está en motivos/],
+    ['otra necesidad sin la opción «Otro»', {
+      7: 'MALNUTRICION_NECESIDADES_ESPECIALES', 16: 'SINDROME_DOWN', 17: 'texto'
+    }, /otra_necesidad_especial solo se completa/]
+  ])('la plantilla versión 3 rechaza %s', async (_caso, celdas, mensaje) => {
+    await expect(LeerLibroPlantilla(await LibroVersion3(celdas))).rejects.toThrow(mensaje);
+  });
+
+  test('la plantilla versión 3 con un código ajeno se precarga con la observación', async () => {
+    const { service } = CrearMontaje();
+    const preload = await service.PrecargarPlantilla(acceso(), await LibroVersion3({
+      7: 'CONDICION_MALNUTRICION', 15: 'ANEMIA'
+    }));
+    expect(preload.issues).toEqual([expect.objectContaining({
+      code: 'VALIDATION_ERROR',
+      message: expect.stringMatching(/no pertenece al catálogo/)
+    })]);
+  });
+
+  test('una plantilla versión 2 se precarga sin inventar condiciones y exige seleccionarlas', async () => {
+    const ExcelJS = require('exceljs');
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet('Referencia');
+    sheet.addRow([
+      'version_plantilla', 'identificacion_persona', 'fecha_referencia', 'via_atencion', 'origen',
+      'consecutivo', 'motivos', 'especificaciones', 'acciones_previas', 'resultados_previos',
+      'informacion_complementaria', 'contexto_riesgo_individual', 'contexto_riesgo_hogar_familiar',
+      'contexto_riesgo_comunitario'
+    ]);
+    sheet.addRow([
+      'SIA-REF-PLANTILLA-2', 'SYN-1100102-09', '2026-12-16', 'NO_INMEDIATA', 'OBSERVACION',
+      'DNCC-DRCS-OL101-1100102-REF-043-2026', 'MALNUTRICION_NECESIDADES_ESPECIALES',
+      'MALNUTRICION_NECESIDADES_ESPECIALES=Síndrome de Down', '', '', '',
+      'NO_APLICA', 'NO_APLICA', 'NO_APLICA'
+    ]);
+    const { service, repository } = CrearMontaje();
+    const preload = await service.PrecargarPlantilla(acceso(), Buffer.from(await book.xlsx.writeBuffer()));
+    expect(preload.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(preload.referral.motives).toEqual([{
+      code: 'MALNUTRICION_NECESIDADES_ESPECIALES', specification: 'Síndrome de Down'
+    }]);
+    expect(preload.issues.map((issue) => issue.code)).toEqual(['MOTIVE_CONDITIONS_PENDING', 'VALIDATION_ERROR']);
+    const base = { ...preload.referral, responsibleProvided: false, responsible: null, draftId: null };
+    await service.EnviarReferencia(acceso(), {
+      ...base,
+      motives: [{ ...base.motives[0], conditions: [{ code: 'SINDROME_DOWN' }] }]
+    });
+    const saved = repository.InsertarEnviada.mock.calls[0][0];
+    expect(saved.templateVersion).toBe('SIA-REF-PLANTILLA-2');
+    expect(saved.motives[0].specification).toBe('Síndrome de Down');
+    expect(saved.motives[0].conditions.map((item) => item.code)).toEqual(['SINDROME_DOWN']);
   });
 });

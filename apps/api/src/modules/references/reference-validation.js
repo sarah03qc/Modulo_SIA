@@ -204,17 +204,30 @@ function LeerIdentificadorReferencia(value) {
  * Copia solo los campos funcionales de un motivo.
  *
  * @param {unknown} value Elemento de la lista.
- * @returns {object} Motivo con código y especificación.
+ * @returns {object} Motivo con código, especificación y condiciones, si vinieron.
  * @throws {ErrorValidacion} Cuando el elemento no es un objeto.
  */
 function LeerMotivo(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     CrearEntradaInvalida('Cada motivo debe indicar su código de catálogo.');
   }
-  return {
+  const motive = {
     code: value.code,
     specification: value.specification
   };
+  // CP-03 y CP-04: la regla de condiciones se aplica en reference-rules.
+  if (value.conditions !== undefined && value.conditions !== null) {
+    if (!Array.isArray(value.conditions)) {
+      CrearEntradaInvalida('Las condiciones de un motivo deben enviarse como lista.');
+    }
+    motive.conditions = value.conditions.map((condition) => {
+      if (!condition || typeof condition !== 'object' || Array.isArray(condition)) {
+        CrearEntradaInvalida('Cada condición debe indicar su código.');
+      }
+      return { code: condition.code, specification: condition.specification };
+    });
+  }
+  return motive;
 }
 
 /**

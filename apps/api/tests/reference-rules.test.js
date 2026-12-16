@@ -37,7 +37,7 @@ describe('reglas del consecutivo y de la consulta', () => {
 
   test('admite varios motivos y no conserva una especificación de uno no seleccionado', () => {
     const selected = NormalizarMotivos([
-      { code: 'CONDICION_MALNUTRICION', specification: 'detalle' },
+      { code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }], specification: 'detalle' },
       { code: 'EDIN_II_RIESGO_RETRASO_ROJO', specification: null }
     ], motives);
     expect(selected).toHaveLength(2);

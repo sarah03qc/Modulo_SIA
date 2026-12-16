@@ -236,6 +236,10 @@ Categoría: SNAPSHOT.
 
 `motivo_id` bigint PK, `referencia_id` FK, `cat_item_id` FK, `especificacion` nvarchar(1000) null. Único (`referencia_id`, `cat_item_id`). Si en el borrador se quita un motivo, la fila no llega a insertarse. Después del envío no se borran motivos. Categoría: SYSTEM_OWNED.
 
+### `ref_motivo_condicion`
+
+Migración 115 (CP-03 y CP-04, diciembre de 2026). `motivo_condicion_id` bigint PK identity, `motivo_id` FK a `ref_motivo`, `grupo` nvarchar(30) (`MALNUTRICION` o `NECESIDAD_ESPECIAL`), `condicion_codigo` nvarchar(40), `especificacion` nvarchar(200) null. Único (`motivo_id`, `condicion_codigo`). CHECK `CK_ref_motivo_condicion_codigo` de los pares grupo y código. CHECK `CK_ref_motivo_condicion_especificacion`: `OTRA_NECESIDAD_ESPECIAL` exige especificación no vacía y los demás códigos la dejan `NULL`. Índice (`grupo`, `condicion_codigo`, `motivo_id`). Las etiquetas viven en el código de la API, no en `cat_item`. Las referencias anteriores no tienen filas. Solo `SELECT` e `INSERT` para la aplicación. Categoría: SYSTEM_OWNED.
+
 ### `ref_impresion`
 
 `impresion_id` bigint PK, `referencia_id` FK, `usuario` nvarchar(128), `impresa_en` datetime2(0). Append-only. No toca `enviada_en`.

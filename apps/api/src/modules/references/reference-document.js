@@ -62,11 +62,19 @@ function TextoContextoRiesgo(item) {
 function GenerarDocumentoReferencia(detail, generatedAt) {
   const context = detail.historicalContext;
   const riskContext = Array.isArray(detail.riskContext) ? detail.riskContext : null;
-  const motives = (detail.motives || []).map((motive) => (
-    `<li><strong>${EscaparHtml(motive.label)}</strong>`
-    + (motive.specification ? `: ${EscaparHtml(motive.specification)}` : '')
-    + `</li>`
-  )).join('');
+  const motives = (detail.motives || []).map((motive) => {
+    // CP-03 y CP-04: condiciones específicas; una referencia anterior no las tiene.
+    const conditions = Array.isArray(motive.conditions) && motive.conditions.length > 0
+      ? `<br>Condiciones: ${motive.conditions.map((condition) => (
+        EscaparHtml(condition.label)
+        + (condition.specification ? ` (${EscaparHtml(condition.specification)})` : '')
+      )).join(', ')}`
+      : '';
+    const observation = motive.specification
+      ? (conditions ? `<br>Observaciones: ${EscaparHtml(motive.specification)}` : `: ${EscaparHtml(motive.specification)}`)
+      : '';
+    return `<li><strong>${EscaparHtml(motive.label)}</strong>${conditions}${observation}</li>`;
+  }).join('');
   const status = STATUS_LABEL[detail.status] || detail.status;
   const cuerpo = `
   <h2>Identificación documental</h2>

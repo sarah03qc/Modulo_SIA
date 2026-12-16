@@ -26,6 +26,7 @@ const {
   STATUS_LABEL,
   COMPATIBLE_TEMPLATE_VERSIONS,
   LEGACY_TEMPLATE_VERSION,
+  MOTIVE_CONDITION_GROUPS,
   RISK_CONTEXT_CATEGORIES,
   RISK_CONTEXT_STATUS,
   RISK_CONTEXT_STATUS_LABEL
@@ -165,6 +166,62 @@ function PresentarContextoRiesgo(statuses, motives) {
       description: status === RISK_CONTEXT_STATUS.IDENTIFIED && motive ? motive.specification : null
     };
   });
+}
+
+/**
+ * Condiciones específicas de un motivo para revisión, detalle y documento
+ * (CP-03 y CP-04). Una referencia anterior a la migración 115 no tiene filas:
+ * responde una lista vacía y conserva su especificación textual sin interpretarla.
+ *
+ * @param {object[]} conditions Condiciones normalizadas o filas guardadas.
+ * @returns {Array<{code: string, label: string, specification: string|null}>} Condiciones visibles.
+ */
+function PresentarCondiciones(conditions) {
+  return (conditions || []).map((condition) => ({
+    code: condition.code,
+    label: condition.label,
+    specification: condition.specification || null
+  }));
+}
+
+/**
+ * Agrupa por motivo las condiciones guardadas y les asigna la etiqueta vigente.
+ *
+ * @param {object[]} rows Filas de ref_motivo_condicion con el código del motivo.
+ * @returns {Map<string, object[]>} Condiciones por código de motivo.
+ */
+function CondicionesPorMotivo(rows) {
+  const labels = new Map();
+  for (const group of MOTIVE_CONDITION_GROUPS) {
+    for (const option of group.options) {
+      labels.set(`${group.group}:${option.code}`, option.label);
+    }
+  }
+  const byMotive = new Map();
+  for (const row of rows || []) {
+    const list = byMotive.get(row.motivo_codigo) || [];
+    list.push({
+      code: row.condicion_codigo,
+      label: labels.get(`${row.grupo}:${row.condicion_codigo}`) || row.condicion_codigo,
+      specification: row.especificacion || null
+    });
+    byMotive.set(row.motivo_codigo, list);
+  }
+  return byMotive;
+}
+
+/**
+ * Motivos de la referencia que exigen condiciones y no las traen.
+ * Sirve para advertir en la precarga de plantillas anteriores a la versión 3.
+ *
+ * @param {object[]} motives Motivos precargados.
+ * @returns {string[]} Códigos de motivo pendientes.
+ */
+function MotivosSinCondiciones(motives) {
+  const codes = new Set(MOTIVE_CONDITION_GROUPS.map((group) => group.motiveCode));
+  return (motives || [])
+    .filter((motive) => codes.has(motive.code) && !(Array.isArray(motive.conditions) && motive.conditions.length > 0))
+    .map((motive) => motive.code);
 }
 
 function CrearServicioReferencias(dependencies) {
@@ -389,7 +446,8 @@ function CrearServicioReferencias(dependencies) {
         code: motive.code,
         label: motive.label,
         category: motive.category,
-        specification: motive.specification
+        specification: motive.specification,
+        conditions: PresentarCondiciones(motive.conditions)
       })),
       riskContext: PresentarContextoRiesgo(prepared.riskContext, prepared.motives),
       previousActions: prepared.previousActions,
@@ -452,6 +510,16 @@ function CrearServicioReferencias(dependencies) {
           + 'las tres categorías de factores de riesgo antes de enviar la referencia.'
       }]
       : [];
+    // CP-03 y CP-04: una plantilla anterior conserva la especificación textual,
+    // pero no se traduce a condiciones. La persona funcionaria las selecciona.
+    if (MotivosSinCondiciones(parsed.referral.motives).length > 0) {
+      legacyIssues.push({
+        code: 'MOTIVE_CONDITIONS_PENDING',
+        message: 'Seleccione en el formulario las condiciones específicas de malnutrición '
+          + 'o de necesidades especiales antes de enviar la referencia. La especificación '
+          + 'textual de la plantilla se conserva como observación.'
+      });
+    }
     let validation = null;
     try {
       validation = await ValidarReferencia(acceso, solicitud);
@@ -492,11 +560,25 @@ function CrearServicioReferencias(dependencies) {
   async function ListarCatalogos(acceso) {
     ExigirCapacidad(acceso, CAPABILITY.REFERRAL_CREATE);
     const catalog = await CargarCatalogo();
-    const motives = [...catalog.motives.values()].map((item) => ({
-      ...item,
-      category: CategoriaDeMotivo(item.code),
-      categoryLabel: CATEGORY_LABEL[CategoriaDeMotivo(item.code)]
-    }));
+    const motives = [...catalog.motives.values()].map((item) => {
+      const group = MOTIVE_CONDITION_GROUPS.find((entry) => entry.motiveCode === item.code);
+      return {
+        ...item,
+        category: CategoriaDeMotivo(item.code),
+        categoryLabel: CATEGORY_LABEL[CategoriaDeMotivo(item.code)],
+        conditions: group
+          ? {
+            required: true,
+            label: group.label,
+            options: group.options.map((option) => ({
+              code: option.code,
+              label: option.label,
+              requiresSpecification: Boolean(option.requiresSpecification)
+            }))
+          }
+          : null
+      };
+    });
     const riskItems = motives.filter((item) => item.category === 'FACTORES_RIESGO');
     return {
       attentionRoutes: [...catalog.routes.values()],
@@ -762,14 +844,17 @@ function CrearServicioReferencias(dependencies) {
    * @param {object} header Fila histórica.
    * @param {object[]} motives Motivos guardados.
    * @param {object|null} identidad Lectura institucional actual, si sigue en el ámbito.
+   * @param {object[]} conditionRows Condiciones guardadas (CP-03 y CP-04).
    * @returns {object} Detalle autorizado.
    */
-  function PresentarDetalle(header, motives, identidad) {
+  function PresentarDetalle(header, motives, identidad, conditionRows = []) {
+    const conditions = CondicionesPorMotivo(conditionRows);
     const presentedMotives = motives.map((motive) => ({
       code: motive.codigo,
       label: motive.etiqueta,
       category: CategoriaDeMotivo(motive.codigo),
-      specification: motive.especificacion
+      specification: motive.especificacion,
+      conditions: conditions.get(motive.codigo) || []
     }));
     return {
       referenceId: Number(header.referencia_id),
@@ -833,9 +918,11 @@ function CrearServicioReferencias(dependencies) {
     const scope = await ResolverAmbito(acceso, {});
     let header;
     let motives;
+    let conditionRows;
     try {
       header = await repository.BuscarReferencia(referenceId, scope);
       motives = header ? await repository.ListarMotivos(referenceId, scope) : [];
+      conditionRows = header ? await repository.ListarCondiciones(referenceId, scope) : [];
     } catch (error) {
       RelanzarErrorPersistencia(error);
     }
@@ -843,7 +930,7 @@ function CrearServicioReferencias(dependencies) {
       throw new ErrorNoEncontrado(REFERENCE_NOT_FOUND_MESSAGE);
     }
     const identities = await IdentidadesVigentes(scope, [header]);
-    return PresentarDetalle(header, motives, identities.get(header.per_id_persona) || null);
+    return PresentarDetalle(header, motives, identities.get(header.per_id_persona) || null, conditionRows);
   }
 
   /**

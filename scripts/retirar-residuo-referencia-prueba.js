@@ -278,6 +278,12 @@ BEGIN TRY
         referencia_id = NULL
     WHERE referencia_id IN (SELECT referencia_id FROM #referencia);
 
+    -- CP-03 y CP-04 (migracion 115): las condiciones dependen del motivo.
+    IF OBJECT_ID(N'dbo.ref_motivo_condicion', N'U') IS NOT NULL
+        EXEC (N'DELETE cond FROM dbo.ref_motivo_condicion AS cond
+              INNER JOIN dbo.ref_motivo AS motivo ON motivo.motivo_id = cond.motivo_id
+              WHERE motivo.referencia_id IN (SELECT referencia_id FROM #referencia);');
+
     DELETE FROM dbo.ref_motivo
     WHERE referencia_id IN (SELECT referencia_id FROM #referencia);
 

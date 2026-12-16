@@ -298,6 +298,8 @@ async function LlenarHastaRevision(page, persona, consecutivo) {
   await page.getByLabel('Consecutivo institucional').fill(consecutivo);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('checkbox', { name: 'Condición de malnutrición' }).check();
+  // CP-03: el motivo exige al menos una condición específica.
+  await page.getByRole('checkbox', { name: 'Bajo peso', exact: true }).check();
   // CP-02: las tres categorías de riesgo se documentan sin declarar factores.
   for (const grupo of [
     'Factores de riesgo individuales',
@@ -326,7 +328,7 @@ function Cuerpo(persona, consecutivo, posibleId) {
     attentionRouteCode: 'NO_INMEDIATA',
     originCode: 'VIGILANCIA_TAMIZAJE',
     consecutive: consecutivo,
-    motives: [{ code: 'CONDICION_MALNUTRICION', specification: '' }],
+    motives: [{ code: 'CONDICION_MALNUTRICION', specification: '', conditions: [{ code: 'BAJO_PESO' }] }],
     previousActions: 'Observación sintética en el establecimiento.',
     previousResults: 'El hallazgo sintético se mantiene.',
     complementaryInformation: MARCA,

@@ -28,6 +28,13 @@ FROM dbo.ref_impresion AS impresion
 INNER JOIN @ids AS ids
     ON impresion.referencia_id = ids.referencia_id;
 
+-- CP-03 y CP-04 (migracion 115): las condiciones dependen del motivo.
+IF OBJECT_ID(N'dbo.ref_motivo_condicion', N'U') IS NOT NULL
+    DELETE cond
+    FROM dbo.ref_motivo_condicion AS cond
+    INNER JOIN dbo.ref_motivo AS motivo ON motivo.motivo_id = cond.motivo_id
+    INNER JOIN @ids AS ids ON motivo.referencia_id = ids.referencia_id;
+
 DELETE motivo
 FROM dbo.ref_motivo AS motivo
 INNER JOIN @ids AS ids

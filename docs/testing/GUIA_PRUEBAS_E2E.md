@@ -64,8 +64,11 @@ emitidos solo si la base tiene la migración
 reconstruyen con imágenes.
 
 El envío de referencias nuevas requiere la migración
-`114_referencia_contexto_riesgo`. Los recorridos de referencias documentan
-las tres categorías de riesgo con «Ninguno identificado».
+`114_referencia_contexto_riesgo` y `115_referencia_condiciones_motivo`.
+Los recorridos de referencias documentan las tres categorías de riesgo con
+«Ninguno identificado» y, al marcar «Condición de malnutrición», eligen
+«Bajo peso». TC-REF-011 comprueba además que la condición es obligatoria,
+el conteo «2 seleccionadas» y que plegar la lista conserva la selección.
 
 La sesión productiva de SIDINACC, la detección automática de Posibles
 referencias y la plantilla gráfica oficial siguen en `NEEDS_VALIDATION`.

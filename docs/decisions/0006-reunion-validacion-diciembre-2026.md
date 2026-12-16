@@ -95,5 +95,102 @@ No se trasladó el catálogo del análisis situacional a la referencia, no se
 agregaron factores protectores ni signos de alerta, y no cambiaron sesiones,
 valoración, niveles de riesgo, protección o prioridad, seguimiento, criterios
 de posibles referencias, reportería, asistente de datos, autenticación ni
-roles. Los catálogos de malnutrición y necesidades especiales y el selector
-de disciplinas de las atenciones individuales se tratan en tareas aparte.
+roles. Los catálogos de malnutrición y necesidades especiales se tratan en
+la parte 2 (CP-03 y CP-04). El selector de disciplinas de las atenciones
+individuales se trata en una tarea aparte.
+
+## Parte 2. Condiciones específicas de malnutrición y necesidades especiales
+
+### CP-03. Condiciones de malnutrición
+
+Al marcar el motivo `CONDICION_MALNUTRICION` («Condición de malnutrición»)
+aparece la lista «Condiciones de malnutrición», de selección múltiple.
+Hay que marcar al menos una condición.
+
+| Código | Texto visible |
+| --- | --- |
+| `OBESIDAD` | Obesidad |
+| `SOBREPESO` | Sobrepeso |
+| `DESNUTRICION` | Desnutrición |
+| `DESNUTRICION_SEVERA` | Desnutrición severa |
+| `BAJO_PESO` | Bajo peso |
+| `BAJO_PESO_SEVERO` | Bajo peso severo |
+| `PESO_ALTO` | Peso alto |
+| `BAJA_TALLA` | Baja talla |
+| `BAJA_TALLA_SEVERA` | Baja talla severa |
+
+No se agregaron reglas de exclusión clínica entre condiciones: por ejemplo,
+«Obesidad» y «Baja talla» pueden marcarse juntas. Si CEN-CINAI define
+combinaciones imposibles, se trata aparte (`NEEDS_VALIDATION`).
+
+### CP-04. Necesidades especiales
+
+Al marcar el motivo existente `MALNUTRICION_NECESIDADES_ESPECIALES`
+(«Malnutrición con necesidades especiales») aparece la lista «Necesidades
+especiales», de selección múltiple. Hay que marcar al menos una opción.
+
+| Código | Texto visible | Especificación |
+| --- | --- | --- |
+| `SINDROME_DOWN` | Síndrome de Down | No admite |
+| `ACONDROPLASIA` | Acondroplasia | No admite |
+| `PARALISIS_CEREBRAL_INFANTIL` | Parálisis cerebral infantil | No admite |
+| `OTRA_NECESIDAD_ESPECIAL` | Otro | Obligatoria, hasta 200 caracteres |
+
+### Reglas comunes
+
+- Las listas siguen el patrón de los factores del análisis situacional:
+  bloque plegable con el conteo de seleccionadas («Pendiente»,
+  «1 seleccionada», «N seleccionadas»). Plegar no borra la selección.
+- Desmarcar el motivo descarta sus condiciones. Desmarcar «Otro» descarta
+  su especificación.
+- Se guardan identificadores estables (grupo y código), no texto
+  concatenado. Las etiquetas salen de `MOTIVE_CONDITION_GROUPS`
+  (`apps/api/src/modules/references/reference-constants.js`) y el API las
+  publica en `GET /api/references/catalogs` (`motives[].conditions`).
+- El texto libre del motivo se conserva como «Observaciones complementarias
+  (opcional)».
+- El API rechaza en `POST /validation` y en `POST /`
+  (`NormalizarCondiciones`, `reference-rules.js`): motivo sin condiciones,
+  código fuera del catálogo o de otro grupo, condición repetida, «Otro» sin
+  especificación o con especificación excesiva, especificación en una opción
+  cerrada y condiciones en un motivo que no las admite. Las condiciones viajan
+  dentro de su motivo, así que no pueden enviarse sin él.
+- Aplica igual en Establecimiento, en Oficina Local y desde una posible
+  referencia. La detección de posibles referencias no cambia y no infiere
+  condiciones.
+
+Persistencia: migración `115_referencia_condiciones_motivo`. Crea
+`dbo.ref_motivo_condicion` (una fila por condición, hija de `ref_motivo`),
+con clave única (`motivo_id`, `condicion_codigo`), un CHECK de los pares
+grupo y código, y otro que exige especificación solo para
+`OTRA_NECESIDAD_ESPECIAL`. Permisos en
+`security/100_grant_referencia_condiciones_to_app.sql`. No modifica filas
+existentes ni `SIDINACC_LOCAL`.
+
+Referencias históricas: no tienen filas en la tabla nueva. El detalle
+responde `conditions: []` por motivo y el documento muestra el motivo y su
+especificación como antes.
+
+Borradores: guardan las condiciones dentro del contenido. Un borrador
+anterior se abre sin condiciones y el formulario pide seleccionarlas antes
+de continuar.
+
+Plantilla Excel: versión `SIA-REF-PLANTILLA-3`, con tres columnas nuevas al
+final: `condiciones_malnutricion` y `condiciones_necesidades_especiales`
+(códigos separados por `|`) y `otra_necesidad_especial`. Un archivo
+`SIA-REF-PLANTILLA-1` o `-2` todavía se precarga: el texto libre se conserva
+como observación, la precarga advierte `MOTIVE_CONDITIONS_PENDING` y el envío
+exige seleccionar las condiciones en el formulario. La referencia conserva su
+versión de plantilla.
+
+Detalle y PDF: muestran el motivo, las condiciones, la especificación de
+«Otro» y las observaciones.
+
+### Fuera del alcance de esta parte
+
+No se modificaron otros catálogos de motivos, alergias alimentarias, motivos
+de desarrollo o salud, factores del análisis situacional, sesiones,
+valoración, prioridad, seguimiento, traslados, cálculos nutricionales,
+criterios de posibles referencias, reportería, asistente de datos,
+autenticación, roles ni el selector de disciplinas. No se agregaron
+indicadores ni gráficos de condiciones.

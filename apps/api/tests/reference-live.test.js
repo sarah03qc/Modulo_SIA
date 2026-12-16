@@ -152,7 +152,7 @@ describeLive('referencias contra SQL Server local', () => {
       attentionRouteCode: 'URGENCIA',
       originCode: 'OBSERVACION',
       consecutive: 'DNCC-DRCS-OL101-1100102-REF-890-2026',
-      motives: [{ code: 'CONDICION_MALNUTRICION', specification: 'no debe guardarse' }],
+      motives: [{ code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }], specification: 'no debe guardarse' }],
       previousActions: 'no debe guardarse',
       previousResults: 'no debe guardarse',
       complementaryInformation: 'no debe guardarse',
@@ -188,7 +188,7 @@ describeLive('referencias contra SQL Server local', () => {
       originCode: 'VIGILANCIA_TAMIZAJE',
       consecutive: PROBE_CONSECUTIVE,
       motives: [
-        { code: 'CONDICION_MALNUTRICION', specification: 'especificacion de prueba' },
+        { code: 'CONDICION_MALNUTRICION', conditions: [{ code: 'BAJO_PESO' }], specification: 'especificacion de prueba' },
         { code: 'OTRA_CONDICION_SALUD', specification: 'otra especificacion' }
       ],
       previousActions: 'acciones de prueba',

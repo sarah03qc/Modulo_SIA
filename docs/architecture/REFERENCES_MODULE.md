@@ -25,8 +25,8 @@ Prefijo `/api/references`. La sesión sintética sigue limitada a `development` 
 
 | Método y ruta | Capacidad | Efecto |
 | --- | --- | --- |
-| `GET /catalogs` | `referral.create` | Vías, orígenes, motivos vigentes y `riskContext` (opciones y ejemplos de CP-01) |
-| `GET /template` | `referral.import` | Descarga `SIA-REF-PLANTILLA-2` |
+| `GET /catalogs` | `referral.create` | Vías, orígenes, motivos vigentes con `conditions` (CP-03 y CP-04) y `riskContext` (opciones y ejemplos de CP-01) |
+| `GET /template` | `referral.import` | Descarga `SIA-REF-PLANTILLA-3` |
 | `POST /template` | `referral.import` | Precarga. No envía ni reserva consecutivo |
 | `POST /validation` | `referral.create` | Revisión. No escribe la referencia |
 | `POST /` | `referral.create` | Envío transaccional |
@@ -74,6 +74,20 @@ El estado se guarda en `ref_contexto` (`riesgo_individual`,
 la revisión y el documento devuelven `riskContext` como lista de tres
 categorías, o `null` para una referencia anterior a la regla.
 
+## Condiciones de malnutrición y necesidades especiales (CP-03 y CP-04)
+
+Registro: `docs/decisions/0006-reunion-validacion-diciembre-2026.md`, parte 2.
+
+Los motivos `CONDICION_MALNUTRICION` y `MALNUTRICION_NECESIDADES_ESPECIALES`
+llevan `conditions`, una lista de `{ code, specification }` dentro del motivo.
+Al menos una es obligatoria. Los códigos y etiquetas están en
+`MOTIVE_CONDITION_GROUPS`; solo `OTRA_NECESIDAD_ESPECIAL` admite y exige
+`specification` (hasta 200 caracteres). Los demás motivos no admiten
+`conditions`. `specification` del motivo queda como observación opcional.
+Se guardan en `ref_motivo_condicion` (migración 115). El detalle, la revisión
+y el documento devuelven `conditions` por motivo, con `group`, `code`,
+`label` y `specification`; una referencia anterior devuelve `[]`.
+
 ## Contexto histórico
 
 `ref_contexto` guarda encargado, relación, contacto, dirección, servicios, nombres territoriales, edad y fecha de nacimiento disponibles al enviar. Esos valores se leen en el detalle y en el documento.
@@ -84,7 +98,7 @@ La edad usa la fecha de la referencia. La zona horaria institucional sigue `NEED
 
 ## Plantilla
 
-Versión técnica `SIA-REF-PLANTILLA-2`. Hoja `Referencia`, una fila de datos, encabezados fijos. Agrega a la versión 1 las columnas `contexto_riesgo_individual`, `contexto_riesgo_hogar_familiar` y `contexto_riesgo_comunitario`. Un archivo de la versión 1 se sigue leyendo: el contexto de riesgo queda pendiente y se completa en el formulario antes del envío; no se inventa. `exceljs` 4.4.0 lee y escribe el libro. Se rechaza un paquete con macros, enlaces externos, fórmulas o texto enriquecido. El archivo máximo es 1 MB.
+Versión técnica `SIA-REF-PLANTILLA-3`. Hoja `Referencia`, una fila de datos, encabezados fijos. La versión 2 agregó a la versión 1 las columnas `contexto_riesgo_individual`, `contexto_riesgo_hogar_familiar` y `contexto_riesgo_comunitario`. La versión 3 agrega `condiciones_malnutricion` y `condiciones_necesidades_especiales` (códigos separados por `|`) y `otra_necesidad_especial`. Un archivo de la versión 1 o 2 se sigue leyendo: el contexto de riesgo (versión 1) y las condiciones quedan pendientes y se completan en el formulario antes del envío; no se inventan. El texto libre del motivo se conserva como observación. `exceljs` 4.4.0 lee y escribe el libro. Se rechaza un paquete con macros, enlaces externos, fórmulas o texto enriquecido. El archivo máximo es 1 MB.
 
 La precarga devuelve el mismo cuerpo que el envío manual, sin responsable. Confirmar llama a `submitReferral`. HU-014 sigue en propuesta de diseño validada: este libro no es el formulario gráfico definitivo.
 
@@ -104,7 +118,7 @@ HTML autónomo, sin logotipo ni encabezado oficial. HU-017 sigue con diseño doc
 
 ## Permisos SQL
 
-Script `database/sia-cencinai/security/020_grant_reference_writes_to_app.sql`, aplicado en el ambiente local a `sia_cencinai_app`. No es migración. No concede `db_datawriter` ni membresía en `rol_aplicacion`. El detalle está en `SOFTWARE_ARCHITECTURE.md`.
+Script `database/sia-cencinai/security/020_grant_reference_writes_to_app.sql`, aplicado en el ambiente local a `sia_cencinai_app`. `security/100_grant_referencia_condiciones_to_app.sql` concede `SELECT` e `INSERT` sobre `ref_motivo_condicion`. No es migración. No concede `db_datawriter` ni membresía en `rol_aplicacion`. El detalle está en `SOFTWARE_ARCHITECTURE.md`.
 
 La sonda de la API sigue en `readOnly: true` porque evalúa el `INSERT` de base, no el de estas tablas.
 

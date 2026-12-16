@@ -31,3 +31,7 @@ TestResults/
 .DS_Store
 Thumbs.db
 services/agente-sql-cencinai/runtime.*
+
+# Informe final de práctica: copia local, no se versiona
+Claude outputs/SIA-CENCINAI - Informe final de practica profesional.docx
+Claude outputs/SIA-CENCINAI - Informe final de practica profesional (original).docx

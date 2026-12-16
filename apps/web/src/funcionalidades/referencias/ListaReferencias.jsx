@@ -6,6 +6,7 @@
  * Modificación: 2026-11-19. El inicio puede abrir la bandeja en un estado.
  * Modificación: 2026-12-03. El corte inicial respeta el indicador de origen.
  * Modificación: 2026-12-16. Detalle del contexto de riesgo documentado (CP-02).
+ * Modificación: 2026-12-16. Condiciones específicas de malnutrición y necesidades especiales (CP-03 y CP-04).
  * HU-015, HU-016, HU-017 y HU-018.
  */
 import { useEffect, useState } from 'react';
@@ -261,6 +262,13 @@ export default function ListaReferencias({
                   {motivos.map((motivo) => (
                     <li key={motivo.code}>
                       {motivo.label}
+                      {Array.isArray(motivo.conditions) && motivo.conditions.length > 0
+                        ? `: ${motivo.conditions.map((condicion) => (
+                          condicion.specification
+                            ? `${condicion.label} (${condicion.specification})`
+                            : condicion.label
+                        )).join(', ')}`
+                        : ''}
                       {motivo.specification ? ` — ${motivo.specification}` : ''}
                     </li>
                   ))}

@@ -354,10 +354,30 @@ INSERT INTO dbo.ref_motivo (
   motivo_catalogo,
   especificacion
 )
+OUTPUT inserted.motivo_id
 VALUES (
   @referenceId,
   @itemId,
   N'MOTIVO_REFERENCIA',
+  @specification
+);
+`;
+
+/*
+ * Condiciones específicas de un motivo (CP-03 y CP-04, migración 115).
+ * Un código por fila: se cuentan referencias por condición sin leer texto libre.
+ */
+const INSERT_CONDITION_SQL = `
+INSERT INTO dbo.ref_motivo_condicion (
+  motivo_id,
+  grupo,
+  condicion_codigo,
+  especificacion
+)
+VALUES (
+  @motiveId,
+  @group,
+  @conditionCode,
   @specification
 );
 `;
@@ -629,6 +649,37 @@ ORDER BY item.orden, motive.motivo_id
     },
 
     /**
+     * Lee las condiciones específicas de los motivos (CP-03 y CP-04).
+     * Una referencia anterior a la migración 115 no tiene filas.
+     *
+     * @param {number} referenceId Identificador técnico.
+     * @param {object} scope Ámbito autorizado. Se repite para no leer condiciones ajenas.
+     * @returns {Promise<object[]>} Código del motivo, grupo, condición y especificación.
+     */
+    async ListarCondiciones(referenceId, scope) {
+      const parameters = { referenceId: TiparParametro(sql.BigInt, referenceId) };
+      const clauses = ['ref.referencia_id = @referenceId'];
+      AgregarAmbito(scope, parameters, clauses);
+      return LeerFilas(`
+SELECT
+  item.codigo AS motivo_codigo,
+  cond.grupo,
+  cond.condicion_codigo,
+  cond.especificacion
+FROM dbo.ref_motivo_condicion AS cond
+INNER JOIN dbo.ref_motivo AS motive
+  ON motive.motivo_id = cond.motivo_id
+INNER JOIN dbo.cat_item AS item
+  ON item.cat_item_id = motive.cat_item_id
+ AND item.codigo_catalogo = motive.motivo_catalogo
+INNER JOIN dbo.ref_referencia AS ref
+  ON ref.referencia_id = motive.referencia_id
+WHERE ${clauses.join('\n  AND ')}
+ORDER BY motive.motivo_id, cond.motivo_condicion_id
+`, parameters);
+    },
+
+    /**
      * Inserta referencia, contexto, motivos y auditoría, y borra solo el borrador
      * del autor para la persona referida. Un identificador de otro borrador del
      * mismo autor no se elimina y aborta el envío. Una falla revierte todo.
@@ -679,11 +730,22 @@ ORDER BY item.orden, motive.motivo_id
             riskCommunity: TiparParametro(sql.NVarChar(30), ContextoRiesgo(record, 'COMUNITARIO'))
           });
           for (const motive of record.motives) {
-            await transaction.query(INSERT_MOTIVE_SQL, {
+            const insertedMotive = await transaction.query(INSERT_MOTIVE_SQL, {
               referenceId: TiparParametro(sql.BigInt, referenceId),
               itemId: TiparParametro(sql.BigInt, motive.itemId),
               specification: TiparParametro(sql.NVarChar(1000), motive.specification)
             });
+            const motiveId = insertedMotive && insertedMotive[0]
+              ? Number(insertedMotive[0].motivo_id)
+              : null;
+            for (const condition of motive.conditions || []) {
+              await transaction.query(INSERT_CONDITION_SQL, {
+                motiveId: TiparParametro(sql.BigInt, motiveId),
+                group: TiparParametro(sql.NVarChar(30), condition.group),
+                conditionCode: TiparParametro(sql.NVarChar(40), condition.code),
+                specification: TiparParametro(sql.NVarChar(200), condition.specification)
+              });
+            }
           }
           await transaction.query(DELETE_DRAFT_SQL, {
             responsible: TiparParametro(sql.NVarChar(128), record.responsible),

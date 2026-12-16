@@ -9,14 +9,25 @@
  * HU-017 permanece con diseño documental pendiente.
  */
 
-const TEMPLATE_VERSION = 'SIA-REF-PLANTILLA-2';
+const TEMPLATE_VERSION = 'SIA-REF-PLANTILLA-3';
 /**
- * Versión anterior de la plantilla. No trae el contexto de riesgo (CP-02).
+ * Versión 2: trae el contexto de riesgo (CP-02), pero no las condiciones
+ * específicas de malnutrición ni de necesidades especiales (CP-03 y CP-04).
+ * Se precarga; si incluye esos motivos, la persona funcionaria selecciona
+ * las condiciones en el formulario antes del envío. El sistema no las infiere.
+ */
+const PREVIOUS_TEMPLATE_VERSION = 'SIA-REF-PLANTILLA-2';
+/**
+ * Versión 1. No trae el contexto de riesgo (CP-02) ni las condiciones.
  * Se admite para precarga y envío solo si la persona funcionaria documenta
- * las tres categorías en el formulario. El sistema no completa esas respuestas.
+ * en el formulario lo que falta. El sistema no completa esas respuestas.
  */
 const LEGACY_TEMPLATE_VERSION = 'SIA-REF-PLANTILLA-1';
-const COMPATIBLE_TEMPLATE_VERSIONS = Object.freeze([TEMPLATE_VERSION, LEGACY_TEMPLATE_VERSION]);
+const COMPATIBLE_TEMPLATE_VERSIONS = Object.freeze([
+  TEMPLATE_VERSION,
+  PREVIOUS_TEMPLATE_VERSION,
+  LEGACY_TEMPLATE_VERSION
+]);
 const MAX_TEMPLATE_BYTES = 1024 * 1024;
 const MAX_MOTIVES = 20;
 const MAX_SPECIFICATION_LENGTH = 1000;
@@ -166,6 +177,47 @@ const RISK_CONTEXT_CATEGORIES = Object.freeze([
   })
 ]);
 
+/**
+ * Condiciones específicas de dos motivos de Crecimiento (CP-03 y CP-04).
+ * Catálogos confirmados por Alina Gamboa en la reunión de validación de
+ * diciembre de 2026. Son un nivel de detalle del motivo, no motivos nuevos:
+ * el motivo conserva su código, su ítem de catálogo y su especificación
+ * opcional. Los códigos se guardan en dbo.ref_motivo_condicion (migración 115)
+ * y el CHECK de esa tabla repite esta lista; cambiarla exige una migración.
+ * No hay reglas de exclusión clínica entre condiciones.
+ */
+const MAX_CONDITION_SPECIFICATION_LENGTH = 200;
+
+const MOTIVE_CONDITION_GROUPS = Object.freeze([
+  Object.freeze({
+    group: 'MALNUTRICION',
+    motiveCode: 'CONDICION_MALNUTRICION',
+    label: 'Condiciones de malnutrición',
+    options: Object.freeze([
+      Object.freeze({ code: 'OBESIDAD', label: 'Obesidad' }),
+      Object.freeze({ code: 'SOBREPESO', label: 'Sobrepeso' }),
+      Object.freeze({ code: 'DESNUTRICION', label: 'Desnutrición' }),
+      Object.freeze({ code: 'DESNUTRICION_SEVERA', label: 'Desnutrición severa' }),
+      Object.freeze({ code: 'BAJO_PESO', label: 'Bajo peso' }),
+      Object.freeze({ code: 'BAJO_PESO_SEVERO', label: 'Bajo peso severo' }),
+      Object.freeze({ code: 'PESO_ALTO', label: 'Peso alto' }),
+      Object.freeze({ code: 'BAJA_TALLA', label: 'Baja talla' }),
+      Object.freeze({ code: 'BAJA_TALLA_SEVERA', label: 'Baja talla severa' })
+    ])
+  }),
+  Object.freeze({
+    group: 'NECESIDAD_ESPECIAL',
+    motiveCode: 'MALNUTRICION_NECESIDADES_ESPECIALES',
+    label: 'Necesidades especiales',
+    options: Object.freeze([
+      Object.freeze({ code: 'SINDROME_DOWN', label: 'Síndrome de Down' }),
+      Object.freeze({ code: 'ACONDROPLASIA', label: 'Acondroplasia' }),
+      Object.freeze({ code: 'PARALISIS_CEREBRAL_INFANTIL', label: 'Parálisis cerebral infantil' }),
+      Object.freeze({ code: 'OTRA_NECESIDAD_ESPECIAL', label: 'Otro', requiresSpecification: true })
+    ])
+  })
+]);
+
 const TEMPLATE_HEADERS = Object.freeze([
   'version_plantilla',
   'identificacion_persona',
@@ -180,8 +232,14 @@ const TEMPLATE_HEADERS = Object.freeze([
   'informacion_complementaria',
   'contexto_riesgo_individual',
   'contexto_riesgo_hogar_familiar',
-  'contexto_riesgo_comunitario'
+  'contexto_riesgo_comunitario',
+  'condiciones_malnutricion',
+  'condiciones_necesidades_especiales',
+  'otra_necesidad_especial'
 ]);
+
+/** Encabezados de SIA-REF-PLANTILLA-2, sin condiciones específicas. */
+const PREVIOUS_TEMPLATE_HEADERS = Object.freeze(TEMPLATE_HEADERS.slice(0, 14));
 
 /** Encabezados de SIA-REF-PLANTILLA-1, sin contexto de riesgo. */
 const LEGACY_TEMPLATE_HEADERS = Object.freeze(TEMPLATE_HEADERS.slice(0, 11));
@@ -190,6 +248,7 @@ const TEMPLATE_SHEET = 'Referencia';
 
 module.exports = {
   TEMPLATE_VERSION,
+  PREVIOUS_TEMPLATE_VERSION,
   LEGACY_TEMPLATE_VERSION,
   COMPATIBLE_TEMPLATE_VERSIONS,
   MAX_TEMPLATE_BYTES,
@@ -215,7 +274,10 @@ module.exports = {
   RISK_CONTEXT_STATUS,
   RISK_CONTEXT_STATUS_LABEL,
   RISK_CONTEXT_CATEGORIES,
+  MAX_CONDITION_SPECIFICATION_LENGTH,
+  MOTIVE_CONDITION_GROUPS,
   TEMPLATE_HEADERS,
+  PREVIOUS_TEMPLATE_HEADERS,
   LEGACY_TEMPLATE_HEADERS,
   TEMPLATE_SHEET
 };

@@ -234,6 +234,8 @@ async function EnviarReferencia(page, persona, consecutivo) {
   await page.getByLabel('Consecutivo institucional').fill(consecutivo);
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('checkbox', { name: 'Condición de malnutrición' }).check();
+  // CP-03: el motivo exige al menos una condición específica.
+  await page.getByRole('checkbox', { name: 'Bajo peso', exact: true }).check();
   // CP-02: las tres categorías de riesgo se documentan sin declarar factores.
   for (const grupo of [
     'Factores de riesgo individuales',

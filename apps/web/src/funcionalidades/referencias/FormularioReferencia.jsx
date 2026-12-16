@@ -5,6 +5,8 @@
  * Modificación: 2026-11-17. Etapas, grupos de motivo y nombres de campo.
  * Modificación: 2026-11-19. La confirmación de envío no deja el formulario activo.
  * Modificación: 2026-12-16. CP-01 ayuda contextual y CP-02 contexto de riesgo obligatorio.
+ * Modificación: 2026-12-16. CP-03 y CP-04 condiciones específicas de malnutrición y
+ *   necesidades especiales, con selección múltiple obligatoria.
  * HU-013 y HU-014. El envío exige revisión explícita. El consecutivo no se genera.
  */
 import { useEffect, useState } from 'react';
@@ -101,6 +103,47 @@ function MensajesRiesgo(omisiones) {
   return mensajes;
 }
 
+/**
+ * Motivos seleccionados que admiten condiciones específicas (CP-03 y CP-04)
+ * y todavía no cumplen la regla: al menos una condición y «Otro» especificado.
+ * Repite en la interfaz la validación del API.
+ */
+function OmisionesCondiciones(catalogos, formulario) {
+  const pendientes = [];
+  for (const elegido of formulario.motives) {
+    const motivo = (catalogos?.motives || []).find((item) => item.code === elegido.code);
+    if (!motivo || !motivo.conditions) {
+      continue;
+    }
+    const condiciones = elegido.conditions || [];
+    const sinEspecificar = condiciones.filter((condicion) => {
+      const opcion = motivo.conditions.options.find((item) => item.code === condicion.code);
+      return opcion && opcion.requiresSpecification && !String(condicion.specification || '').trim();
+    });
+    if (condiciones.length === 0) {
+      pendientes.push({ motivo, mensaje: `Seleccione al menos una condición específica de «${motivo.label}».` });
+    } else if (sinEspecificar.length > 0) {
+      pendientes.push({ motivo, mensaje: `Especifique la condición «Otro» de «${motivo.label}».` });
+    }
+  }
+  return pendientes;
+}
+
+function ResumenCondiciones(cantidad) {
+  if (cantidad === 0) {
+    return 'Pendiente';
+  }
+  return cantidad === 1 ? '1 seleccionada' : `${cantidad} seleccionadas`;
+}
+
+function TextoCondiciones(motivoCatalogo, condiciones) {
+  return (condiciones || []).map((condicion) => {
+    const opcion = motivoCatalogo?.conditions?.options.find((item) => item.code === condicion.code);
+    const etiqueta = opcion ? opcion.label : condicion.code;
+    return condicion.specification ? `${etiqueta} (${condicion.specification})` : etiqueta;
+  }).join(', ');
+}
+
 function MotivosDe(catalogos, codigo) {
   return (catalogos.motives || [])
     .filter((motivo) => motivo.category === codigo)
@@ -131,6 +174,7 @@ export default function FormularioReferencia({
   const [origenCaptura, establecerOrigenCaptura] = useState('MANUAL');
   const [versionPlantilla, establecerVersionPlantilla] = useState(null);
   const [intentoMotivo, establecerIntentoMotivo] = useState(false);
+  const [condicionesCerradas, establecerCondicionesCerradas] = useState([]);
 
   useEffect(() => {
     let vigente = true;
@@ -169,14 +213,66 @@ export default function FormularioReferencia({
     LimpiarRevision(() => {
       establecerFormulario((actual) => {
         const existe = actual.motives.some((motivo) => motivo.code === codigo);
+        const catalogo = (catalogos?.motives || []).find((item) => item.code === codigo);
+        const nuevo = catalogo && catalogo.conditions
+          ? { code: codigo, specification: '', conditions: [] }
+          : { code: codigo, specification: '' };
         return {
           ...actual,
+          // Al quitar el motivo, sus condiciones y especificaciones salen con él.
           motives: existe
             ? actual.motives.filter((motivo) => motivo.code !== codigo)
-            : [...actual.motives, { code: codigo, specification: '' }]
+            : [...actual.motives, nuevo]
         };
       });
     });
+    establecerCondicionesCerradas((actual) => actual.filter((item) => item !== codigo));
+  }
+
+  function AlternarCondicion(codigoMotivo, codigoCondicion) {
+    LimpiarRevision(() => {
+      establecerFormulario((actual) => ({
+        ...actual,
+        motives: actual.motives.map((motivo) => {
+          if (motivo.code !== codigoMotivo) {
+            return motivo;
+          }
+          const condiciones = motivo.conditions || [];
+          const existe = condiciones.some((item) => item.code === codigoCondicion);
+          return {
+            ...motivo,
+            // Al desmarcar «Otro», su especificación se descarta.
+            conditions: existe
+              ? condiciones.filter((item) => item.code !== codigoCondicion)
+              : [...condiciones, { code: codigoCondicion }]
+          };
+        })
+      }));
+    });
+  }
+
+  function EspecificarCondicion(codigoMotivo, codigoCondicion, texto) {
+    LimpiarRevision(() => {
+      establecerFormulario((actual) => ({
+        ...actual,
+        motives: actual.motives.map((motivo) => (
+          motivo.code !== codigoMotivo
+            ? motivo
+            : {
+              ...motivo,
+              conditions: (motivo.conditions || []).map((item) => (
+                item.code === codigoCondicion ? { ...item, specification: texto } : item
+              ))
+            }
+        ))
+      }));
+    });
+  }
+
+  function AlternarListaCondiciones(codigo, abierta) {
+    establecerCondicionesCerradas((actual) => (
+      abierta ? actual.filter((item) => item !== codigo) : [...new Set([...actual, codigo])]
+    ));
   }
 
   function Especificar(codigo, texto) {
@@ -252,6 +348,7 @@ export default function FormularioReferencia({
       if (formulario.motives.length === 0) {
         mensajes.push('Seleccione al menos un motivo del catálogo vigente.');
       }
+      mensajes.push(...OmisionesCondiciones(catalogos, formulario).map((item) => item.mensaje));
       mensajes.push(...MensajesRiesgo(OmisionesRiesgo(catalogos, formulario)));
       return mensajes.join(' ');
     }
@@ -264,6 +361,9 @@ export default function FormularioReferencia({
       establecerError(aviso);
       if (paso === 1) {
         establecerIntentoMotivo(true);
+        // Una lista con omisiones se vuelve a desplegar para corregirla.
+        const pendientes = OmisionesCondiciones(catalogos, formulario).map((item) => item.motivo.code);
+        establecerCondicionesCerradas((actual) => actual.filter((item) => !pendientes.includes(item)));
       }
       return;
     }
@@ -478,6 +578,74 @@ export default function FormularioReferencia({
     );
   }
 
+  /**
+   * Lista desplegable de condiciones específicas de un motivo (CP-03 y CP-04).
+   * Sigue el patrón de las categorías del análisis situacional: un resumen con
+   * la cantidad seleccionada y el detalle contraíble sin perder lo marcado.
+   */
+  function RenderizarCondiciones(motivo, elegido) {
+    const condiciones = elegido.conditions || [];
+    const omision = intentoMotivo
+      ? OmisionesCondiciones(catalogos, { motives: [elegido] })[0]
+      : null;
+    const abierta = !condicionesCerradas.includes(motivo.code);
+    const grupo = `condiciones-${motivo.code}`;
+    return (
+      <details
+        className={`categoria condiciones-motivo${omision ? ' categoria-riesgo-pendiente' : ''}`}
+        open={abierta}
+        onToggle={(evento) => {
+          if (evento.currentTarget.open !== abierta) {
+            AlternarListaCondiciones(motivo.code, evento.currentTarget.open);
+          }
+        }}
+      >
+        <summary>
+          {motivo.conditions.label}
+          <span className="resumen-categoria">{ResumenCondiciones(condiciones.length)}</span>
+        </summary>
+        <fieldset
+          className="categoria-cuerpo"
+          aria-describedby={omision ? `${grupo}-mensaje` : undefined}
+          aria-invalid={omision ? 'true' : undefined}
+        >
+          <legend className="solo-lectores">
+            {motivo.conditions.label}. Seleccione una o varias.
+          </legend>
+          {motivo.conditions.options.map((opcion) => {
+            const seleccionada = condiciones.find((item) => item.code === opcion.code);
+            const idEspecificacion = `${grupo}-${opcion.code}-especificacion`;
+            return (
+              <div key={opcion.code}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(seleccionada)}
+                    onChange={() => AlternarCondicion(motivo.code, opcion.code)}
+                  />
+                  {opcion.label}
+                </label>
+                {seleccionada && opcion.requiresSpecification ? (
+                  <Campo id={idEspecificacion} etiqueta={`Especifique «${opcion.label}»`}>
+                    <input
+                      id={idEspecificacion}
+                      required
+                      maxLength={200}
+                      aria-invalid={omision && !String(seleccionada.specification || '').trim() ? 'true' : undefined}
+                      value={seleccionada.specification || ''}
+                      onChange={(evento) => EspecificarCondicion(motivo.code, opcion.code, evento.target.value)}
+                    />
+                  </Campo>
+                ) : null}
+              </div>
+            );
+          })}
+          {omision ? <p id={`${grupo}-mensaje`} className="mensaje-campo">{omision.mensaje}</p> : null}
+        </fieldset>
+      </details>
+    );
+  }
+
   if (!catalogos && !error) {
     return <Cargando texto="Cargando el formulario." />;
   }
@@ -675,11 +843,19 @@ export default function FormularioReferencia({
                             />
                             {motivo.label}
                           </label>
+                          {elegido && motivo.conditions
+                            ? RenderizarCondiciones(motivo, elegido)
+                            : null}
                           {elegido ? (
-                            <Campo id={`detalle-${motivo.code}`} etiqueta="Detalle del factor (opcional)">
+                            <Campo
+                              id={`detalle-${motivo.code}`}
+                              etiqueta={motivo.conditions
+                                ? 'Observaciones complementarias (opcional)'
+                                : 'Detalle del factor (opcional)'}
+                            >
                               <input
                                 id={`detalle-${motivo.code}`}
-                                value={elegido.specification}
+                                value={elegido.specification || ''}
                                 onChange={(evento) => Especificar(motivo.code, evento.target.value)}
                               />
                             </Campo>
@@ -818,6 +994,9 @@ export default function FormularioReferencia({
                       return (
                         <li key={motivo.code}>
                           {catalogo ? catalogo.label : motivo.code}
+                          {motivo.conditions && motivo.conditions.length > 0
+                            ? `: ${TextoCondiciones(catalogo, motivo.conditions)}`
+                            : ''}
                           {motivo.specification ? ` — ${motivo.specification}` : ''}
                         </li>
                       );

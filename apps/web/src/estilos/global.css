@@ -728,6 +728,36 @@ td button {
   gap: 0.65rem;
 }
 
+/* CP-03 y CP-04: condiciones específicas dentro del motivo seleccionado. */
+.opciones-motivo .condiciones-motivo {
+  margin: 0.5rem 0 0.25rem 1.7rem;
+}
+
+.condiciones-motivo summary {
+  padding: 0.55rem 0.85rem;
+  font-weight: 600;
+}
+
+.condiciones-motivo .categoria-cuerpo {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0 0.85rem 0.75rem;
+  border: 0;
+}
+
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* CP-02: contexto de riesgo obligatorio en la referencia. */
 .grupo-riesgo > .ayuda {
   margin-top: 0;
