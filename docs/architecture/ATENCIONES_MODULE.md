@@ -59,6 +59,18 @@ La respuesta `201` incluye `atencionId` y `disciplinas` como lista de `{ itemId,
 
 `GET /api/proceso/casos/:casoId` devuelve cada atención individual con `disciplinas` (`itemId`, `codigo`, `etiqueta`), en el orden del catálogo. La línea de tiempo tiene un evento por atención. El PDF del expediente (`GET /api/ciclo/casos/:casoId/exportacion`) agrega «Disciplinas: A, B.» a cada atención.
 
+### Detalle desde el historial del expediente (2026-12-18)
+
+En la pestaña **Historial** del expediente, los eventos de atención individual, atención grupal y actividad programada muestran «Ver detalle» y abren un modal de solo lectura sobre el expediente, sin cambiar de pantalla. Los demás eventos (estado, valoración, plan, coordinación, reporte, cierre) no cambian. Funciona igual en casos activos y cerrados.
+
+- **API.** No hay ruta ni tabla nuevas: el mismo `GET /api/proceso/casos/:casoId`, con su ámbito territorial y su auditoría `CONSULTA_EXPEDIENTE`, entrega ahora más campos ya almacenados. Cada evento consultable de `lineaTiempo` lleva `referenciaId` (atención individual, atención grupal o actividad).
+  - Atención individual: `estrategia`, `estrategiaOtra` y `digitador`, además de `disciplinas`.
+  - Participación grupal: `tipo`, `lugar`, `acciones`, `recomendaciones`, `digitador`, `fechaRegistro`, `disciplinas` y `profesionales`. Solo la fila de la persona del caso: nunca se leen los demás participantes.
+  - Actividad programada: `tipo`, `fechaPrevista`, `motivo`, `observaciones`, `creadaEn` y `cambios` (historial de `prog_cambio`, incluidas las reprogramaciones). No se leen las demás personas de la actividad.
+  - Una lectura complementaria sin permiso de la cuenta técnica devuelve `null` («no disponible»), distinto de `[]` («sin registros»).
+- **Interfaz.** `apps/web/src/funcionalidades/casos/DetalleRegistroExpediente.jsx` y `detalle-registro.css`. Secciones por tipo de registro; solo se muestran los campos que ese tipo tiene. Las disciplinas se muestran como etiquetas (CP-05). Encabezado y pie fijos; solo el cuerpo se desplaza y el texto extenso se ajusta sin desplazamiento horizontal. Se cierra con «×», «Cerrar», Escape o fuera del cuadro; el foco queda dentro del modal y vuelve al evento al cerrar.
+- **Perfiles.** Lo ven los perfiles que ya abren el expediente (Oficina Local, Región y Nacional, decisión 0005). Establecimiento sigue sin expediente.
+
 ## Persistencia
 
 `ate_individual` guarda la atención; `ate_individual_disciplina` (migración 116) guarda una fila por disciplina. La atención grupal usa `ate_grupal_disciplina` con el mismo patrón. El detalle está en `docs/architecture/database-design/current/DATABASE_DESIGN_SELECTED.md`, sección 10.
@@ -76,3 +88,5 @@ Una atención con varias disciplinas es una atención, una persona y un caso ate
 - API: `apps/api/tests/atenciones-disciplinas.test.js`, `atenciones-servicio.test.js`, `reporteria-corte.test.js`.
 - Web: `apps/web/tests/atenciones-disciplinas.test.jsx`.
 - E2E: `apps/web/tests/e2e/expediente-critico.spec.js` registra una atención con Nutrición y Psicología y la contrasta en SQL.
+- Detalle desde el historial: `apps/api/tests/expediente-detalle-registros.test.js` (lecturas complementarias, `null` sin permiso, sin otros participantes), `apps/api/tests/consulta-superior.test.js` (`referenciaId` en la línea de tiempo) y `apps/web/tests/expediente-detalle-registro.test.jsx` (apertura, tres disciplinas, confidencialidad grupal, reprogramación, Escape y foco).
+- Validación en navegador, 2026-12-18: casos 89 (activo) y 30164 (cerrado), los tres tipos de registro. La atención con dos disciplinas fue la 60175, sintética, registrada con el formulario y retirada después (`.local/validacion-detalle-expediente/`).

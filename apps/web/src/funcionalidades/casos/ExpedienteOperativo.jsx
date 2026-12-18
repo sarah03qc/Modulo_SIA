@@ -4,13 +4,18 @@
  * Modificación: 2026-11-27. El expediente se descarga con Exportar expediente.
  * Modificación: 2026-12-03. La sección se llama Coordinaciones interinstitucionales.
  * Modificación: 2026-12-18. CP-05: cada atención individual muestra sus disciplinas.
+ * Modificación: 2026-12-18. El historial abre el detalle de atenciones y actividades.
  * HU-025, HU-027, HU-028, HU-030 y HU-031.
  * Organiza el expediente que ya devuelve el detalle. No inventa actuaciones.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Aviso, Campo, ClasePrioridad, Vacio } from '../../componentes/interfaz';
 import { DescargarArchivo } from '../../servicios/cliente-api';
 import CicloCaso from './CicloCaso';
+import DetalleRegistroExpediente, {
+  BuscarRegistro,
+  TIPOS_CONSULTABLES
+} from './DetalleRegistroExpediente';
 
 const SECCIONES = [
   ['resumen', 'Resumen'],
@@ -74,6 +79,7 @@ export default function ExpedienteOperativo({
   const [mensajeDocumento, establecerMensajeDocumento] = useState('');
   const [cargandoDocumento, establecerCargandoDocumento] = useState(false);
   const [pendiente, establecerPendiente] = useState('');
+  const [consultado, establecerConsultado] = useState(null);
   const titulo = useRef(null);
   const avisoSalida = useRef(null);
   const ingreso = detalle.contextoIngreso || {};
@@ -81,6 +87,7 @@ export default function ExpedienteOperativo({
   useEffect(() => {
     establecerSeccion('resumen');
     establecerPendiente('');
+    establecerConsultado(null);
     if (titulo.current) {
       titulo.current.focus();
     }
@@ -91,6 +98,8 @@ export default function ExpedienteOperativo({
       avisoSalida.current.focus();
     }
   }, [pendiente]);
+
+  const CerrarConsulta = useCallback(() => establecerConsultado(null), []);
 
   function IrASeccion(id) {
     if (id === seccion) {
@@ -528,12 +537,29 @@ export default function ExpedienteOperativo({
           <>
             {detalle.lineaTiempo && detalle.lineaTiempo.length > 0 ? (
               <ol className="linea-tiempo">
-                {detalle.lineaTiempo.map((evento) => (
-                  <li key={evento.clave}>
-                    {evento.fecha} — {evento.texto}
-                    {evento.responsable ? ` — ${evento.responsable}` : ''}
-                  </li>
-                ))}
+                {detalle.lineaTiempo.map((evento) => {
+                  const texto = `${evento.fecha} — ${evento.texto}${
+                    evento.responsable ? ` — ${evento.responsable}` : ''}`;
+                  const registro = TIPOS_CONSULTABLES[evento.tipo]
+                    ? BuscarRegistro(detalle, evento)
+                    : null;
+                  return (
+                    <li key={evento.clave}>
+                      {registro ? (
+                        <button
+                          type="button"
+                          className="linea-tiempo-consultable"
+                          aria-haspopup="dialog"
+                          aria-label={`${texto}. Ver detalle de ${TIPOS_CONSULTABLES[evento.tipo].toLowerCase()}`}
+                          onClick={() => establecerConsultado({ tipo: evento.tipo, registro })}
+                        >
+                          <span>{texto}</span>
+                          <span className="linea-tiempo-ver" aria-hidden="true">Ver detalle</span>
+                        </button>
+                      ) : texto}
+                    </li>
+                  );
+                })}
               </ol>
             ) : <Vacio texto="Todavía no hay eventos registrados." />}
             {detalle.historial && detalle.historial.length > 0 ? (
@@ -561,6 +587,13 @@ export default function ExpedienteOperativo({
           />
         ) : null}
       </div>
+      {consultado ? (
+        <DetalleRegistroExpediente
+          tipo={consultado.tipo}
+          registro={consultado.registro}
+          alCerrar={CerrarConsulta}
+        />
+      ) : null}
     </section>
   );
 }

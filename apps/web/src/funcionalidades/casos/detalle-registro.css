@@ -1,0 +1,244 @@
+/*
+ * Detalle de solo lectura de atenciones y actividades del expediente.
+ * Creación: 2026-12-18. Reutiliza .dialogo-fondo, .dialogo y .datos-detalle.
+ */
+/*
+ * El cuadro no se desplaza: encabezado y pie quedan fijos y solo el cuerpo
+ * se desplaza en vertical. Nunca hay desplazamiento horizontal.
+ */
+.detalle-registro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  padding: 1.1rem 1.25rem 1rem;
+  overflow: hidden;
+}
+
+.detalle-registro-encabezado {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--borde-suave);
+}
+
+.detalle-registro-encabezado > div {
+  min-width: 0;
+}
+
+.detalle-registro-encabezado h2 {
+  overflow-wrap: anywhere;
+  margin: 0.1rem 0 0.2rem;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+
+.detalle-registro-tipo {
+  display: inline-block;
+  margin: 0;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--superficie-marca);
+  color: var(--acento);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.detalle-registro-cerrar {
+  flex: 0 0 auto;
+  min-width: var(--control);
+  padding: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.detalle-registro-cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  padding-right: 0.15rem;
+}
+
+.detalle-registro-cuerpo:focus-visible {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+
+.detalle-registro-seccion {
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--borde-suave);
+  border-radius: 0.6rem;
+  background: var(--superficie-suave);
+}
+
+.detalle-registro-seccion > h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-suave);
+}
+
+.detalle-registro-seccion .datos-detalle {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.detalle-registro-seccion .datos-detalle dt {
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+}
+
+.detalle-registro-seccion .datos-detalle > div {
+  min-width: 0;
+}
+
+.detalle-registro-seccion .datos-detalle dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detalle-registro-texto {
+  margin: 0;
+  max-width: 72ch;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.detalle-registro-vacio {
+  margin: 0;
+  color: var(--texto-suave);
+  font-style: italic;
+}
+
+.detalle-registro-nota {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.detalle-registro-chips,
+.detalle-registro-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detalle-registro-chips li {
+  overflow-wrap: anywhere;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--informacion);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.detalle-registro-lista li + li::before {
+  content: '·';
+  margin-right: 0.4rem;
+  color: var(--texto-suave);
+}
+
+.detalle-registro-estado {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border: 1px solid currentcolor;
+}
+
+.detalle-registro-estado.estado-si,
+.detalle-registro-estado.estado-realizada {
+  color: var(--exito);
+}
+
+.detalle-registro-estado.estado-no,
+.detalle-registro-estado.estado-cancelada {
+  color: var(--error);
+}
+
+.detalle-registro-estado.estado-reprogramada,
+.detalle-registro-estado.estado-pendiente {
+  color: var(--advertencia);
+}
+
+.detalle-registro-estado.estado-programada {
+  color: var(--informacion);
+}
+
+.detalle-registro-cambios {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.detalle-registro-cambios li + li {
+  margin-top: 0.45rem;
+}
+
+.detalle-registro-cambios p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.detalle-registro-pie {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--borde-suave);
+}
+
+/* Indicación discreta en el historial: el evento abre su detalle. */
+/*
+ * Bloque: el número de la lista queda en la primera línea y, con texto
+ * extenso, «Ver detalle» sigue al final del texto y no a la derecha.
+ */
+.linea-tiempo-consultable {
+  display: block;
+  width: calc(100% + 0.6rem);
+  min-height: auto;
+  padding: 0.1rem 0.3rem;
+  margin: -0.1rem -0.3rem;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.linea-tiempo-consultable:hover {
+  border: 0;
+  background: var(--superficie-marca);
+}
+
+.linea-tiempo-consultable .linea-tiempo-ver {
+  margin-left: 0.4rem;
+  color: var(--acento);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

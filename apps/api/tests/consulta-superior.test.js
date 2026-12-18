@@ -283,6 +283,15 @@ describe('consulta regional y nacional de casos', () => {
       'ATENCION_GRUPAL',
       'PROGRAMACION'
     ]));
+    const referencia = (tipo) => detalle.lineaTiempo
+      .find((evento) => evento.tipo === tipo).referenciaId;
+    expect(referencia('ATENCION_INDIVIDUAL')).toBe(9);
+    expect(referencia('ATENCION_GRUPAL')).toBe(3);
+    expect(referencia('PROGRAMACION')).toBe(6);
+    expect(detalle.lineaTiempo.find((evento) => evento.tipo === 'ESTADO').referenciaId)
+      .toBeUndefined();
+    expect(detalle.participacionesGrupales[0].disciplinas).toBeNull();
+    expect(detalle.participacionesGrupales[0].lugar).toBeNull();
     const regional = await servicio.ObtenerCaso(Acceso('REGION', { regionId: 1 }), 4);
     expect(regional.soloLectura).toBe(true);
     expect(repositorio.ObtenerDetalleCaso.mock.calls[1][1].regionId).toBe(1);

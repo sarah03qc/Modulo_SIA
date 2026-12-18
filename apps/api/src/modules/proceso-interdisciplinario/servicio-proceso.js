@@ -7,6 +7,7 @@
  * Modificación: 2026-11-19. Resumen de inicio para Región y Nacional.
  * Modificación: 2026-12-03. Consulta integral de Región y Nacional.
  * Modificación: 2026-12-18. CP-05: cada atención individual muestra sus disciplinas.
+ * Modificación: 2026-12-18. La línea de tiempo referencia atenciones y programación para su detalle.
  * HU-001, HU-002 y HU-018 a HU-025, HU-048. El equipo decide; RN-009 calcula la prioridad.
  */
 'use strict';
@@ -128,6 +129,14 @@ function IdentificadorOpcional(valor) {
   return Number(valor);
 }
 
+/**
+ * Lista complementaria: undefined o null significa que no se pudo leer
+ * (se conserva null); un arreglo vacío significa que no hay registros.
+ */
+function ListaOpcional(filas, transformar) {
+  return Array.isArray(filas) ? filas.map(transformar) : null;
+}
+
 function AgregarEventos(destino, filas, construir) {
   for (const fila of filas) {
     destino.push(construir(fila));
@@ -164,7 +173,8 @@ function ConstruirLineaTiempo(partes) {
     tipo: 'ATENCION_INDIVIDUAL',
     fecha: fila.fechaAtencion,
     texto: fila.acciones,
-    responsable: fila.profesional
+    responsable: fila.profesional,
+    referenciaId: fila.atencionId
   }));
   AgregarEventos(eventos, partes.grupales, (fila) => ({
     tipo: 'ATENCION_GRUPAL',
@@ -172,7 +182,8 @@ function ConstruirLineaTiempo(partes) {
     texto: fila.asistio === true
       ? `Participación con asistencia. ${fila.tema}`
       : `Participación sin asistencia confirmada. ${fila.tema}`,
-    responsable: null
+    responsable: null,
+    referenciaId: fila.atencionGrupalId
   }));
   AgregarEventos(eventos, partes.coordinaciones || [], (fila) => ({
     tipo: 'COORDINACION',
@@ -191,7 +202,8 @@ function ConstruirLineaTiempo(partes) {
     tipo: 'PROGRAMACION',
     fecha: FechaEvento(fila.fechaVigente),
     texto: `Programación ${fila.estado}. ${fila.titulo}`,
-    responsable: fila.responsable
+    responsable: fila.responsable,
+    referenciaId: fila.actividadId
   }));
   if (partes.cierre) {
     const traslado = partes.cierre.motivoCodigo === 'TRASLADO';
@@ -1527,6 +1539,9 @@ function CrearServicioProceso(dependencias) {
           acciones: fila.acciones,
           recomendaciones: fila.recomendaciones,
           profesional: fila.profesional_usuario,
+          digitador: fila.digitador_usuario || null,
+          estrategia: fila.estrategia_etiqueta || null,
+          estrategiaOtra: fila.estrategia_otra_texto || null,
           proximaAccion: fila.proxima_accion,
           fechaProxima: fila.fecha_proxima,
           disciplinas: (fila.disciplinas || []).map((disciplina) => ({
@@ -1543,7 +1558,22 @@ function CrearServicioProceso(dependencias) {
           tema: fila.tema,
           asistio: fila.asistio === true || fila.asistio === 1
             ? true
-            : (fila.asistio === false || fila.asistio === 0 ? false : null)
+            : (fila.asistio === false || fila.asistio === 0 ? false : null),
+          tipo: fila.tipo_etiqueta || null,
+          lugar: fila.lugar || null,
+          acciones: fila.acciones || null,
+          recomendaciones: fila.recomendaciones || null,
+          digitador: fila.digitador_usuario || null,
+          fechaRegistro: fila.digitada_en || null,
+          disciplinas: ListaOpcional(fila.disciplinas, (disciplina) => ({
+            itemId: Number(disciplina.disciplina_item_id),
+            codigo: disciplina.codigo,
+            etiqueta: disciplina.etiqueta
+          })),
+          profesionales: ListaOpcional(
+            fila.profesionales,
+            (profesional) => profesional.profesional_usuario
+          )
         }))
         : [];
       const versionesPlan = planes.disponibilidad === 'DISPONIBLE'
@@ -1607,7 +1637,22 @@ function CrearServicioProceso(dependencias) {
           titulo: fila.titulo,
           estado: fila.estado,
           fechaVigente: fila.fecha_vigente,
-          responsable: fila.creada_por
+          responsable: fila.creada_por,
+          tipo: fila.tipo_etiqueta || null,
+          fechaPrevista: fila.fecha_prevista || null,
+          motivo: fila.motivo_vigente || null,
+          observaciones: fila.observaciones || null,
+          creadaEn: fila.creada_en || null,
+          cambios: ListaOpcional(fila.cambios, (cambio) => ({
+            numero: Number(cambio.numero),
+            estadoAnterior: cambio.estado_anterior,
+            estadoNuevo: cambio.estado_nuevo,
+            fechaAnterior: cambio.fecha_anterior,
+            fechaNueva: cambio.fecha_nueva,
+            motivo: cambio.motivo,
+            usuario: cambio.usuario,
+            ocurridoEn: cambio.ocurrido_en
+          }))
         }))
         : [];
       const registroCierre = cierre.disponibilidad === 'DISPONIBLE' && cierre.datos

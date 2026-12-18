@@ -6,6 +6,7 @@
  * Modificación: 2026-11-19. Conteos de inicio por ámbito y distribución.
  * Modificación: 2026-12-03. Agenda y vencidas incluyen la reprogramada pendiente.
  * Modificación: 2026-12-18. CP-05: el expediente lee las disciplinas de cada atención individual.
+ * Modificación: 2026-12-18. Detalle consultable de atenciones y programación en el expediente.
  * Persistencia de sesión, valoración, resolución y caso. HU-019 a HU-025 y HU-048.
  */
 'use strict';
@@ -40,6 +41,13 @@ function TraducirSql(error) {
     return ErrorDominio('PERMISO');
   }
   return error instanceof ErrorInfraestructura ? error : ErrorDominio('INFRAESTRUCTURA');
+}
+
+function Agrupar(filas, campo, valor) {
+  if (!Array.isArray(filas)) {
+    return null;
+  }
+  return filas.filter((fila) => String(fila[campo]) === String(valor));
 }
 
 function AgregarAmbito(alias, ambito, parametros, clausulas) {
@@ -211,6 +219,22 @@ function CrearRepositorioProceso(cliente) {
       return await cliente.query(texto, parametros);
     } catch (error) {
       throw TraducirSql(error);
+    }
+  }
+
+  /**
+   * Lectura complementaria del expediente: sin permiso devuelve null para que
+   * el dato quede como no consultable y no se confunda con "sin registros".
+   */
+  async function ConsultarOpcional(texto, parametros) {
+    try {
+      const filas = await Consultar(texto, parametros);
+      return Array.isArray(filas) ? filas : [];
+    } catch (error) {
+      if (error && error.code === 'PERMISO') {
+        return null;
+      }
+      throw error;
     }
   }
 
@@ -1143,18 +1167,24 @@ FROM (
     async ListarAtencionesIndividuales(casoId) {
       const atenciones = await Consultar(`
 SELECT
-  atencion_individual_id,
-  CONVERT(char(10), fecha_atencion, 23) AS fecha_atencion,
-  CONVERT(char(19), digitada_en, 120) AS digitada_en,
-  acciones,
-  recomendaciones,
-  profesional_usuario,
-  proxima_accion,
-  CONVERT(char(10), fecha_proxima, 23) AS fecha_proxima,
-  estrategia_item_id
-FROM dbo.ate_individual
-WHERE caso_id = @casoId
-ORDER BY fecha_atencion, atencion_individual_id
+  a.atencion_individual_id,
+  CONVERT(char(10), a.fecha_atencion, 23) AS fecha_atencion,
+  CONVERT(char(19), a.digitada_en, 120) AS digitada_en,
+  a.acciones,
+  a.recomendaciones,
+  a.profesional_usuario,
+  a.digitador_usuario,
+  a.proxima_accion,
+  CONVERT(char(10), a.fecha_proxima, 23) AS fecha_proxima,
+  a.estrategia_item_id,
+  estrategia.etiqueta AS estrategia_etiqueta,
+  a.estrategia_otra_texto
+FROM dbo.ate_individual AS a
+LEFT JOIN dbo.cat_item AS estrategia
+  ON estrategia.cat_item_id = a.estrategia_item_id
+ AND estrategia.codigo_catalogo = a.estrategia_catalogo
+WHERE a.caso_id = @casoId
+ORDER BY a.fecha_atencion, a.atencion_individual_id
 `, { casoId: Parametro(sql.BigInt, casoId) });
       if (atenciones.length === 0) {
         return atenciones;
@@ -1187,36 +1217,120 @@ ORDER BY d.atencion_individual_id, i.orden, d.disciplina_item_id
       }));
     },
 
+    /**
+     * Participaciones grupales del caso. Solo devuelve la fila de esta
+     * persona; los demás participantes no se leen (confidencialidad).
+     * Disciplinas y profesionales se leen aparte: si la cuenta técnica no
+     * puede leerlos quedan en null (no consultable), nunca en lista vacía.
+     */
     async ListarParticipacionesGrupales(casoId) {
-      return Consultar(`
+      const filas = await Consultar(`
 SELECT
   g.atencion_grupal_id,
   CONVERT(char(10), g.fecha_atencion, 23) AS fecha_atencion,
   g.tema,
+  g.lugar,
+  g.acciones,
+  g.recomendaciones,
+  g.digitador_usuario,
+  CONVERT(char(19), g.digitada_en, 120) AS digitada_en,
+  tipo.etiqueta AS tipo_etiqueta,
   p.asistio,
   p.per_id_persona
 FROM dbo.ate_grupal_participante AS p
 INNER JOIN dbo.ate_grupal AS g
   ON g.atencion_grupal_id = p.atencion_grupal_id
+LEFT JOIN dbo.cat_item AS tipo
+  ON tipo.cat_item_id = g.tipo_item_id
+ AND tipo.codigo_catalogo = g.tipo_catalogo
 WHERE p.caso_id = @casoId
 ORDER BY g.fecha_atencion, g.atencion_grupal_id
 `, { casoId: Parametro(sql.BigInt, casoId) });
+      if (filas.length === 0) {
+        return filas;
+      }
+      const disciplinas = await ConsultarOpcional(`
+SELECT
+  d.atencion_grupal_id,
+  d.disciplina_item_id,
+  i.codigo,
+  i.etiqueta
+FROM dbo.ate_grupal_disciplina AS d
+INNER JOIN dbo.ate_grupal_participante AS p
+  ON p.atencion_grupal_id = d.atencion_grupal_id
+INNER JOIN dbo.cat_item AS i
+  ON i.cat_item_id = d.disciplina_item_id
+ AND i.codigo_catalogo = d.disciplina_catalogo
+WHERE p.caso_id = @casoId
+ORDER BY d.atencion_grupal_id, i.orden, d.disciplina_item_id
+`, { casoId: Parametro(sql.BigInt, casoId) });
+      const profesionales = await ConsultarOpcional(`
+SELECT
+  r.atencion_grupal_id,
+  r.profesional_usuario
+FROM dbo.ate_grupal_profesional AS r
+INNER JOIN dbo.ate_grupal_participante AS p
+  ON p.atencion_grupal_id = r.atencion_grupal_id
+WHERE p.caso_id = @casoId
+ORDER BY r.atencion_grupal_id, r.profesional_id
+`, { casoId: Parametro(sql.BigInt, casoId) });
+      return filas.map((fila) => ({
+        ...fila,
+        disciplinas: Agrupar(disciplinas, 'atencion_grupal_id', fila.atencion_grupal_id),
+        profesionales: Agrupar(profesionales, 'atencion_grupal_id', fila.atencion_grupal_id)
+      }));
     },
 
+    /**
+     * Actividades programadas vinculadas al caso. No lee las demás personas
+     * de la actividad. Los cambios (reprogramaciones, cierre) se leen aparte.
+     */
     async ListarProgramacionCaso(casoId) {
-      return Consultar(`
+      const filas = await Consultar(`
 SELECT
   actividad.actividad_id,
   actividad.titulo,
   actividad.estado,
   CONVERT(char(10), actividad.fecha_vigente, 23) AS fecha_vigente,
-  actividad.creada_por
+  CONVERT(char(10), actividad.fecha_prevista, 23) AS fecha_prevista,
+  actividad.motivo_vigente,
+  actividad.observaciones,
+  CONVERT(char(19), actividad.creada_en, 120) AS creada_en,
+  actividad.creada_por,
+  tipo.etiqueta AS tipo_etiqueta
 FROM dbo.prog_persona AS vinculo
 INNER JOIN dbo.prog_actividad AS actividad
   ON actividad.actividad_id = vinculo.actividad_id
+LEFT JOIN dbo.cat_item AS tipo
+  ON tipo.cat_item_id = actividad.tipo_item_id
+ AND tipo.codigo_catalogo = actividad.tipo_catalogo
 WHERE vinculo.caso_id = @casoId
 ORDER BY actividad.fecha_vigente, actividad.actividad_id
 `, { casoId: Parametro(sql.BigInt, casoId) });
+      if (filas.length === 0) {
+        return filas;
+      }
+      const cambios = await ConsultarOpcional(`
+SELECT
+  cambio.actividad_id,
+  cambio.numero,
+  cambio.estado_anterior,
+  cambio.estado_nuevo,
+  CONVERT(char(10), cambio.fecha_anterior, 23) AS fecha_anterior,
+  CONVERT(char(10), cambio.fecha_nueva, 23) AS fecha_nueva,
+  cambio.motivo,
+  cambio.usuario,
+  CONVERT(char(19), cambio.ocurrido_en, 120) AS ocurrido_en
+FROM dbo.prog_cambio AS cambio
+INNER JOIN dbo.prog_persona AS vinculo
+  ON vinculo.actividad_id = cambio.actividad_id
+WHERE vinculo.caso_id = @casoId
+ORDER BY cambio.actividad_id, cambio.numero
+`, { casoId: Parametro(sql.BigInt, casoId) });
+      return filas.map((fila) => ({
+        ...fila,
+        cambios: Agrupar(cambios, 'actividad_id', fila.actividad_id)
+      }));
     },
 
     async ListarPlanesCaso(casoId) {
