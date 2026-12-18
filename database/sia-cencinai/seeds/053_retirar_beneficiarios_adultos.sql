@@ -101,6 +101,13 @@ WHERE grupal.atencion_grupal_id IN (SELECT atencion_grupal_id FROM #grupo)
       WHERE participante.atencion_grupal_id = grupal.atencion_grupal_id
   );
 
+-- CP-05 (migracion 116): las disciplinas de la atencion se retiran antes.
+IF OBJECT_ID(N'dbo.ate_individual_disciplina', N'U') IS NOT NULL
+    EXEC(N'DELETE disciplina FROM dbo.ate_individual_disciplina AS disciplina
+        INNER JOIN dbo.ate_individual AS atencion
+            ON atencion.atencion_individual_id = disciplina.atencion_individual_id
+        WHERE atencion.caso_id IN (SELECT caso_id FROM #caso);');
+
 DELETE FROM dbo.ate_individual
 WHERE caso_id IN (SELECT caso_id FROM #caso);
 

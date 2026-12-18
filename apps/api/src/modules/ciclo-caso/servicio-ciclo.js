@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16. Modificación: 2026-11-27.
  * Modificación: 2026-12-03. Descarga y PDF del expediente en el ámbito superior.
+ * Modificación: 2026-12-18. CP-05: el PDF del expediente lista las disciplinas de cada atención.
  * HU-027, HU-028, HU-030 y HU-031. HU-029 no se implementa.
  * El traslado cierra el caso de origen y no abre otro caso.
  * El reporte no cambia el estado. La plantilla oficial sigue pendiente.
@@ -177,6 +178,18 @@ function ResolverTexto(catalogo, itemId, texto, etiqueta) {
   return { itemId: null, texto };
 }
 
+/**
+ * Disciplinas de una atención individual para el PDF (CP-05).
+ * Una atención con varias disciplinas sigue siendo un solo renglón.
+ *
+ * @param {Array<object>|undefined} disciplinas Disciplinas del expediente.
+ * @returns {string} Texto con punto final, o vacío.
+ */
+function TextoDisciplinas(disciplinas) {
+  const etiquetas = (disciplinas || []).map((item) => item.etiqueta).filter(Boolean);
+  return etiquetas.length > 0 ? `Disciplinas: ${etiquetas.join(', ')}. ` : '';
+}
+
 function Lineas(valores) {
   return valores.length > 0 ? valores : ['Sin registros.'];
 }
@@ -255,7 +268,8 @@ function ArmarVista(expediente) {
       {
         titulo: 'Atenciones individuales',
         parrafos: Lineas((expediente.atenciones || []).map((item) => (
-          `${item.fechaAtencion}. ${item.profesional}. ${item.acciones}`
+          `${item.fechaAtencion}. ${TextoDisciplinas(item.disciplinas)}`
+          + `${item.profesional}. ${item.acciones}`
         )))
       },
       {

@@ -102,28 +102,6 @@
    "evidence": "verificado"
   },
   {
-   "id": "compuesta_explicita:ate_individual.disciplina_item_id",
-   "category": "compuesta_explicita",
-   "target": "column",
-   "table": "SIA_CENCINAI.dbo.ate_individual",
-   "column": "disciplina_item_id",
-   "old": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
-   "new": "ref compuesta cat_item.cat_item_id, junto con disciplina_catalogo",
-   "justification": "La frase 'respetar todos los pares si es compuesta' no decía si lo era; la serialización compacta la reducía a 'ref tabla.columna', sugiriendo una unión por una sola columna. Se indica la estructura real de la relación del grafo.",
-   "evidence": "verificado"
-  },
-  {
-   "id": "compuesta_explicita:ate_individual.disciplina_catalogo",
-   "category": "compuesta_explicita",
-   "target": "column",
-   "table": "SIA_CENCINAI.dbo.ate_individual",
-   "column": "disciplina_catalogo",
-   "old": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
-   "new": "ref compuesta cat_item.codigo_catalogo, junto con disciplina_item_id",
-   "justification": "La frase 'respetar todos los pares si es compuesta' no decía si lo era; la serialización compacta la reducía a 'ref tabla.columna', sugiriendo una unión por una sola columna. Se indica la estructura real de la relación del grafo.",
-   "evidence": "verificado"
-  },
-  {
    "id": "compuesta_explicita:ate_individual.estrategia_item_id",
    "category": "compuesta_explicita",
    "target": "column",
@@ -142,6 +120,28 @@
    "column": "estrategia_catalogo",
    "old": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
    "new": "ref compuesta cat_item.codigo_catalogo, junto con estrategia_item_id",
+   "justification": "La frase 'respetar todos los pares si es compuesta' no decía si lo era; la serialización compacta la reducía a 'ref tabla.columna', sugiriendo una unión por una sola columna. Se indica la estructura real de la relación del grafo.",
+   "evidence": "verificado"
+  },
+  {
+   "id": "compuesta_explicita:ate_individual_disciplina.disciplina_item_id",
+   "category": "compuesta_explicita",
+   "target": "column",
+   "table": "SIA_CENCINAI.dbo.ate_individual_disciplina",
+   "column": "disciplina_item_id",
+   "old": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+   "new": "ref compuesta cat_item.cat_item_id, junto con disciplina_catalogo",
+   "justification": "La frase 'respetar todos los pares si es compuesta' no decía si lo era; la serialización compacta la reducía a 'ref tabla.columna', sugiriendo una unión por una sola columna. Se indica la estructura real de la relación del grafo.",
+   "evidence": "verificado"
+  },
+  {
+   "id": "compuesta_explicita:ate_individual_disciplina.disciplina_catalogo",
+   "category": "compuesta_explicita",
+   "target": "column",
+   "table": "SIA_CENCINAI.dbo.ate_individual_disciplina",
+   "column": "disciplina_catalogo",
+   "old": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
+   "new": "ref compuesta cat_item.codigo_catalogo, junto con disciplina_item_id",
    "justification": "La frase 'respetar todos los pares si es compuesta' no decía si lo era; la serialización compacta la reducía a 'ref tabla.columna', sugiriendo una unión por una sola columna. Se indica la estructura real de la relación del grafo.",
    "evidence": "verificado"
   },

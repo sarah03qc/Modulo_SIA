@@ -88,7 +88,7 @@ Para reproducir exactamente las versiones instaladas: `python -m pip install -r 
 Cada pregunta se responde dentro del ámbito del usuario autenticado en SIA. Detalle en `docs/PASO-7.3.1-IMPLEMENTACION-AUTORIZACION.md`.
 
 - **Autoridad:** la API Node (`apps/api`) arma `req.acceso`, exige `assistant.query` y firma con Ed25519 un contexto de 60 s ligado a la pregunta (`POST /api/asistente/consultas`). Este servicio solo verifica la firma (`src/authorization/contract.py`).
-- **Datos:** `knowledge/authorization/matrix.json` clasifica las 55 entidades; P y `-` se deniegan. El generador solo ve las entidades y columnas del perfil.
+- **Datos:** `knowledge/authorization/matrix.json` clasifica las 56 entidades (incluida `ate_individual_disciplina`, CP-05); P y `-` se deniegan. El generador solo ve las entidades y columnas del perfil.
 - **SQL:** cada tabla del SQL validado se sustituye por una fuente protegida con el predicado del ámbito (`src/authorization/guard.py`); el ejecutor solo acepta esa consulta sellada. Los errores de autorización no se autocorrigen.
 - **Servicio interno:** `python -m src.service_http` (solo 127.0.0.1, `SIA_AGENTE_CLAVE_PUBLICA_ARCHIVO`).
 - **Interfaz local:** `app.py` exige `SIA_ENTORNO=desarrollo`, `SIA_AUTORIZACION_DESARROLLO=1` y `SIA_PERIODO_SIDINACC`; usa las identidades sintéticas exportadas por Node (`node scripts/asistente-exportar-contrato.js`).

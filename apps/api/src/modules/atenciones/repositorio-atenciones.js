@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-18. requiere_texto del catálogo y estrategia_otra_texto.
+ * Modificación: 2026-12-18. CP-05: disciplinas en ate_individual_disciplina (migración 116).
  * Persistencia de atenciones. HU-036 y HU-037. Una grupal es un solo registro.
  */
 'use strict';
@@ -112,8 +113,9 @@ WHERE ${clausulas.join(' AND ')}
     },
 
     /**
-     * Inserta la atención individual y su auditoría en una transacción.
-     * Rechaza el caso si dejó de estar activo antes de confirmar.
+     * Inserta la atención individual, sus disciplinas y su auditoría en una
+     * transacción. Una atención con varias disciplinas es una sola fila de
+     * ate_individual. Rechaza el caso si dejó de estar activo antes de confirmar.
      *
      * @param {object} registro Datos ya autorizados.
      * @returns {Promise<number>} Identificador de la atención.
@@ -139,13 +141,13 @@ WHERE caso_id = @casoId
         }
         const insertadas = await transaccion.query(`
 INSERT INTO dbo.ate_individual (
-  caso_id, per_id_persona, fecha_atencion, disciplina_item_id, disciplina_catalogo,
+  caso_id, per_id_persona, fecha_atencion,
   estrategia_item_id, estrategia_catalogo, estrategia_otra_texto, acciones, recomendaciones,
   profesional_usuario, proxima_accion, fecha_proxima, digitador_usuario, digitada_en
 )
 OUTPUT INSERTED.atencion_individual_id
 VALUES (
-  @casoId, @persona, @fecha, @disciplinaId, N'DISCIPLINA',
+  @casoId, @persona, @fecha,
   @estrategiaId, N'ESTRATEGIA', @estrategiaOtra, @acciones, @recomendaciones,
   @profesional, @proxima, @fechaProxima, @digitador,
   CAST(SYSUTCDATETIME() AS datetime2(0))
@@ -154,7 +156,6 @@ VALUES (
           casoId: Parametro(sql.BigInt, registro.casoId),
           persona: Parametro(sql.NVarChar(20), registro.personaId),
           fecha: Parametro(sql.Date, registro.fechaAtencion),
-          disciplinaId: Parametro(sql.BigInt, registro.disciplinaId),
           estrategiaId: Parametro(sql.BigInt, registro.estrategiaId),
           estrategiaOtra: Parametro(sql.NVarChar(300), registro.estrategiaOtraTexto ?? null),
           acciones: Parametro(sql.NVarChar(2000), registro.acciones),
@@ -165,6 +166,17 @@ VALUES (
           digitador: Parametro(sql.NVarChar(128), registro.digitador)
         });
         const atencionId = Number(insertadas[0].atencion_individual_id);
+        for (const disciplinaId of registro.disciplinas) {
+          await transaccion.query(`
+INSERT INTO dbo.ate_individual_disciplina (
+  atencion_individual_id, disciplina_item_id, disciplina_catalogo
+)
+VALUES (@atencionId, @disciplinaId, N'DISCIPLINA')
+`, {
+            atencionId: Parametro(sql.BigInt, atencionId),
+            disciplinaId: Parametro(sql.BigInt, disciplinaId)
+          });
+        }
         await transaccion.query(`
 INSERT INTO dbo.aud_evento (
   ocurrido_en, usuario, rol, accion, entidad, entidad_id, ambito, codigo_cambio

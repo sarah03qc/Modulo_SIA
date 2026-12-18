@@ -91,14 +91,12 @@
     "recovery_active": true
   },
   "SIA_CENCINAI.dbo.ate_individual": {
-    "description": "Registro de atención individual efectivamente realizada, asociado a persona y caso. Incluye acciones de seguimiento, estrategia, disciplina, recomendaciones y próxima acción; la fecha próxima no es una atención realizada.",
+    "description": "Registro de atención individual efectivamente realizada, asociado a persona y caso. Incluye acciones de seguimiento, estrategia, recomendaciones y próxima acción; la fecha próxima no es una atención realizada. Las disciplinas participantes están en ate_individual_disciplina (una o varias por atención).",
     "columns": {
       "atencion_individual_id": "Componente de clave primaria de ate_individual.",
       "caso_id": "Identificador del expediente operativo de Atención Interdisciplinaria; no identifica de forma única a la persona.",
       "per_id_persona": "Identificador institucional de persona, vinculado a SIDINACC_LOCAL.dbo.CAF_PERSONA.PER_idPersona; no equivale al identificador de caso.",
       "fecha_atencion": "Fecha real de atención efectivamente realizada; delimita el periodo de reportería.",
-      "disciplina_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
-      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
       "estrategia_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
       "estrategia_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta.",
       "acciones": "acciones registrado para ate_individual.",
@@ -111,7 +109,7 @@
       "estrategia_otra_texto": "estrategia otra texto registrado para ate_individual."
     },
     "examples": [
-      "Atenciones individuales efectuadas por disciplina y fecha real; personas distintas atendidas durante el año."
+      "Atenciones individuales efectuadas por fecha real; personas distintas atendidas durante el año."
     ],
     "evidence": [
       "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
@@ -120,6 +118,28 @@
       "docs/decisions/0005-decisiones-cierre-funcional.md",
       "apps/api/src/modules/reporteria/definiciones-analiticas.js",
       "apps/api/src/modules/reporteria/repositorio-reporteria.js"
+    ],
+    "recovery_active": true
+  },
+  "SIA_CENCINAI.dbo.ate_individual_disciplina": {
+    "description": "Disciplinas participantes en una atención individual, relación de varias por atención (CP-05): una atención realizada en conjunto tiene una fila por disciplina y sigue siendo una sola atención. Contar atenciones con COUNT(DISTINCT atencion_individual_id); un desglose por disciplina puede sumar más que el total de atenciones.",
+    "columns": {
+      "atencion_individual_id": "Componente de clave primaria de ate_individual_disciplina.",
+      "disciplina_item_id": "Referencia a SIA_CENCINAI.dbo.cat_item.cat_item_id; respetar todos los pares de la restricción si es compuesta.",
+      "disciplina_catalogo": "Referencia a SIA_CENCINAI.dbo.cat_item.codigo_catalogo; respetar todos los pares de la restricción si es compuesta."
+    },
+    "examples": [
+      "Atenciones individuales por disciplina, contando atenciones distintas."
+    ],
+    "evidence": [
+      "docs/functional/FUNCTIONAL_SPEC_v0.8.md",
+      "apps/api/src/modules/atenciones/",
+      "docs/decisions/0004-decisiones-posteriores-v08.md",
+      "docs/decisions/0005-decisiones-cierre-funcional.md",
+      "apps/api/src/modules/reporteria/definiciones-analiticas.js",
+      "apps/api/src/modules/reporteria/repositorio-reporteria.js",
+      "docs/decisions/0006-reunion-validacion-diciembre-2026.md",
+      "database/sia-cencinai/migrations/116_atencion_individual_disciplinas.sql"
     ],
     "recovery_active": true
   },

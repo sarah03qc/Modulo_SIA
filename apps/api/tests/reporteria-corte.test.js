@@ -63,7 +63,7 @@ function Individual(atencionId, casoId, personaId, extra = {}) {
     casoId,
     personaId,
     establecimientoId: 10,
-    disciplinaId: 3,
+    disciplinas: [3],
     profesional: 'prof-1',
     estadoCaso: 'ACTIVO',
     ...extra
@@ -284,7 +284,7 @@ describe('definiciones analíticas de reportería', () => {
     ]);
     const hechos = Hechos({
       casos: [Caso(1, 'a'), Caso(2, 'b')],
-      individuales: [Individual(1, 1, 'a'), Individual(2, 2, 'b', { disciplinaId: 9 })]
+      individuales: [Individual(1, 1, 'a'), Individual(2, 2, 'b', { disciplinas: [9] })]
     });
     const porSexo = EnsamblarCorte(hechos, Filtros({ sexo: 'Femenino' }), demografia, new Map());
     expect(porSexo.personasUnicas).toBe(1);
@@ -489,5 +489,46 @@ describe('definiciones analíticas de reportería', () => {
     const vacio = EnsamblarCorte(Hechos(), Filtros(), new Map(), new Map());
     expect(Visualizacion(vacio, 6).serie).toEqual([]);
     expect(Visualizacion(vacio, 1).titulo.includes('corte')).toBe(false);
+  });
+});
+
+describe('CP-05: atención individual con varias disciplinas', () => {
+  const hechos = Hechos({
+    casos: [Caso(1, 'p1'), Caso(2, 'p2')],
+    individuales: [
+      Individual(1, 1, 'p1', { disciplinas: [3, 4, 5] }),
+      Individual(2, 2, 'p2', { disciplinas: [4] })
+    ],
+    catalogoDisciplinas: [
+      { itemId: 3, etiqueta: 'Nutrición', codigo: 'NUTRICION' },
+      { itemId: 4, etiqueta: 'Psicología', codigo: 'PSICOLOGIA' },
+      { itemId: 5, etiqueta: 'Terapia Física', codigo: 'TERAPIA_FISICA' }
+    ]
+  });
+
+  test('sin filtro, una atención con tres disciplinas cuenta una sola vez', () => {
+    const corte = EnsamblarCorte(hechos, Filtros(), new Map(), new Map());
+    expect(corte.atencionesIndividuales).toBe(2);
+    expect(corte.totalAtenciones).toBe(2);
+    expect(corte.personasUnicas).toBe(2);
+    expect(corte.cobertura.numerador).toBe(2);
+  });
+
+  test('cada filtro de disciplina incluye la atención una vez; la suma puede superar el total', () => {
+    const conteos = [3, 4, 5].map((disciplinaId) => EnsamblarCorte(
+      hechos,
+      Filtros({ disciplinaId }),
+      new Map(),
+      new Map()
+    ).atencionesIndividuales);
+    expect(conteos).toEqual([1, 2, 1]);
+    expect(conteos.reduce((a, b) => a + b, 0)).toBe(4);
+    const sinFiltro = EnsamblarCorte(hechos, Filtros(), new Map(), new Map());
+    expect(sinFiltro.atencionesIndividuales).toBe(2);
+  });
+
+  test('una disciplina sin atenciones devuelve cero, no las demás', () => {
+    const corte = EnsamblarCorte(hechos, Filtros({ disciplinaId: 99 }), new Map(), new Map());
+    expect(corte.atencionesIndividuales).toBe(0);
   });
 });

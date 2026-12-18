@@ -4,6 +4,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-19.
  * Modificación: 2026-11-26. Retira también la actividad sintética del caso marcado.
+ * Modificación: 2026-12-18. Retira las disciplinas de la atención individual (CP-05, migración 116).
  * Retira solo las referencias sintéticas de una corrida de navegador.
  * No cierra casos y no usa la cuenta de la API, que no tiene DELETE.
  * El principal administrativo queda dentro del contenedor local.
@@ -146,6 +147,12 @@ BEGIN TRY
     SET plan_vigente_id = NULL,
         cierre_caso_id = NULL
     WHERE caso_id IN (SELECT caso_id FROM #caso);
+
+    IF OBJECT_ID(N'dbo.ate_individual_disciplina', N'U') IS NOT NULL
+        EXEC(N'DELETE disciplina FROM dbo.ate_individual_disciplina AS disciplina
+            INNER JOIN dbo.ate_individual AS atencion
+                ON atencion.atencion_individual_id = disciplina.atencion_individual_id
+            WHERE atencion.caso_id IN (SELECT caso_id FROM #caso);');
 
     DELETE FROM dbo.ate_individual
     WHERE caso_id IN (SELECT caso_id FROM #caso);

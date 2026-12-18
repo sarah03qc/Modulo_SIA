@@ -70,6 +70,11 @@ Los recorridos de referencias documentan las tres categorías de riesgo con
 «Bajo peso». TC-REF-011 comprueba además que la condición es obligatoria,
 el conteo «2 seleccionadas» y que plegar la lista conserva la selección.
 
+La atención individual requiere la migración `116_atencion_individual_disciplinas`.
+`expediente-critico.spec.js` registra una atención con Nutrición y Psicología,
+comprueba en SQL una fila en `ate_individual` y dos en `ate_individual_disciplina`
+y que el expediente muestre «Nutrición, Psicología.» (CP-05).
+
 La sesión productiva de SIDINACC, la detección automática de Posibles
 referencias y la plantilla gráfica oficial siguen en `NEEDS_VALIDATION`.
 Estas pruebas no las acreditan.

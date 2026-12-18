@@ -4,6 +4,7 @@
  * Modificación: 2026-11-18. Estrategia «Otra» con texto y lectura del caso activo.
  * Modificación: 2026-11-27. Un caso cerrado no entra como participante nuevo.
  * Modificación: 2026-12-03. La actividad educativa se registra como atención grupal.
+ * Modificación: 2026-12-18. CP-05: varias disciplinas en una atención individual.
  * HU-036 y HU-037. Solo participan casos activos del ámbito.
  */
 'use strict';
@@ -200,11 +201,12 @@ function CrearServicioAtenciones(dependencias) {
       ExigirOficina(acceso);
       const ambito = await Ambito(acceso);
       const catalogo = await repositorio.ListarCatalogo(['DISCIPLINA', 'ESTRATEGIA']);
-      ExigirItem(
-        PresentarCatalogo(catalogo, 'DISCIPLINA'),
-        solicitud.disciplinaId,
-        'La disciplina no pertenece al catálogo vigente.'
-      );
+      const catalogoDisciplinas = PresentarCatalogo(catalogo, 'DISCIPLINA');
+      const disciplinas = solicitud.disciplinas.map((disciplinaId) => ExigirItem(
+        catalogoDisciplinas,
+        disciplinaId,
+        'Una disciplina no pertenece al catálogo vigente.'
+      ));
       const estrategia = ExigirItem(
         PresentarCatalogo(catalogo, 'ESTRATEGIA'),
         solicitud.estrategiaId,
@@ -229,6 +231,11 @@ function CrearServicioAtenciones(dependencias) {
         atencionId,
         casoId: solicitud.casoId,
         fechaAtencion: solicitud.fechaAtencion,
+        disciplinas: disciplinas.map((item) => ({
+          itemId: item.itemId,
+          codigo: item.codigo,
+          etiqueta: item.etiqueta
+        })),
         estrategiaId: solicitud.estrategiaId,
         estrategiaOtraTexto,
         profesional: responsable

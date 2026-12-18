@@ -6,6 +6,7 @@
  * Modificación: 2026-11-17. Etiquetas de categoría y cobertura de nueve grupos.
  * Modificación: 2026-11-19. Resumen de inicio para Región y Nacional.
  * Modificación: 2026-12-03. Consulta integral de Región y Nacional.
+ * Modificación: 2026-12-18. CP-05: cada atención individual muestra sus disciplinas.
  * HU-001, HU-002 y HU-018 a HU-025, HU-048. El equipo decide; RN-009 calcula la prioridad.
  */
 'use strict';
@@ -1527,7 +1528,12 @@ function CrearServicioProceso(dependencias) {
           recomendaciones: fila.recomendaciones,
           profesional: fila.profesional_usuario,
           proximaAccion: fila.proxima_accion,
-          fechaProxima: fila.fecha_proxima
+          fechaProxima: fila.fecha_proxima,
+          disciplinas: (fila.disciplinas || []).map((disciplina) => ({
+            itemId: Number(disciplina.disciplina_item_id),
+            codigo: disciplina.codigo,
+            etiqueta: disciplina.etiqueta
+          }))
         }))
         : [];
       const participaciones = grupales.disponibilidad === 'DISPONIBLE'

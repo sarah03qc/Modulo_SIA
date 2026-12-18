@@ -121,12 +121,12 @@ END CATCH
 BEGIN TRY
     BEGIN TRANSACTION;
     INSERT INTO dbo.ate_individual (
-        caso_id, per_id_persona, fecha_atencion, disciplina_item_id, disciplina_catalogo,
+        caso_id, per_id_persona, fecha_atencion,
         estrategia_item_id, estrategia_catalogo, acciones, recomendaciones,
         profesional_usuario, digitador_usuario, digitada_en
     )
     VALUES (
-        @caso01, N'SYN-1100102-05', '20261102', @disc, N'DISCIPLINA', @estr, N'ESTRATEGIA',
+        @caso01, N'SYN-1100102-05', '20261102', @estr, N'ESTRATEGIA',
         N'Accion', N'Recomendacion', N'sintetico.local.01', N'sintetico.digitador.01', '2026-11-02T08:00:00'
     );
     ROLLBACK TRANSACTION;

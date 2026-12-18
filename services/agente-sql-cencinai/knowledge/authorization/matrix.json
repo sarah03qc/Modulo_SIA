@@ -177,6 +177,32 @@
    ],
    "sensibles": []
   },
+  "SIA_CENCINAI.dbo.ate_individual_disciplina": {
+   "clase": "indirecta",
+   "ruta": {
+    "tipo": "via",
+    "destino": "SIA_CENCINAI.dbo.ate_individual",
+    "pares": [
+     [
+      "atencion_individual_id",
+      "atencion_individual_id"
+     ]
+    ]
+   },
+   "acceso": {
+    "ESTABLECIMIENTO": "-",
+    "OFICINA_LOCAL": "D",
+    "REGION": "D",
+    "NACIONAL": "D"
+   },
+   "capacidad": "attention.detail.read",
+   "excluidas": [],
+   "condicionadas": {},
+   "solo_relacion": [],
+   "personales": [],
+   "sensibles": [],
+   "nota": "CP-05: el ámbito se resuelve por la atención individual y su caso."
+  },
   "SIA_CENCINAI.dbo.caso_ai": {
    "clase": "directa",
    "ruta": {

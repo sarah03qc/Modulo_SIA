@@ -51,19 +51,19 @@ def single_pair(source, target, source_column, target_column):
 
 
 def test_proposal_preserves_every_object_with_qualified_identity(raw, proposal):
-    assert len(raw) == 63
+    assert len(raw) == 64                                   # CP-05: + ate_individual_disciplina
     assert set(proposal) == set(raw)
     for key, info in proposal.items():
         assert key == ".".join((info["database"], info["schema"], info["name"]))
         assert info["table"] == key
         assert info["database"] in ("SIA_CENCINAI", "SIDINACC_LOCAL")
-    assert sum(v["object_type"] == "table" for v in proposal.values()) == 62
+    assert sum(v["object_type"] == "table" for v in proposal.values()) == 63
     assert sum(v["object_type"] == "view" for v in proposal.values()) == 1
 
 
 def test_technical_fields_unchanged(raw, proposal):
     """Semantic additions cannot replace any extracted column or technical value."""
-    assert sum(len(v["columns"]) for v in proposal.values()) == 468
+    assert sum(len(v["columns"]) for v in proposal.values()) == 469   # CP-05: -2 en ate_individual, +3 en la tabla nueva
     for key, original in raw.items():
         enriched = proposal[key]
         for field, value in original.items():
@@ -111,7 +111,7 @@ def test_physical_foreign_key_integrity_and_pair_order(raw, proposal):
                          for r in info["foreign_keys"]
                          if r["constraint_name"] == relation["constraint_name"]]
             assert flattened == [(p["from_column"], p["to_column"], p["ordinal"]) for p in pairs]
-    assert total == 92
+    assert total == 93                                      # CP-05: -1 + 2
     assert composite == 31
 
 

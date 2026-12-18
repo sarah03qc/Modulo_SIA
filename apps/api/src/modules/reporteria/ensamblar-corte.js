@@ -7,6 +7,7 @@
  * El grupo etario se muestra con su etiqueta. No se usa una edad que ya no llega.
  * HU-038 y HU-039. El mismo ensamblado alimenta la API, la pantalla y la descarga.
  * No convierte un dato desconocido en cero. Un cero solo sale de un conteo realizado.
+ * Modificación: 2026-12-18. CP-05: el filtro de disciplina usa la lista de la atención individual.
  */
 'use strict';
 
@@ -102,7 +103,9 @@ function IndividualAplica(fila, filtros, demografia, aplicarPersona) {
   if (filtros.establecimientoId && fila.establecimientoId !== filtros.establecimientoId) {
     return false;
   }
-  if (filtros.disciplinaId && fila.disciplinaId !== filtros.disciplinaId) {
+  // CP-05: una atención con varias disciplinas entra una vez en cada filtro
+  // de disciplina que la incluya; nunca se cuenta dos veces en el total.
+  if (filtros.disciplinaId && !(fila.disciplinas || []).includes(filtros.disciplinaId)) {
     return false;
   }
   if (filtros.profesional && fila.profesional !== filtros.profesional) {

@@ -2,6 +2,7 @@
  * Autora y responsable del proyecto: Sarah Priscilla Quesada Chaves.
  * Creación: 2026-11-16.
  * Modificación: 2026-11-18. Texto de la estrategia «Otra» y lectura del caso.
+ * Modificación: 2026-12-18. CP-05: la atención individual recibe una lista de disciplinas.
  * HU-036 y HU-037. La fecha de atención se distingue de la de registro.
  */
 'use strict';
@@ -21,6 +22,7 @@ const TEXTO_LUGAR = 200;
 const TEXTO_USUARIO = 128;
 const PROFESIONALES_MAXIMOS = 6;
 const PARTICIPANTES_MAXIMOS = 40;
+const DISCIPLINAS_MAXIMAS = 12;
 
 function EntradaInvalida(mensaje) {
   throw new ErrorValidacion(mensaje);
@@ -95,6 +97,35 @@ function LeerListaEnteros(valor, etiqueta, maximo) {
 }
 
 /**
+ * Disciplinas de una atención individual (CP-05). Al menos una, sin repetir.
+ * Una atención con varias disciplinas sigue siendo una sola atención.
+ *
+ * @param {unknown} valor Lista recibida en `disciplinas`.
+ * @returns {number[]} Identificadores de cat_item en el orden recibido.
+ */
+function LeerDisciplinasIndividual(valor) {
+  if (valor === undefined || valor === null
+    || (Array.isArray(valor) && valor.length === 0)) {
+    EntradaInvalida('Seleccione al menos una disciplina.');
+  }
+  if (!Array.isArray(valor)) {
+    EntradaInvalida('Las disciplinas deben enviarse como lista.');
+  }
+  if (valor.length > DISCIPLINAS_MAXIMAS) {
+    EntradaInvalida('La atención supera la cantidad de disciplinas permitida.');
+  }
+  const vistas = new Set();
+  return valor.map((item) => {
+    const numero = LeerEntero(item, 'disciplina');
+    if (vistas.has(numero)) {
+      EntradaInvalida('Una disciplina no puede repetirse en la misma atención.');
+    }
+    vistas.add(numero);
+    return numero;
+  });
+}
+
+/**
  * Atención individual. El profesional responsable lo fija el servicio
  * con la sesión, no este cuerpo.
  *
@@ -111,10 +142,13 @@ function LeerAtencionIndividual(cuerpo) {
   if (fechaProxima && !proximaAccion) {
     EntradaInvalida('La fecha de la próxima acción exige describir esa acción.');
   }
+  if (Object.prototype.hasOwnProperty.call(cuerpo, 'disciplinaId')) {
+    EntradaInvalida('Las disciplinas se envían en la lista «disciplinas».');
+  }
   return {
     casoId: LeerEntero(cuerpo.casoId, 'caso'),
     fechaAtencion: LeerFecha(cuerpo.fechaAtencion, 'fecha de atención'),
-    disciplinaId: LeerEntero(cuerpo.disciplinaId, 'disciplina'),
+    disciplinas: LeerDisciplinasIndividual(cuerpo.disciplinas),
     estrategiaId: LeerEntero(cuerpo.estrategiaId, 'estrategia'),
     estrategiaOtraTexto: LeerTextoOpcional(
       cuerpo.estrategiaOtraTexto,

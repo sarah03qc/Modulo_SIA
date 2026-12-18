@@ -25,7 +25,7 @@ def test_exactly_the_four_approved_relations_were_enabled(full):
     from src.territorial_relations import NOTE
     new = {(r["from_table"], r["to_table"], r["column_pairs"][0]["from_column"]): r for r in full.relationships
            if r.get("approval", {}).get("step") == "7.2.1"}
-    assert set(new) == TERRITORIAL and len(full.relationships) == 100
+    assert set(new) == TERRITORIAL and len(full.relationships) == 101
     for relation in new.values():
         assert relation["kind"] == "verified_logical" and relation["enabled"] and relation["note"] == NOTE
         assert any("territorial_diagnosis" in e for e in relation["evidence"])
@@ -55,15 +55,19 @@ def test_versions_and_history_are_preserved():
     import hashlib
     manifest = json.loads(artifact("development_manifest.json").read_text(encoding="utf-8"))
     assert manifest["relationship_version"] == "7.2.1-territorial"
-    assert manifest["counts"]["relationships_by_kind"] == {"declared_fk": 89, "verified_logical": 7, "inferred": 4}
+    assert manifest["counts"]["relationships_by_kind"] == {"declared_fk": 90, "verified_logical": 7, "inferred": 4}
     folder = artifact("development_manifest.json").parent / "history" / "pre-7.2.1"
     index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
     for name, digest in index["files"].items():
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest
     old = json.loads((folder / "development_manifest.json").read_text(encoding="utf-8"))
     assert old["counts"]["relationships"] == 96
-    assert (folder / "catalog_pending.json").read_bytes() == artifact("catalog_pending.json").read_bytes(), \
-        "extracted descriptions unchanged (explorer index stays aligned)"
+    # CP-05 (migración 116) cambia solo ate_individual y agrega ate_individual_disciplina;
+    # el resto de las descripciones extraídas sigue igual que antes del Paso 7.2.1.
+    cp05 = {"SIA_CENCINAI.dbo.ate_individual", "SIA_CENCINAI.dbo.ate_individual_disciplina"}
+    before = {k: v for k, v in json.loads((folder / "catalog_pending.json").read_text(encoding="utf-8")).items() if k not in cp05}
+    after = {k: v for k, v in json.loads(artifact("catalog_pending.json").read_text(encoding="utf-8")).items() if k not in cp05}
+    assert before == after, "extracted descriptions unchanged outside CP-05"
     knowledge = PROJECT_ROOT / "knowledge"
     assert json.loads((knowledge / "history" / "semantic_overlay-5.4.1-1.json").read_text(encoding="utf-8"))["version"] == "5.4.1-1"
     assert json.loads((knowledge / "history" / "glossary-5.4.1-1.json").read_text(encoding="utf-8"))["version"] == "5.4.1-1"

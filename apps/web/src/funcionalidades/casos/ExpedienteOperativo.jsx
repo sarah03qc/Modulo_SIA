@@ -3,6 +3,7 @@
  * Creación: 2026-11-18.
  * Modificación: 2026-11-27. El expediente se descarga con Exportar expediente.
  * Modificación: 2026-12-03. La sección se llama Coordinaciones interinstitucionales.
+ * Modificación: 2026-12-18. CP-05: cada atención individual muestra sus disciplinas.
  * HU-025, HU-027, HU-028, HU-030 y HU-031.
  * Organiza el expediente que ya devuelve el detalle. No inventa actuaciones.
  */
@@ -403,7 +404,13 @@ export default function ExpedienteOperativo({
                 <ul className="lista-acciones">
                   {detalle.atenciones.map((item) => (
                     <li key={item.atencionId}>
-                      {item.fechaAtencion}. {item.acciones}
+                      {item.fechaAtencion}.{' '}
+                      {item.disciplinas && item.disciplinas.length > 0 ? (
+                        <span className="disciplinas-atencion">
+                          {item.disciplinas.map((disciplina) => disciplina.etiqueta).join(', ')}.{' '}
+                        </span>
+                      ) : null}
+                      {item.acciones}
                     </li>
                   ))}
                 </ul>

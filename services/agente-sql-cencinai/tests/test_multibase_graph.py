@@ -63,9 +63,9 @@ def test_all_and_only_eligible_nodes_keep_qualified_identity(catalog, graph):
     assert isinstance(graph, nx.DiGraph)
     assert graph.graph["status"] == "provisional_development"
     assert set(graph.nodes) == set(active)
-    assert len(graph) == 55
+    assert len(graph) == 56
     assert Counter(v["database"] for _, v in graph.nodes(data=True)) == {
-        "SIA_CENCINAI": 40, "SIDINACC_LOCAL": 15,
+        "SIA_CENCINAI": 41, "SIDINACC_LOCAL": 15,
     }
     for table, info in active.items():
         assert graph.nodes[table]["status"] == "pending_review"
@@ -87,7 +87,7 @@ def test_physical_relationships_preserve_each_constraint_and_pairs(catalog, grap
                 for table in active.values() for r in table["foreign_key_constraints"]
                 if r["to_table"] in active}
     actual = {(r["from_table"], r["to_table"], r["constraint_name"]): r for r in physical}
-    assert len(actual) == len(physical) == len(expected) == 89
+    assert len(actual) == len(physical) == len(expected) == 90
     assert sum(len(r["column_pairs"]) > 1 for r in physical) == 31
     assert set(expected) == set(actual)
     for key, constraint in expected.items():
@@ -142,7 +142,7 @@ def test_graph_connectivity_supports_both_domains(graph):
 
 def test_table_index_matches_eligible_graph_nodes(index, graph):
     names = index["table_names"]
-    assert len(names) == len(set(names)) == 55
+    assert len(names) == len(set(names)) == 56
     assert set(names) == set(graph.nodes)
     assert len(index["table_texts"]) == len(names) == len(index["table_databases"])
     for name, db, text in zip(names, index["table_databases"], index["table_texts"]):
@@ -155,7 +155,7 @@ def test_column_index_maps_each_qualified_column_exactly_once(index, graph):
     expected = {(table, c["name"]) for table, info in graph.nodes(data=True)
                 for c in info["columns"]}
     actual = list(zip(index["col_to_table"], index["col_names"]))
-    assert len(actual) == len(set(actual)) == 419
+    assert len(actual) == len(set(actual)) == 420
     assert set(actual) == expected
     assert len(index["col_texts"]) == len(index["col_databases"]) == len(actual)
     for (table, name), text, db in zip(actual, index["col_texts"], index["col_databases"]):
@@ -166,7 +166,7 @@ def test_column_index_maps_each_qualified_column_exactly_once(index, graph):
 def test_examples_are_aligned_with_catalog_owners(index, graph):
     expected = Counter((table, question) for table, info in graph.nodes(data=True)
                        for question in info["example_questions"])
-    assert len(index["example_to_table"]) == len(index["example_texts"]) == 68
+    assert len(index["example_to_table"]) == len(index["example_texts"]) == 69
     assert len(index["example_databases"]) == len(index["example_texts"])
     actual = Counter()
     for table, text, db in zip(index["example_to_table"], index["example_texts"],
@@ -179,7 +179,7 @@ def test_examples_are_aligned_with_catalog_owners(index, graph):
 
 
 @pytest.mark.parametrize("key,count", [
-    ("table_embeddings", 55), ("col_embeddings", 419), ("example_embeddings", 68),
+    ("table_embeddings", 56), ("col_embeddings", 420), ("example_embeddings", 69),
 ])
 def test_real_embedding_matrices_are_finite_normalized_and_dimensioned(index, key, count):
     matrix = np.asarray(index[key])
@@ -241,10 +241,10 @@ def test_in_memory_graph_construction_before_indexing(catalog, logical):
     from src.build_graph import build_multibase_graph
 
     built = build_multibase_graph(catalog, logical)
-    assert len(built) == 55
-    assert built.number_of_edges() == 93                # + 4 territorial edges (Paso 7.2.1)
+    assert len(built) == 56
+    assert built.number_of_edges() == 95                # + 4 territorial edges (Paso 7.2.1), + 2 CP-05
     assert Counter(r["kind"] for r in relationships(built)) == {
-        "declared_fk": 89, "inferred": 4, "verified_logical": 7,
+        "declared_fk": 90, "inferred": 4, "verified_logical": 7,
     }
     assert set(built) == set(eligible(catalog))
 

@@ -40,7 +40,7 @@ RECOVERABLE = {
                         f"ON p.PER_idPersona {COL} = a.per_id_persona", "UNAPPROVED_JOIN"),
     "missing COLLATE": (f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona = c.per_id_persona",
                         "MISSING_COLLATE"),
-    "partial composite": (f"SELECT COUNT(*) AS n FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id",
+    "partial composite": (f"SELECT COUNT(*) AS n FROM {S}ate_individual_disciplina AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id",
                           "INCOMPLETE_COMPOSITE_KEY"),
     "cartesian": (f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c, {D}CAF_CAT_REGION AS r", "CARTESIAN_PRODUCT"),
     "unknown column": (f"SELECT c.no_existe FROM {S}caso_ai AS c", "UNKNOWN_COLUMN"),

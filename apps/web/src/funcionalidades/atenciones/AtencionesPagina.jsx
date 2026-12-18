@@ -7,6 +7,8 @@
  * Modificación: 2026-11-18. Caso seleccionado de solo lectura con «Buscar caso
  * activo» y «Cambiar caso», contexto casoId, participantes por búsqueda y
  * especificación obligatoria de la estrategia «Otra».
+ * Modificación: 2026-12-18. CP-05: la atención individual admite varias
+ * disciplinas con casillas; al menos una es obligatoria.
  * HU-036 y HU-037. Una actividad grupal se guarda una sola vez.
  */
 import { useEffect, useState } from 'react';
@@ -29,7 +31,7 @@ const TEXTO_ESTRATEGIA_OTRA = 300;
 
 const INDIVIDUAL_VACIA = {
   fechaAtencion: '',
-  disciplinaId: '',
+  disciplinas: [],
   estrategiaId: '',
   estrategiaOtraTexto: '',
   acciones: '',
@@ -56,6 +58,31 @@ function Alternar(lista, valor) {
 
 function TieneDatos(actual, vacio) {
   return JSON.stringify(actual) !== JSON.stringify(vacio);
+}
+
+/**
+ * Restaura una captura guardada antes de CP-05, que tenía una sola disciplina.
+ *
+ * @param {object|undefined} guardada Captura individual recuperada.
+ * @returns {object} Captura con la lista `disciplinas`.
+ */
+function NormalizarIndividual(guardada) {
+  if (!guardada) {
+    return INDIVIDUAL_VACIA;
+  }
+  const { disciplinaId, ...resto } = guardada;
+  let disciplinas = Array.isArray(guardada.disciplinas) ? guardada.disciplinas : [];
+  if (disciplinas.length === 0 && disciplinaId !== undefined && disciplinaId !== '') {
+    disciplinas = [Number(disciplinaId)];
+  }
+  return { ...INDIVIDUAL_VACIA, ...resto, disciplinas };
+}
+
+function TextoSeleccionadas(cantidad) {
+  if (cantidad === 0) {
+    return 'Ninguna seleccionada';
+  }
+  return cantidad === 1 ? '1 seleccionada' : `${cantidad} seleccionadas`;
 }
 
 function TextoCaso(caso) {
@@ -90,6 +117,7 @@ export default function AtencionesPagina({
   const [cargando, establecerCargando] = useState(true);
   const [modalidad, establecerModalidad] = useState('');
   const [recuperacion, establecerRecuperacion] = useState(null);
+  const [faltaDisciplina, establecerFaltaDisciplina] = useState(false);
   const casoIdContexto = parametros && parametros.casoId ? String(parametros.casoId) : '';
 
   useEffect(() => {
@@ -229,6 +257,11 @@ export default function AtencionesPagina({
       establecerError('Seleccione un caso activo antes de registrar la atención.');
       return;
     }
+    if (individual.disciplinas.length === 0) {
+      establecerFaltaDisciplina(true);
+      establecerError('Seleccione al menos una disciplina.');
+      return;
+    }
     try {
       await solicitarApi(direccionApi, '/api/atenciones/individuales', {
         identidad,
@@ -236,7 +269,7 @@ export default function AtencionesPagina({
         json: {
           casoId: casoSeleccionado.casoId,
           fechaAtencion: individual.fechaAtencion,
-          disciplinaId: Number(individual.disciplinaId),
+          disciplinas: individual.disciplinas,
           estrategiaId: Number(individual.estrategiaId),
           estrategiaOtraTexto: exigeTextoEstrategia
             ? individual.estrategiaOtraTexto.trim()
@@ -313,7 +346,7 @@ export default function AtencionesPagina({
           <button
             type="button"
             onClick={() => {
-              establecerIndividual(recuperacion.valor.individual || INDIVIDUAL_VACIA);
+              establecerIndividual(NormalizarIndividual(recuperacion.valor.individual));
               establecerGrupal(recuperacion.valor.grupal || GRUPAL_VACIA);
               if (recuperacion.valor.casoSeleccionado) {
                 establecerCasoSeleccionado(recuperacion.valor.casoSeleccionado);
@@ -398,22 +431,43 @@ export default function AtencionesPagina({
             })}
           />
         </Campo>
-        <Campo id="disciplina-atencion" etiqueta="Disciplina">
-          <select
-            id="disciplina-atencion"
-            required
-            value={individual.disciplinaId}
-            onChange={(evento) => establecerIndividual({
-              ...individual,
-              disciplinaId: evento.target.value
-            })}
-          >
-            <option value="">Seleccione</option>
-            {disciplinas.map((item) => (
-              <option key={item.itemId} value={item.itemId}>{item.etiqueta}</option>
-            ))}
-          </select>
-        </Campo>
+        <fieldset
+          id="disciplinas-atencion"
+          aria-describedby="disciplinas-atencion-ayuda"
+          aria-invalid={faltaDisciplina ? 'true' : undefined}
+        >
+          <legend>
+            Disciplinas participantes{' '}
+            <span className="resumen-categoria">
+              ({TextoSeleccionadas(individual.disciplinas.length)})
+            </span>
+          </legend>
+          <p id="disciplinas-atencion-ayuda" className="ayuda">
+            Marque todas las disciplinas que participaron. Se registra una sola atención.
+          </p>
+          {disciplinas.map((item) => (
+            <label key={`individual-${item.itemId}`}>
+              <input
+                type="checkbox"
+                checked={individual.disciplinas.includes(item.itemId)}
+                onChange={() => {
+                  if (faltaDisciplina) {
+                    establecerFaltaDisciplina(false);
+                    establecerError('');
+                  }
+                  establecerIndividual({
+                    ...individual,
+                    disciplinas: Alternar(individual.disciplinas, item.itemId)
+                  });
+                }}
+              />
+              {item.etiqueta}
+            </label>
+          ))}
+          {faltaDisciplina ? (
+            <p className="mensaje-campo" role="alert">Seleccione al menos una disciplina.</p>
+          ) : null}
+        </fieldset>
         {catalogos && catalogos.disciplinas && catalogos.disciplinas.mensaje
           ? <Aviso tipo="pendiente">{catalogos.disciplinas.mensaje}</Aviso>
           : null}

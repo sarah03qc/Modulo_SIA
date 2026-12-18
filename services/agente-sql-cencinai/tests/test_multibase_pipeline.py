@@ -58,7 +58,7 @@ def test_prompt_uses_the_full_schema_and_versioned_knowledge(full):
     system, human = pipeline.recorder.llm.messages[0]
     assert "Contexto multibase (JSON compacto, estrategia full_schema)" in human.content
     assert "¿Cuántos casos hay?" in human.content and "Conocimiento complementario" in system.content
-    assert len(full.entities) == 55
+    assert len(full.entities) == 56
 
 
 # ---- autocorrection -------------------------------------------------------------------------------
@@ -287,8 +287,8 @@ def test_from_config_verifies_once_without_explorer_or_embeddings():
     data = json.loads(out.stdout.strip().splitlines()[-1])
     assert data["status"] == "exito" and data["bad"] == []
     info = data["info"]
-    assert info["architecture"] == "A" and info["strategy"] == "full_schema" and info["entities"] == 55
-    assert info["relationships"] == 100 and info["versions"]["prompt_version"] == "5.4.1"
+    assert info["architecture"] == "A" and info["strategy"] == "full_schema" and info["entities"] == 56
+    assert info["relationships"] == 101 and info["versions"]["prompt_version"] == "5.4.1"
     assert "base_url" not in info["inference"] and "api_key_env" not in info["inference"]
     assert info["versions"]["authorization_matrix"] == "7.3.1-1", "Paso 7.3.1: matrix verified at start-up"
 

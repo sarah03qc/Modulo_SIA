@@ -3,6 +3,8 @@
  * Creación: 2026-11-26.
  * Recorre en el navegador un expediente sintético y lo contrasta con SQL.
  * Usa la aplicación de http://127.0.0.1:5174 y la API real de desarrollo.
+ * Modificación: 2026-12-18. CP-05: la atención individual se registra con dos disciplinas
+ * y se contrasta en ate_individual_disciplina.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -121,6 +123,10 @@ SELECT CONCAT(
   (SELECT COUNT(*) FROM dbo.ses_valoracion WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.caso_plan WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.ate_individual WHERE caso_id = ${id}), '|',
+  (SELECT COUNT(*) FROM dbo.ate_individual_disciplina AS disciplina
+    INNER JOIN dbo.ate_individual AS atencion
+      ON atencion.atencion_individual_id = disciplina.atencion_individual_id
+    WHERE atencion.caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.ate_grupal_participante WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.doc_documento WHERE caso_id = ${id}), '|',
   (SELECT COUNT(*) FROM dbo.doc_coordinacion WHERE caso_id = ${id}), '|',
@@ -147,13 +153,14 @@ SELECT CONCAT(
     valoraciones: Number(partes[1]),
     planes: Number(partes[2]),
     individuales: Number(partes[3]),
-    grupales: Number(partes[4]),
-    documentos: Number(partes[5]),
-    coordinaciones: Number(partes[6]),
-    cierres: Number(partes[7]),
-    reprogramadas: Number(partes[8]),
-    canceladas: Number(partes[9]),
-    cambios: Number(partes[10])
+    disciplinasIndividuales: Number(partes[4]),
+    grupales: Number(partes[5]),
+    documentos: Number(partes[6]),
+    coordinaciones: Number(partes[7]),
+    cierres: Number(partes[8]),
+    reprogramadas: Number(partes[9]),
+    canceladas: Number(partes[10]),
+    cambios: Number(partes[11])
   };
 }
 
@@ -478,7 +485,12 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(`Seleccionar caso:`) }).click();
     await page.getByLabel('Fecha real de atención').fill(hoy);
-    await page.locator('#disciplina-atencion').selectOption({ label: 'Nutrición' });
+    // CP-05: una sola atención con dos disciplinas.
+    const disciplinasIndividual = page.locator('#panel-atencion-individual')
+      .getByRole('group', { name: /Disciplinas participantes/ });
+    await disciplinasIndividual.getByRole('checkbox', { name: 'Nutrición' }).check();
+    await disciplinasIndividual.getByRole('checkbox', { name: 'Psicología' }).check();
+    await expect(disciplinasIndividual).toContainText('2 seleccionadas');
     await page.locator('#estrategia-atencion').selectOption({ index: 1 });
     await page.getByLabel('Acciones realizadas').fill(ACCIONES);
     await page.locator('#recomendaciones-atencion').fill('Volver a observar el hallazgo.');
@@ -519,6 +531,11 @@ test('recorre el expediente y lo contrasta con SQL', async ({ page }) => {
     await AbrirExpediente(page, persona);
     await page.getByRole('tab', { name: 'Atenciones y seguimiento' }).click();
     await expect(page.getByText(ACCIONES)).toBeVisible();
+    await expect(page.locator('li').filter({ hasText: ACCIONES }))
+      .toContainText('Nutrición, Psicología.');
+    const enSql = ContarCaso(casoId);
+    expect(enSql.individuales).toBe(1);
+    expect(enSql.disciplinasIndividuales).toBe(2);
     await page.getByRole('tab', { name: 'Documentos' }).click();
     await page.getByRole('button', { name: 'Agregar documento' }).click();
     await page.getByRole('button', { name: 'Cargar documento' }).click();
@@ -740,6 +757,7 @@ WHERE titulo = N'${tituloReprogramar}';
     expect(conteo.valoraciones).toBeGreaterThan(0);
     expect(conteo.planes).toBeGreaterThan(0);
     expect(conteo.individuales).toBe(1);
+    expect(conteo.disciplinasIndividuales).toBe(2);
     expect(conteo.grupales).toBe(1);
     expect(conteo.documentos).toBe(1);
     expect(conteo.coordinaciones).toBe(1);
@@ -752,6 +770,8 @@ WHERE titulo = N'${tituloReprogramar}';
     expect(persistido.cuerpo.estado).toBe('CERRADO');
     expect(persistido.cuerpo.identificacion).toBe(persona);
     expect(persistido.cuerpo.atenciones.some((item) => item.acciones === ACCIONES)).toBe(true);
+    const conjunta = persistido.cuerpo.atenciones.find((item) => item.acciones === ACCIONES);
+    expect(conjunta.disciplinas.map((item) => item.etiqueta)).toEqual(['Nutrición', 'Psicología']);
     expect(persistido.cuerpo.documentos.registros.some(
       (item) => item.nombre === 'nota-expediente.pdf'
     )).toBe(true);

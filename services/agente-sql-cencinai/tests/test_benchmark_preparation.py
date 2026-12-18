@@ -150,7 +150,7 @@ def test_prompt_5_3_1_rules():
 def test_compact_payload_keeps_every_column_relation_collate_and_composite(full):
     from src.multibase_context import compact_payload, compact_payload_v2, serialize
     payload = compact_payload_v2(full)
-    assert sum(len(e["columns"]) for e in payload["entities"]) == 419 and len(payload["relationships"]) == 100   # 96 + 4 territorial (Paso 7.2.1)
+    assert sum(len(e["columns"]) for e in payload["entities"]) == 420 and len(payload["relationships"]) == 101   # 96 + 4 territorial (Paso 7.2.1) + 1 CP-05
     joins = [r["join"] for r in payload["relationships"]]
     assert sum(COL in j for j in joins) == 2 and any(j.count(" AND ") == 3 for j in joins)
     assert len(serialize(payload)) < 0.7 * len(serialize(compact_payload(full)))
@@ -184,7 +184,7 @@ def test_metadata_versions_prompt_payload_and_knowledge():
 def test_provider_a_is_the_complete_schema(graph):
     from src.context_providers import FullSchemaProvider
     result = FullSchemaProvider(graph).run("¿Cuántos casos hay?")
-    assert result.status == "ready" and len(result.context.entities) == 55 and len(result.context.relationships) == 100
+    assert result.status == "ready" and len(result.context.entities) == 56 and len(result.context.relationships) == 101
     assert result.retrieval["llm_calls"] == 0
 
 

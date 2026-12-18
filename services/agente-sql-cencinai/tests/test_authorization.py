@@ -223,7 +223,7 @@ def test_node_signature_interoperates_with_python(key, tmp_path):
 def test_matrix_classifies_every_entity_of_the_graph(full):
     assert validate_matrix(full) == []
     matrix = load_matrix()
-    assert len(matrix["entidades"]) == 55 and set(matrix["entidades"]) == set(full.entities)
+    assert len(matrix["entidades"]) == 56 and set(matrix["entidades"]) == set(full.entities)
 
 
 @pytest.mark.parametrize("principal", USABLE)

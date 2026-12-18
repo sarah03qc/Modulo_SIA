@@ -53,7 +53,7 @@
       "catalog_column": "disciplina_catalogo"
      },
      {
-      "table": "SIA_CENCINAI.dbo.ate_individual",
+      "table": "SIA_CENCINAI.dbo.ate_individual_disciplina",
       "item_column": "disciplina_item_id",
       "catalog_column": "disciplina_catalogo"
      },

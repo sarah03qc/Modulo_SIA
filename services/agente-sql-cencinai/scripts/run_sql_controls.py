@@ -19,10 +19,12 @@ S, D = "SIA_CENCINAI.dbo.", "SIDINACC_LOCAL.dbo."
 CONTROLS = [
     {"id": "CTRL-SIA", "kind": "SIA only, composite key",
      "question": "¿Cuántas atenciones individuales hay por disciplina, con el nombre de la disciplina?",
-     "tables": [S + "ate_individual", S + "cat_item"],
-     "sql": f"""SELECT i.etiqueta AS disciplina, COUNT(*) AS atenciones
+     "tables": [S + "ate_individual", S + "ate_individual_disciplina", S + "cat_item"],
+     # CP-05: una atención puede tener varias disciplinas; se cuentan atenciones distintas.
+     "sql": f"""SELECT i.etiqueta AS disciplina, COUNT(DISTINCT a.atencion_individual_id) AS atenciones
 FROM {S}ate_individual AS a
-JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id AND a.disciplina_catalogo = i.codigo_catalogo
+JOIN {S}ate_individual_disciplina AS d ON d.atencion_individual_id = a.atencion_individual_id
+JOIN {S}cat_item AS i ON d.disciplina_item_id = i.cat_item_id AND d.disciplina_catalogo = i.codigo_catalogo
 GROUP BY i.etiqueta"""},
     {"id": "CTRL-SID", "kind": "SIDINACC only, one of four FKs",
      "question": "¿Cuántos menores distintos hay registrados por descripción de sexo?",
@@ -67,11 +69,11 @@ JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = o.CAT_idRegion"""},
 CONSISTENCY = [("CTRL-MB-PERSONA", "casos", "CTRL-MB-PERSONA-TOTAL"),
                ("CTRL-MB-REGION", "casos", "CTRL-MB-REGION-TOTAL")]
 
-_MB = [S + "caso_ai", D + "CAF_PERSONA", D + "CAF_CAT_REGION", S + "ate_individual", S + "cat_item",
+_MB = [S + "caso_ai", D + "CAF_PERSONA", D + "CAF_CAT_REGION", S + "ate_individual", S + "ate_individual_disciplina", S + "cat_item",
        S + "caso_cierre"]        # Paso 7.2.1: caso_cierre for the still-unapproved territorial control
 NEGATIVES = [
     ("missing COLLATE", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona = c.per_id_persona", "COLLATE"),
-    ("partial composite key", _MB, f"SELECT COUNT(*) AS n FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
+    ("partial composite key", _MB, f"SELECT COUNT(*) AS n FROM {S}ate_individual_disciplina AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
     # Paso 7.2.1: caso_ai.region_id was approved; the control keeps testing a still-unapproved territorial column.
     ("unapproved territorial relation", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_cierre AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.destino_region_id", "relación aprobada"),
     ("cartesian product", _MB, f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c, {D}CAF_PERSONA AS p", "cartesianos"),

@@ -542,7 +542,6 @@ Una revaloración que cambia el abordaje inserta otra versión, apaga `es_vigent
 | `caso_id` | bigint | no | |
 | `per_id_persona` | nvarchar(20) | no | |
 | `fecha_atencion` | date | no | Fecha real |
-| `disciplina_item_id` | bigint | no | Una disciplina |
 | `estrategia_item_id` | bigint | no | Tipo o estrategia |
 | `acciones` | nvarchar(2000) | no | |
 | `recomendaciones` | nvarchar(2000) | no | |
@@ -557,6 +556,22 @@ FK (`caso_id`, `per_id_persona`) → `caso_ai` (`caso_id`, `per_id_persona`). La
 Solo se inserta si el caso está `ACTIVO` en esa transacción, con el caso bloqueado. La FK no exige `ACTIVO`: si lo exigiera, el cierre posterior tendría que reescribir o invalidar la atención ya guardada. La fila histórica permanece cuando el caso se cierra. No hay estado borrador aquí. No hay `UPDATE` de fecha, textos, disciplina ni persona después de confirmar. Corrección posterior: NEEDS_VALIDATION.
 
 Índice `(caso_id, fecha_atencion)` y `(fecha_atencion, caso_id)`.
+
+Migración 116 (CP-05, diciembre de 2026): las columnas `disciplina_item_id` y `disciplina_catalogo`, su FK `FK_ate_individual_disciplina` y el CHECK `CK_ate_individual_disciplina_catalogo` se retiraron. La disciplina tiene una sola fuente de verdad: `ate_individual_disciplina`. Antes de retirarlas, la migración copió la disciplina de cada atención histórica (una fila por atención) y comprobó que el total de atenciones no cambiara.
+
+### `ate_individual_disciplina`
+
+Migración 116 (CP-05). Disciplinas que participaron en una atención individual. Una atención realizada en conjunto, por ejemplo por Nutrición y Psicología, es una sola fila de `ate_individual` con dos filas aquí.
+
+| Columna | Tipo | Nulo | Notas |
+| --- | --- | --- | --- |
+| `atencion_individual_id` | bigint | no | PK, FK → `ate_individual` |
+| `disciplina_item_id` | bigint | no | PK, FK compuesta → `cat_item` |
+| `disciplina_catalogo` | nvarchar(40) | no | CHECK `= N'DISCIPLINA'` |
+
+PK (`atencion_individual_id`, `disciplina_item_id`): impide repetir una disciplina en la misma atención. FK `FK_ate_individual_disciplina_item` (`disciplina_item_id`, `disciplina_catalogo`) → `cat_item` (`cat_item_id`, `codigo_catalogo`). Índice `IX_ate_individual_disciplina_item` (`disciplina_item_id`, `atencion_individual_id`) para los desgloses por disciplina. La API exige al menos una disciplina y escribe la atención y sus disciplinas en la misma transacción; una base relacional no puede expresar «al menos una fila hija» con una restricción declarativa. Mismo patrón que `ate_grupal_disciplina`, `ses_disciplina` y `caso_plan_disciplina`. `rol_aplicacion` y `sia_cencinai_app`: `SELECT`, `INSERT`. Roles de lectura regional y nacional: `SELECT`. No hay `UPDATE` ni `DELETE`.
+
+Conteo: las atenciones se cuentan sobre `ate_individual` o con `COUNT(DISTINCT atencion_individual_id)`. Un `JOIN` con esta tabla repite la atención una vez por disciplina. En un desglose por disciplina, la suma de las categorías puede superar el total de atenciones únicas.
 
 ### `ate_grupal`
 
@@ -940,7 +955,7 @@ SELECT
 | 5 | `caso_ai.estado`. Activo y Cerrado son el estado de ahora, no el del año. |
 | 6 | `prog_actividad` con `estado = CANCELADA` y fecha de la transición en el período. Top-N del texto exacto. |
 | 7 | `COUNT(*)` de `ref_motivo` por ítem, solo referencias ya enviadas. Puede superar el número de referencias. |
-| 8 | Conteo de `ate_individual` más conteo de `ate_grupal` en el año, por tipo. No se cuentan participantes ni actividades programadas. |
+| 8 | Conteo de `ate_individual` más conteo de `ate_grupal` en el año, por tipo. No se cuentan participantes ni actividades programadas. El filtro de disciplina incluye una atención individual si alguna de sus filas de `ate_individual_disciplina` coincide; la atención se cuenta una vez (CP-05). |
 | 9 | `caso_cierre` por motivo. Tres clases. Traslado no se suma a satisfactorio. |
 | 10 | Tokenización de servicio sobre `explicacion` donde el motivo requiere texto. El informe guarda el top en `inf_agregado`. |
 

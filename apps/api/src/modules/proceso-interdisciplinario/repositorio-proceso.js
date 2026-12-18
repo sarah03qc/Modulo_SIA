@@ -5,6 +5,7 @@
  * y consulta territorial de Región y Nacional.
  * Modificación: 2026-11-19. Conteos de inicio por ámbito y distribución.
  * Modificación: 2026-12-03. Agenda y vencidas incluyen la reprogramada pendiente.
+ * Modificación: 2026-12-18. CP-05: el expediente lee las disciplinas de cada atención individual.
  * Persistencia de sesión, valoración, resolución y caso. HU-019 a HU-025 y HU-048.
  */
 'use strict';
@@ -1131,8 +1132,16 @@ FROM (
       return filas[0] ? filas[0].fecha_atencion : null;
     },
 
+    /**
+     * Atenciones individuales del caso, una fila por atención, con la lista de
+     * sus disciplinas (CP-05). Las disciplinas se leen aparte para que el
+     * JOIN no repita la atención.
+     *
+     * @param {number} casoId Caso ya autorizado.
+     * @returns {Promise<Array<object>>} Atenciones con `disciplinas`.
+     */
     async ListarAtencionesIndividuales(casoId) {
-      return Consultar(`
+      const atenciones = await Consultar(`
 SELECT
   atencion_individual_id,
   CONVERT(char(10), fecha_atencion, 23) AS fecha_atencion,
@@ -1142,12 +1151,40 @@ SELECT
   profesional_usuario,
   proxima_accion,
   CONVERT(char(10), fecha_proxima, 23) AS fecha_proxima,
-  disciplina_item_id,
   estrategia_item_id
 FROM dbo.ate_individual
 WHERE caso_id = @casoId
 ORDER BY fecha_atencion, atencion_individual_id
 `, { casoId: Parametro(sql.BigInt, casoId) });
+      if (atenciones.length === 0) {
+        return atenciones;
+      }
+      const disciplinas = await Consultar(`
+SELECT
+  d.atencion_individual_id,
+  d.disciplina_item_id,
+  i.codigo,
+  i.etiqueta
+FROM dbo.ate_individual_disciplina AS d
+INNER JOIN dbo.ate_individual AS a
+  ON a.atencion_individual_id = d.atencion_individual_id
+INNER JOIN dbo.cat_item AS i
+  ON i.cat_item_id = d.disciplina_item_id
+ AND i.codigo_catalogo = d.disciplina_catalogo
+WHERE a.caso_id = @casoId
+ORDER BY d.atencion_individual_id, i.orden, d.disciplina_item_id
+`, { casoId: Parametro(sql.BigInt, casoId) });
+      const porAtencion = new Map();
+      for (const fila of disciplinas) {
+        const clave = String(fila.atencion_individual_id);
+        const lista = porAtencion.get(clave) || [];
+        lista.push(fila);
+        porAtencion.set(clave, lista);
+      }
+      return atenciones.map((fila) => ({
+        ...fila,
+        disciplinas: porAtencion.get(String(fila.atencion_individual_id)) || []
+      }));
     },
 
     async ListarParticipacionesGrupales(casoId) {

@@ -302,7 +302,7 @@ describeLive('escenarios críticos contra SQL Server local', () => {
     const individual = await Oficina().post('/api/atenciones/individuales').send({
       casoId: estado.casoA,
       fechaAtencion: fecha,
-      disciplinaId: catalogo.nutricion,
+      disciplinas: [catalogo.nutricion],
       estrategiaId: catalogo.estrategia,
       acciones: 'Acompañamiento sintético de la prueba crítica.',
       recomendaciones: 'Volver a observar en el establecimiento.'

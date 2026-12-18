@@ -39,9 +39,9 @@ def ctx(graph, *tables, **kwargs):
 
 # ---- common context interface ------------------------------------------------------------
 def test_full_schema_context_contains_every_eligible_entity_column_and_relation(graph, full):
-    assert len(full.entities) == 55 and full.databases() == ["SIA_CENCINAI", "SIDINACC_LOCAL"]
-    assert sum(len(e["columns"]) for e in full.entities.values()) == 419
-    assert len(full.relationships) == 100          # 96 + 4 territorial relations (Paso 7.2.1)
+    assert len(full.entities) == 56 and full.databases() == ["SIA_CENCINAI", "SIDINACC_LOCAL"]
+    assert sum(len(e["columns"]) for e in full.entities.values()) == 420
+    assert len(full.relationships) == 101          # 96 + 4 territorial relations (Paso 7.2.1) + 1 CP-05
     assert sum(1 for r in full.relationships if r.get("collation")) == 2
     assert max(len(r["column_pairs"]) for r in full.relationships) == 4
 
@@ -101,8 +101,8 @@ def test_compact_payload_keeps_columns_composites_collate_and_rules_once(graph, 
     from src.multibase_context import compact_payload, serialize
     payload = compact_payload(full)
     text = serialize(payload)
-    assert sum(len(e["columns"]) for e in payload["entities"]) == 419
-    assert len(payload["relationships"]) == 100
+    assert sum(len(e["columns"]) for e in payload["entities"]) == 420
+    assert len(payload["relationships"]) == 101
     joins = [r["join"] for r in payload["relationships"]]
     assert sum(f"COLLATE {COLLATE}" in j for j in joins) == 2
     assert any(j.count(" AND ") == 3 for j in joins), "four-column composite kept whole"
@@ -127,7 +127,7 @@ VALID = {
     "persona COLLATE": f"SELECT p.CAT_idSexo, COUNT(*) AS casos FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona COLLATE {COLLATE} = c.per_id_persona GROUP BY p.CAT_idSexo",
     "COLLATE on other side": f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON c.per_id_persona COLLATE {COLLATE} = p.PER_idPersona",
     "region chain": f"SELECT r.REG_nombre, COUNT(*) AS casos FROM {S}caso_ai AS c JOIN {D}RCS_ESTABLECIMIENTO AS e ON e.EST_idEstablecimiento = c.establecimiento_id JOIN {D}CAF_CAT_OFICINA_LOCAL AS o ON o.CAT_idOficinaLocal = e.CAT_idOficinaLocal JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = o.CAT_idRegion GROUP BY r.REG_nombre",
-    "composite key": f"SELECT i.etiqueta, COUNT(*) AS n FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id AND a.disciplina_catalogo = i.codigo_catalogo GROUP BY i.etiqueta",
+    "composite key": f"SELECT i.etiqueta, COUNT(DISTINCT a.atencion_individual_id) AS n FROM {S}ate_individual_disciplina AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id AND a.disciplina_catalogo = i.codigo_catalogo GROUP BY i.etiqueta",
     "correlated EXISTS": f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c WHERE EXISTS (SELECT 1 FROM {D}CAF_PERSONA AS p WHERE p.PER_idPersona COLLATE {COLLATE} = c.per_id_persona)",
     "IN subquery": f"SELECT COUNT(*) AS n FROM {S}caso_ai AS c WHERE c.establecimiento_id IN (SELECT e.EST_idEstablecimiento FROM {D}RCS_ESTABLECIMIENTO AS e)",
     "CTE traced": f"WITH x AS (SELECT c.per_id_persona AS pid FROM {S}caso_ai AS c) SELECT COUNT(*) AS n FROM x JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona COLLATE {COLLATE} = x.pid",
@@ -139,8 +139,8 @@ VALID = {
 INVALID = {
     "missing COLLATE": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona = c.per_id_persona", "COLLATE"),
     "wrong COLLATE": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}CAF_PERSONA AS p ON p.PER_idPersona COLLATE Modern_Spanish_CI_AS = c.per_id_persona", "COLLATE"),
-    "partial composite": (f"SELECT COUNT(*) FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
-    "composite mixed with another relation": (f"SELECT COUNT(*) FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id AND a.estrategia_catalogo = i.codigo_catalogo", "relación aprobada"),
+    "partial composite": (f"SELECT COUNT(*) FROM {S}ate_individual_disciplina AS a JOIN {S}cat_item AS i ON a.disciplina_item_id = i.cat_item_id", "compuesta"),
+    "composite mixed with another relation": (f"SELECT COUNT(*) FROM {S}ate_individual AS a JOIN {S}cat_item AS i ON a.estrategia_item_id = i.cat_item_id AND a.estrategia_otra_texto = i.codigo_catalogo", "relación aprobada"),
     # Paso 7.2.1: caso_ai.region_id is now approved; caso_cierre.destino_region_id is still not.
     "unapproved territorial relation": (f"SELECT COUNT(*) FROM {S}caso_cierre AS c JOIN {D}CAF_CAT_REGION AS r ON r.CAT_idRegion = c.destino_region_id", "relación aprobada"),
     "columns swapped": (f"SELECT COUNT(*) FROM {S}caso_ai AS c JOIN {D}RCS_ESTABLECIMIENTO AS e ON e.CAT_idOficinaLocal = c.establecimiento_id", "relación aprobada"),
@@ -252,7 +252,7 @@ def test_generator_receives_only_the_common_context(monkeypatch, graph):
     joins = [r["join"] for r in payload["relationships"]]
     from src.multibase_context import _short_join      # Paso 5.3.1 compact serialization
     assert _short_join(relation["join_condition"], context.entities) in joins
-    assert any("disciplina_catalogo" in j and "codigo_catalogo" in j for j in joins)
+    assert any("estrategia_catalogo" in j and "codigo_catalogo" in j for j in joins)   # CP-05: la disciplina salió de ate_individual
     assert payload["entities"][1]["selected"] == {"CAT_idSexo": ["filter_group"]}
 
 

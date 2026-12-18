@@ -4,6 +4,8 @@
  * Modificación: 2026-11-20. Un KPI sin denominador guarda «No aplica».
  * Modificación: 2026-11-30. Conserva el PNG de cada visualización cuando
  * la columna imagen_png ya existe.
+ * Modificación: 2026-12-18. CP-05: las disciplinas individuales se leen de
+ * ate_individual_disciplina sin repetir la atención.
  * HU-038, HU-039 y HU-040 a HU-043. Lecturas parametrizadas del ámbito resuelto.
  * La fecha real de atención no se sustituye por la fecha de digitación.
  * Oficina Local sigue enviando oficina y región; un nulo no estrecha el corte.
@@ -346,7 +348,6 @@ SELECT
   individual.atencion_individual_id,
   individual.caso_id,
   individual.per_id_persona,
-  individual.disciplina_item_id,
   individual.profesional_usuario,
   caso.establecimiento_id,
   caso.estado
@@ -357,6 +358,28 @@ WHERE individual.fecha_atencion >= @inicio
   AND individual.fecha_atencion < @fin
 ${filtroCaso}
 `, parametros);
+      // CP-05: una fila por disciplina; se agrupa en JavaScript para que la
+      // atención siga contándose una vez.
+      const disciplinasIndividuales = await Consultar(`
+SELECT
+  disciplina.atencion_individual_id,
+  disciplina.disciplina_item_id
+FROM dbo.ate_individual_disciplina AS disciplina
+INNER JOIN dbo.ate_individual AS individual
+  ON individual.atencion_individual_id = disciplina.atencion_individual_id
+INNER JOIN dbo.caso_ai AS caso
+  ON caso.caso_id = individual.caso_id
+WHERE individual.fecha_atencion >= @inicio
+  AND individual.fecha_atencion < @fin
+${filtroCaso}
+`, parametros);
+      const disciplinasPorAtencion = new Map();
+      for (const fila of disciplinasIndividuales) {
+        const clave = Entero(fila.atencion_individual_id);
+        const lista = disciplinasPorAtencion.get(clave) || [];
+        lista.push(Entero(fila.disciplina_item_id));
+        disciplinasPorAtencion.set(clave, lista);
+      }
       const grupales = await Consultar(`
 SELECT
   grupal.atencion_grupal_id,
@@ -504,7 +527,7 @@ WHERE item.activo = 1
           atencionId: Entero(fila.atencion_individual_id),
           casoId: Entero(fila.caso_id),
           personaId: Texto(fila.per_id_persona),
-          disciplinaId: Entero(fila.disciplina_item_id),
+          disciplinas: disciplinasPorAtencion.get(Entero(fila.atencion_individual_id)) || [],
           profesional: Texto(fila.profesional_usuario),
           establecimientoId: Entero(fila.establecimiento_id),
           estadoCaso: fila.estado

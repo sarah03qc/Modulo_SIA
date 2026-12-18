@@ -192,5 +192,65 @@ No se modificaron otros catálogos de motivos, alergias alimentarias, motivos
 de desarrollo o salud, factores del análisis situacional, sesiones,
 valoración, prioridad, seguimiento, traslados, cálculos nutricionales,
 criterios de posibles referencias, reportería, asistente de datos,
-autenticación, roles ni el selector de disciplinas. No se agregaron
-indicadores ni gráficos de condiciones.
+autenticación, roles ni el selector de disciplinas (tratado en la parte 3,
+CP-05). No se agregaron indicadores ni gráficos de condiciones.
+
+## Parte 3. Varias disciplinas en una atención individual
+
+### CP-05. Disciplinas de la atención individual
+
+Una atención individual puede tener una o varias disciplinas del catálogo
+institucional `DISCIPLINA`. Una atención realizada en conjunto, por ejemplo por
+Nutrición y Psicología, se registra una sola vez con dos disciplinas; no son
+dos atenciones.
+
+Reglas:
+
+- Hay que marcar al menos una disciplina. La interfaz usa casillas, como la
+  atención grupal, y muestra cuántas están marcadas.
+- El API rechaza en `POST /api/atenciones/individuales`: lista vacía o
+  ausente, valor que no es lista, disciplina repetida, identificador inválido,
+  disciplina fuera del catálogo vigente (incluido un ítem de otro catálogo) y
+  el campo anterior `disciplinaId`.
+- La atención y sus disciplinas se escriben en una sola transacción, con el
+  caso activo bloqueado. Si una disciplina falla, no queda la atención.
+- Permisos y ámbito no cambian: solo Oficina Local registra, y solo sobre
+  casos activos de su oficina.
+- Edición: una atención registrada no se modifica. La aplicación no tiene
+  `UPDATE` sobre `ate_individual` y la especificación deja la corrección
+  posterior en `NEEDS_VALIDATION`. Agregar o quitar disciplinas solo es
+  posible antes de registrar, en el formulario.
+
+Persistencia: migración `116_atencion_individual_disciplinas`. Crea
+`dbo.ate_individual_disciplina` (PK atención y disciplina, FK compuesta a
+`cat_item`, CHECK del catálogo), copia la disciplina de cada atención
+histórica y retira de `ate_individual` las columnas `disciplina_item_id` y
+`disciplina_catalogo`. Se retiraron, en lugar de conservarlas, porque la
+aplicación no puede actualizar `ate_individual`: una copia de la disciplina
+quedaría desincronizada y habría dos fuentes de verdad. Permisos de la
+aplicación en `security/110_grant_atencion_individual_disciplina_to_app.sql`.
+No modifica `SIDINACC_LOCAL`.
+
+Atenciones históricas: conservan su única disciplina en la tabla nueva. Los
+totales de atenciones no cambiaron con la migración.
+
+Conteo y reportería:
+
+- Una atención con tres disciplinas cuenta como una atención, una persona
+  atendida y un caso atendido. Las disciplinas no multiplican los totales.
+- El filtro de disciplina de reportería incluye la atención si una de sus
+  disciplinas coincide. En un desglose por disciplina la suma de las
+  categorías puede superar el total de atenciones únicas.
+- El expediente, la línea de tiempo y el PDF del expediente muestran las
+  disciplinas de cada atención. La línea de tiempo sigue con un evento por
+  atención.
+
+Asistente de datos: el grafo, la matriz de autorización y la capa semántica
+incluyen `ate_individual_disciplina`. Para contar atenciones por disciplina se
+usa `COUNT(DISTINCT atencion_individual_id)`.
+
+### Fuera del alcance de esta parte
+
+No cambiaron la atención grupal, las sesiones, el plan, la valoración, la
+programación, los catálogos, los permisos ni las fórmulas de reportería. No se
+agregaron indicadores nuevos por disciplina.

@@ -300,8 +300,32 @@ def _relation(graph, selector):
     raise ValueError(f"No enabled relation {selector}")
 
 
+# CP-05 (migración 116, diciembre de 2026) retiró ate_individual.disciplina_item_id y
+# disciplina_catalogo: la disciplina vive en ate_individual_disciplina. Las definiciones de
+# este paso quedan congeladas (su huella respalda resultados históricos), así que las
+# preguntas que usaban la relación retirada se reconstruyen con el grafo archivado que la
+# contiene (artifacts/multibase/history/pre-7.2.1). No se vuelven a ejecutar en vivo.
+ESQUEMA_HISTORICO_CP05 = frozenset({"SIA-4"})
+_GRAFO_HISTORICO = {}
+
+
+def _grafo_historico():
+    if "pre-7.2.1" not in _GRAFO_HISTORICO:
+        import pickle
+        from src.project_paths import resolve_multibase_artifact_path
+        ruta = resolve_multibase_artifact_path("graph.pkl").parent / "history" / "pre-7.2.1" / "graph.pkl"
+        with ruta.open("rb") as handle:
+            _GRAFO_HISTORICO["pre-7.2.1"] = pickle.load(handle)
+    return _GRAFO_HISTORICO["pre-7.2.1"]
+
+
 def ideal_context(graph, item):
     from src.multibase_context import build_context
+    if item.get("id") in ESQUEMA_HISTORICO_CP05:
+        try:
+            _relation(graph, item["relations"][0])
+        except ValueError:
+            graph = _grafo_historico()
     return build_context(graph, item["question"], item["tables"], strategy="ideal",
                          relationships=[_relation(graph, s) for s in item["relations"]],
                          selected_columns={t: [{"column": c, "roles": roles} for c, roles in uses]

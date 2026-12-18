@@ -29,7 +29,7 @@ describe('servicio de atenciones', () => {
     await expect(servicio.RegistrarIndividual(AccesoEstablecimiento(), {
       casoId: 1,
       fechaAtencion: '2026-11-16',
-      disciplinaId: 1,
+      disciplinas: [1],
       estrategiaId: 2,
       acciones: 'Orientación',
       recomendaciones: 'Seguimiento',
@@ -58,7 +58,7 @@ describe('servicio de atenciones', () => {
     await expect(servicio.RegistrarIndividual(AccesoOficina(), {
       casoId: 9,
       fechaAtencion: '2026-11-16',
-      disciplinaId: 1,
+      disciplinas: [1],
       estrategiaId: 2,
       acciones: 'Orientación sintética',
       recomendaciones: 'Volver a observar',
@@ -92,7 +92,7 @@ describe('servicio de atenciones', () => {
     await expect(servicio.RegistrarIndividual(AccesoOficina(), {
       casoId: 9,
       fechaAtencion: '2026-11-16',
-      disciplinaId: 1,
+      disciplinas: [1],
       estrategiaId: 2,
       acciones: 'Orientación sintética',
       recomendaciones: 'Volver a observar',

@@ -123,12 +123,12 @@ def test_no_question_specific_content():
 
 # ---- application ------------------------------------------------------------------------------
 def test_overlay_keeps_every_entity_column_relation_and_selection(full, corrected):
-    assert list(corrected.entities) == list(full.entities) and len(corrected.entities) == 55
+    assert list(corrected.entities) == list(full.entities) and len(corrected.entities) == 56
     for table, entity in full.entities.items():
         before = [(c["name"], c["type"], c["nullable"], c["is_pk"], c["collation"]) for c in entity["columns"]]
         after = [(c["name"], c["type"], c["nullable"], c["is_pk"], c["collation"]) for c in corrected.entities[table]["columns"]]
         assert before == after
-    assert sum(len(e["columns"]) for e in corrected.entities.values()) == 419
+    assert sum(len(e["columns"]) for e in corrected.entities.values()) == 420
     assert corrected.relationships == full.relationships and corrected.selected_columns == full.selected_columns
 
 
@@ -148,12 +148,15 @@ def test_compact_context_distinguishes_relations_composites_collate_and_cardinal
     from src.multibase_context import compact_payload_v2
     payload = compact_payload_v2(corrected)
     joins = payload["relationships"]
-    assert len(joins) == 100 and all(r.get("card") for r in joins)      # + 4 territorial (Paso 7.2.1)
+    assert len(joins) == 101 and all(r.get("card") for r in joins)      # + 4 territorial (Paso 7.2.1), CP-05 +1
     assert sum("COLLATE Latin1_General_100_CI_AS" in r["join"] for r in joins) == 2
     assert sum(" AND " in r["join"] for r in joins) == 31
     assert {r.get("kind") for r in joins} == {None, "inferred", "verified_logical"}
     lines = {line.split(" ")[0]: line for e in payload["entities"] if e["name"] == S + "ate_individual" for line in e["columns"]}
-    assert "ref compuesta cat_item.cat_item_id, junto con disciplina_catalogo" in lines["disciplina_item_id"]
+    disciplinas = {line.split(" ")[0]: line for e in payload["entities"]
+                   if e["name"] == S + "ate_individual_disciplina" for line in e["columns"]}
+    assert "ref compuesta cat_item.cat_item_id, junto con disciplina_catalogo" in disciplinas["disciplina_item_id"]
+    assert "disciplina_item_id" not in lines                            # CP-05
     assert "Ruta autorizada: ate_individual → caso_ai (clave compuesta caso_id + per_id_persona) → CAF_PERSONA (COLLATE)" \
         in lines["per_id_persona"]
 
